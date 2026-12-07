@@ -233,7 +233,7 @@ const es: Messages = {
     socialDescription:
       "De las cartas a la conversación: practica mandarín con tus palabras y la ayuda de Léi.",
     ogLocale: "es_ES",
-    ogImageAlt: "Haoly, cartas de mandarín y español",
+    ogImageAlt: "Haoly: aprende chino, sin tonterías. Una carta con 你, nǐ, tú.",
     noscript: "Necesitas activar JavaScript para usar las cartas.",
   },
   brand: {
@@ -556,7 +556,7 @@ const en: Messages = {
     socialDescription:
       "From flashcards to conversation: practice Mandarin with your words and help from Léi.",
     ogLocale: "en_US",
-    ogImageAlt: "Haoly, Mandarin and English flashcards",
+    ogImageAlt: "Haoly: learn Chinese, skip the circus. A flashcard showing 你, nǐ, you.",
     noscript: "You need to enable JavaScript to use the flashcards.",
   },
   brand: {

@@ -1,10 +1,11 @@
-// Renders every Haoly icon from src/assets/haoly-logo.svg.
+// Renders every Haoly icon from src/assets/haoly-logo.svg, and the social preview from src/assets/haoly-og.svg.
 // App icons sit on white, as installed apps expect an opaque tile; the mark and favicons keep transparency.
 import { Buffer } from "node:buffer";
 import fs from "node:fs/promises";
 import sharp from "sharp";
 
 const logoPath = new URL("../src/assets/haoly-logo.svg", import.meta.url);
+const ogPath = new URL("../src/assets/haoly-og.svg", import.meta.url);
 const publicDir = new URL("../public/", import.meta.url);
 const logo = await fs.readFile(logoPath);
 
@@ -46,6 +47,13 @@ async function ico(sizes) {
   return Buffer.concat([header, ...images]);
 }
 outputs["favicon.ico"] = await ico([16, 32, 48]);
+
+// Rendered from its path, not a buffer, so the embedded haoly-logo.svg resolves next to it.
+// Full colour: a palette would band the glows and saves little against the grain.
+outputs["og.png"] = await sharp(ogPath.pathname, { density: 72 })
+  .flatten({ background: "#c2185b" })
+  .png({ compressionLevel: 9, effort: 10 })
+  .toBuffer();
 
 for (const [name, data] of Object.entries(outputs)) {
   await fs.writeFile(new URL(name, publicDir), data);
