@@ -10,6 +10,21 @@ function declarations(css: string, selector: string): string {
   return css.match(new RegExp(`(?:^|\\n)\\.${selector}\\s*\\{([^}]+)\\}`))?.[1] ?? "";
 }
 
+function luminance(token: string): number {
+  const hex = brand.match(new RegExp(`${token}: #([a-f0-9]{6});`))?.[1];
+  expect(hex, `${token} must have an explicit color`).toBeDefined();
+  const channels = [0, 2, 4].map((offset) => {
+    const value = Number.parseInt(hex!.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+}
+
+function contrast(foreground: string, background: string): number {
+  const [a, b] = [luminance(foreground), luminance(background)];
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
 describe("shared visual identity", () => {
   it.each([
     ["study app", app],
@@ -19,7 +34,7 @@ describe("shared visual identity", () => {
     expect(css).not.toContain("@font-face");
     const tokens = [...brand.matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1]);
     expect(tokens).toContain("--font-ui");
-    expect(tokens).toContain("--jade");
+    expect(tokens).toContain("--primary");
     for (const token of tokens) {
       expect(css, `${token} must be defined only in brand.css`).not.toMatch(new RegExp(`${token}\\s*:`));
     }
@@ -41,8 +56,8 @@ describe("shared visual identity", () => {
 
   it("uses matching primary and ink button colors, including hover states", () => {
     for (const [appSelector, landingSelector, token] of [
-      ["button-primary", "lp-button-primary", "--jade"],
-      ["button-primary:hover", "lp-button-primary:hover", "--jade-dark"],
+      ["button-primary", "lp-button-primary", "--primary"],
+      ["button-primary:hover", "lp-button-primary:hover", "--primary-dark"],
       ["button-ink", "lp-button-ink", "--ink"],
       ["button-ink:hover", "lp-button-ink:hover", "--ink-hover"],
     ]) {
@@ -59,8 +74,8 @@ describe("shared visual identity", () => {
     expect(page).toMatch(/class="lp-demo-label"><T .*?messages\[l\]\.card\.promptEyebrow/);
   });
 
-  it("shares a visible jade keyboard ring across interactive controls", () => {
-    expect(brand).toContain("--focus: var(--jade)");
+  it("shares a visible raspberry keyboard ring across interactive controls", () => {
+    expect(brand).toContain("--focus: var(--primary)");
     const rule = brand.match(/:where\(([^)]+)\):focus-visible\s*\{([^}]+)\}/);
     for (const control of ["button", "a", "input", "select", "textarea", "summary", "[tabindex]"]) {
       expect(rule?.[1].split(", ")).toContain(control);
@@ -74,20 +89,23 @@ describe("shared visual identity", () => {
   });
 
   it("keeps the focus ring above 3:1 contrast on the app's light surfaces", () => {
-    function luminance(token: string): number {
-      const hex = brand.match(new RegExp(`${token}: #([a-f0-9]{6});`))?.[1];
-      expect(hex, `${token} must have an explicit color`).toBeDefined();
-      const channels = [0, 2, 4].map((offset) => {
-        const value = Number.parseInt(hex!.slice(offset, offset + 2), 16) / 255;
-        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-      });
-      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+    for (const token of ["--paper", "--surface", "--surface-warm", "--primary-soft"]) {
+      expect(contrast("--primary", token), `focus ring contrast against ${token}`).toBeGreaterThanOrEqual(3);
     }
-    const ring = luminance("--jade");
-    for (const token of ["--paper", "--surface", "--surface-warm", "--jade-soft"]) {
-      const background = luminance(token);
-      const contrast = (Math.max(ring, background) + 0.05) / (Math.min(ring, background) + 0.05);
-      expect(contrast, `focus ring contrast against ${token}`).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps every text color at 4.5:1 on the surfaces and tints it sits on", () => {
+    const surfaces = ["--paper", "--surface", "--surface-warm"];
+    for (const text of ["--ink", "--muted", "--primary", "--primary-dark", "--cinnabar", "--cinnabar-dark", "--amber", "--jade", "--proper-name"]) {
+      for (const surface of surfaces) {
+        expect(contrast(text, surface), `${text} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    for (const hue of ["--primary", "--cinnabar", "--amber", "--jade", "--proper-name"]) {
+      expect(contrast(hue, `${hue}-soft`), `${hue} on its soft tint`).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const fill of ["--primary", "--primary-dark", "--ink"]) {
+      expect(contrast("--surface", fill), `button text on ${fill}`).toBeGreaterThanOrEqual(4.5);
     }
   });
 

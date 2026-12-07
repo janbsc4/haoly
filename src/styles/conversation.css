@@ -34,7 +34,7 @@
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: var(--jade);
+  background: var(--primary);
   color: var(--surface);
   font: 26px var(--font-hanzi);
   position: relative;
@@ -99,16 +99,16 @@
   background: var(--border-dark);
 }
 .chat-autoplay[aria-pressed="true"] {
-  background: var(--jade-soft);
-  color: var(--jade);
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 .chat-autoplay[aria-pressed="true"] .chat-autoplay-dot {
-  background: var(--jade);
+  background: var(--primary);
 }
 .chat-new:hover,
 .chat-options > summary:hover {
-  color: var(--jade);
-  border-color: var(--jade);
+  color: var(--primary);
+  border-color: var(--primary);
 }
 .chat-title-short {
   display: none;
@@ -137,8 +137,8 @@
   font-size: 1rem;
 }
 .chat-options[open] > summary {
-  color: var(--jade);
-  background: var(--jade-soft);
+  color: var(--primary);
+  background: var(--primary-soft);
 }
 .chat-autoplay:disabled {
   opacity: 0.5;
@@ -211,7 +211,7 @@
   max-width: 80%;
   margin: 0 0 20px auto;
   border-radius: 20px 20px 6px 20px;
-  background: var(--jade);
+  background: var(--primary);
   box-shadow: 0 2px 8px #2f5a4524;
   color: var(--surface);
   overflow-wrap: anywhere;
@@ -235,8 +235,8 @@
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: var(--jade-soft);
-  color: var(--jade);
+  background: var(--primary-soft);
+  color: var(--primary);
   font: 17px var(--font-hanzi);
 }
 .chat-reply {
@@ -256,7 +256,7 @@
 .chat-typing .chat-loading-dots > span {
   width: 7px;
   height: 7px;
-  background: var(--jade);
+  background: var(--primary);
 }
 .chat-naturalness {
   --assessment-color: var(--jade-soft);
@@ -381,7 +381,7 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--jade);
+  background: var(--primary);
   color: var(--surface);
   cursor: pointer;
 }
@@ -391,7 +391,7 @@
   margin-left: 2px;
 }
 .chat-listen:hover:not(:disabled) {
-  background: var(--jade-dark);
+  background: var(--primary-dark);
 }
 .chat-listen:disabled {
   opacity: 0.5;
@@ -421,7 +421,7 @@
   font-family: var(--font-ui);
   font-size: 0.6em;
   padding-top: 0.18em;
-  color: var(--jade);
+  color: var(--primary);
 }
 .chat-correction {
   padding: 10px 14px;
@@ -456,7 +456,7 @@
 .chat-aid-toggle,
 .chat-pinyin-toggle {
   background: transparent;
-  color: var(--jade);
+  color: var(--primary);
   font-family: inherit;
   cursor: pointer;
   transition:
@@ -465,13 +465,13 @@
 }
 .chat-aid-toggle:hover,
 .chat-pinyin-toggle:hover {
-  border-color: var(--jade);
-  color: var(--jade);
+  border-color: var(--primary);
+  color: var(--primary);
 }
 .chat-aid-toggle[aria-expanded="true"],
 .chat-pinyin-toggle[aria-expanded="true"] {
-  background: var(--jade);
-  border-color: var(--jade);
+  background: var(--primary);
+  border-color: var(--primary);
   color: var(--surface);
 }
 .chat-aid-panel {
@@ -536,8 +536,8 @@
   font: 1rem/1.5 var(--font-ui);
 }
 .chat-composer:focus-within {
-  border-color: var(--jade);
-  box-shadow: 0 0 0 3px var(--jade-soft);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
   background: var(--surface);
 }
 .chat-composer textarea:focus-visible {
@@ -549,8 +549,8 @@
   border-radius: 10px;
 }
 .chat-composer .button-ink:not(:disabled) {
-  background: var(--jade);
-  border-color: var(--jade);
+  background: var(--primary);
+  border-color: var(--primary);
   color: var(--surface);
 }
 
@@ -631,7 +631,7 @@
 .chat-options-panel > details[open] > summary,
 .chat-keyboard-toggle:hover,
 .chat-keyboard-toggle[aria-expanded="true"] {
-  color: var(--jade);
+  color: var(--primary);
 }
 .chat-keyboard-toggle[aria-expanded="true"] .chat-disclosure-icon::before {
   content: "−";
@@ -656,8 +656,8 @@
   cursor: pointer;
 }
 .chat-keyboard-close:hover {
-  background: var(--jade-soft);
-  color: var(--jade);
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 .chat-keyboard-guide > p {
   margin: 0 0 16px;
@@ -683,7 +683,7 @@
   font-size: 0.85rem;
 }
 .chat-keyboard-platforms a {
-  color: var(--jade);
+  color: var(--primary);
   font-size: 0.8rem;
   font-weight: 600;
 }
@@ -860,8 +860,8 @@
   height: 76px;
   margin-bottom: 20px;
   border-radius: 24px 24px 24px 8px;
-  background: var(--jade-soft);
-  color: var(--jade);
+  background: var(--primary-soft);
+  color: var(--primary);
   font: 48px var(--font-hanzi);
 }
 .chat-welcome h2 {
@@ -878,8 +878,8 @@
 .chat-welcome .button-ink {
   width: 100%;
   justify-content: space-between;
-  border-color: var(--jade);
-  background: var(--jade);
+  border-color: var(--primary);
+  background: var(--primary);
   color: var(--surface);
 }
 .chat-welcome .chat-topic select {

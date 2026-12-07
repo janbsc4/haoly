@@ -190,8 +190,8 @@ a {
   place-items: center;
   border: 1px solid var(--border);
   border-radius: 50%;
-  background: var(--jade-soft);
-  color: var(--jade);
+  background: var(--primary-soft);
+  color: var(--primary);
   font-size: 0.82rem;
   font-weight: 600;
 }
@@ -235,7 +235,7 @@ a {
 }
 .account-menu button:hover {
   background: var(--paper);
-  color: var(--jade);
+  color: var(--primary);
 }
 
 /* Language row: label left, the compact ES/EN switch right. */
@@ -303,7 +303,7 @@ a {
 }
 
 .view-tabs button.is-active {
-  color: var(--jade);
+  color: var(--primary);
   background: var(--surface);
   box-shadow: 0 1px 3px #23201b12;
 }
@@ -319,7 +319,7 @@ a {
 }
 
 .view-tabs .is-active .count-pill {
-  color: var(--jade);
+  color: var(--primary);
 }
 
 .inline-alert {
@@ -395,9 +395,9 @@ a {
 }
 
 .search-trigger.is-active {
-  border-color: var(--jade);
-  background: var(--jade-soft);
-  color: var(--jade);
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 
 .search-row {
@@ -430,11 +430,11 @@ a {
   color: var(--muted);
 }
 
-/* One ring: the jade border and halo mark focus, so the global outline is dropped. */
+/* One ring: the raspberry border and halo mark focus, so the global outline is dropped. */
 .search-field input:focus {
-  border-color: var(--jade);
+  border-color: var(--primary);
   background: var(--surface);
-  box-shadow: 0 0 0 3px var(--jade-soft);
+  box-shadow: 0 0 0 3px var(--primary-soft);
   outline: none;
 }
 
@@ -497,24 +497,24 @@ a {
 }
 
 .button-primary {
-  border-color: var(--jade);
-  background: var(--jade);
+  border-color: var(--primary);
+  background: var(--primary);
   color: var(--surface);
 }
 
 .button-primary:hover {
-  border-color: var(--jade-dark);
-  background: var(--jade-dark);
+  border-color: var(--primary-dark);
+  background: var(--primary-dark);
 }
 
 .button-secondary {
-  border-color: var(--jade);
+  border-color: var(--primary);
   background: var(--surface);
-  color: var(--jade);
+  color: var(--primary);
 }
 
 .button-secondary:hover {
-  background: var(--jade-soft);
+  background: var(--primary-soft);
 }
 
 .button-danger {
@@ -542,7 +542,7 @@ a {
 .pack-trigger {
   min-width: 96px;
   background: var(--surface);
-  color: var(--jade);
+  color: var(--primary);
 }
 
 .pack-trigger::before,
@@ -551,7 +551,7 @@ a {
 }
 
 .pack-trigger:hover {
-  background: var(--jade-soft);
+  background: var(--primary-soft);
 }
 
 .pack-trigger.is-opening {
@@ -609,7 +609,7 @@ select {
 }
 
 .direction-badge {
-  color: var(--jade);
+  color: var(--primary);
   font-size: 0.75rem;
 }
 
@@ -624,7 +624,7 @@ select {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--jade);
+  background: var(--primary);
   transition: width 180ms ease;
 }
 
@@ -764,7 +764,7 @@ select {
   place-items: center;
   border: 0;
   border-radius: 50%;
-  background: var(--jade);
+  background: var(--primary);
   color: var(--surface);
   font-size: 1.1rem;
   line-height: 1;
@@ -772,7 +772,7 @@ select {
 }
 
 .speak-button:hover {
-  background: var(--jade-dark);
+  background: var(--primary-dark);
 }
 
 .answer-main {
@@ -877,7 +877,7 @@ select {
 
 .example-block h3 {
   margin: 0 0 12px;
-  color: var(--jade);
+  color: var(--primary);
 }
 
 .example-block p {
@@ -931,8 +931,8 @@ select {
 }
 
 .skip-button:hover {
-  border-color: var(--jade);
-  color: var(--jade);
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 .card-skip {
@@ -1283,7 +1283,7 @@ html:has(dialog[open]) {
 }
 
 .pack-choice--opened .pack-status {
-  color: var(--jade);
+  color: var(--primary);
 }
 
 .booster-pack {
@@ -1507,9 +1507,9 @@ html:has(dialog[open]) {
   top: 47%;
   left: 50%;
   padding: 5px 8px;
-  border: 2px solid var(--jade);
+  border: 2px solid var(--primary);
   background: rgba(255, 252, 245, 0.88);
-  color: var(--jade);
+  color: var(--primary);
   font-size: 0.6rem;
   font-weight: 950;
   letter-spacing: 0.08em;
@@ -1603,9 +1603,9 @@ html:has(dialog[open]) {
   gap: 16px;
   padding: 14px 16px;
   margin-bottom: 16px;
-  border: 1px solid rgba(47, 107, 82, 0.3);
+  border: 1px solid color-mix(in srgb, var(--primary), transparent 70%);
   border-radius: 14px;
-  background: var(--jade-soft);
+  background: var(--primary-soft);
 }
 
 .pack-opened-notice p {
@@ -2327,8 +2327,8 @@ html:has(dialog[open]) {
 }
 .save-progress {
   position: relative;
-  background: var(--jade-soft);
-  color: var(--jade);
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 .save-progress::after {
   content: "";
@@ -2474,7 +2474,7 @@ html:has(dialog[open]) {
   .view-tabs button.is-active {
     background: transparent;
     box-shadow: none;
-    color: var(--jade);
+    color: var(--primary);
   }
   .view-tabs button.is-active::after {
     content: "";
@@ -2483,7 +2483,7 @@ html:has(dialog[open]) {
     width: 24px;
     height: 3px;
     border-radius: 3px;
-    background: var(--jade);
+    background: var(--primary);
   }
   .view-tabs .count-pill {
     grid-area: 1 / 2;
@@ -2497,8 +2497,8 @@ html:has(dialog[open]) {
     line-height: 18px;
   }
   .view-tabs .is-active .count-pill {
-    border-color: var(--jade);
-    background: var(--jade);
+    border-color: var(--primary);
+    background: var(--primary);
     color: var(--surface);
   }
   .study-workspace {

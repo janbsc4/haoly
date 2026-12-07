@@ -19,22 +19,26 @@
 
 :root {
   color-scheme: light;
-  --paper: #f6f2ea;
-  --surface: #fffdf8;
-  --surface-warm: #efe9de;
-  --ink: #23201b;
-  --ink-hover: #3d3932;
-  --muted: #746d62;
-  --border: #e4ddd0;
-  --border-dark: #bdb4a6;
-  --cinnabar: #9a3b2c;
-  --cinnabar-dark: #843027;
-  --cinnabar-soft: #f4e1dc;
-  --jade: #2f5a45;
-  --jade-dark: #244735;
-  --jade-soft: #e4ece5;
-  --amber: #8b5e1a;
-  --amber-soft: #f4e8ce;
+  --paper: #fcf4f2;
+  --surface: #fffcfb;
+  --surface-warm: #f7e8ec;
+  --ink: #2b0a1e;
+  --ink-hover: #4a1835;
+  --muted: #6e4558;
+  --border: #f0dde3;
+  --border-dark: #cdaeba;
+  /* Primary actions, active states and the focus ring: the raspberry of the landing page. */
+  --primary: #c2185b;
+  --primary-dark: #9e1149;
+  --primary-soft: #ffe3ee;
+  --cinnabar: #b8350f;
+  --cinnabar-dark: #a32c10;
+  --cinnabar-soft: #ffe6dc;
+  --jade: #0c704e;
+  --jade-dark: #0a5e41;
+  --jade-soft: #dcf5e8;
+  --amber: #8a5a00;
+  --amber-soft: #fff0bf;
   --proper-name: #75428f;
   --proper-name-soft: #eee3f4;
   --assessment-needs-work: #ffd4d5;
@@ -43,8 +47,8 @@
   --picture-blue-soft: #dfe8f1;
   --picture-gold: #e2b23a;
   --picture-orange: #e48a2e;
-  --focus: var(--jade);
-  --shadow: 0 6px 24px rgba(60, 40, 10, 0.045);
+  --focus: var(--primary);
+  --shadow: 0 6px 24px rgba(90, 10, 40, 0.05);
   --font-ui: "Hanken Grotesk", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-hanzi: "Songti SC", "STSong", "Noto Serif CJK SC", serif;
 }
