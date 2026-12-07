@@ -17,6 +17,14 @@ function pngColorType(name: string): number {
   return image[25];
 }
 
+function relativeLuminance(hex: string): number {
+  const channels = [1, 3, 5].map((offset) => {
+    const value = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+}
+
 function icoSizes(name: string): number[] {
   const icon = publicFile(name);
   const count = icon.readUInt16LE(4);
@@ -27,6 +35,16 @@ function icoSizes(name: string): number[] {
 }
 
 describe("Haoly identity assets", () => {
+  it("outlines the logo's cream card so it stays visible on a white page", () => {
+    const logo = readFileSync(resolve(process.cwd(), "src/assets/haoly-logo.svg"), "utf8");
+    const card = logo.match(/<rect id="front-card"[^>]*>/)?.[0];
+    expect(card, "the logo needs a rect with id front-card").toBeDefined();
+    const stroke = card!.match(/stroke="(#[0-9a-f]{6})"/i)?.[1];
+    expect(stroke, "the front card needs a solid hex stroke").toBeDefined();
+    // WCAG 1.4.11: a shape's edge needs 3:1 against what surrounds it.
+    expect((1 + 0.05) / (relativeLuminance(stroke!) + 0.05)).toBeGreaterThanOrEqual(3);
+  });
+
   it("provides the expected raster sizes and multi-resolution favicon", () => {
     expect(pngSize("apple-touch-icon.png")).toEqual([180, 180]);
     expect(pngSize("icon-192.png")).toEqual([192, 192]);

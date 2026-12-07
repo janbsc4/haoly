@@ -9,7 +9,8 @@
   <rect x="74" y="96" width="196" height="268" rx="26" fill="#ffc93c" transform="rotate(-11 172 230)"/>
   <rect x="128" y="74" width="206" height="280" rx="26" fill="#ff6f2c" transform="rotate(-5 231 214)"/>
   <g filter="url(#shadow)" transform="rotate(4 311 198)">
-    <rect x="188" y="46" width="246" height="304" rx="28" fill="url(#cream)"/>
+    <!-- The cream would melt into a white page; the raspberry edge keeps the card's outline. -->
+    <rect id="front-card" x="188" y="46" width="246" height="304" rx="28" fill="url(#cream)" stroke="#9e1149" stroke-width="8"/>
     <text x="314" y="262" text-anchor="middle" font-family="Kaiti SC, STKaiti, serif" font-weight="700" font-size="188" fill="#2b0a1e">字</text>
   </g>
   <path d="M62 300 Q62 276 88 278 L186 286 Q256 344 326 286 L424 278 Q450 276 450 300 L450 428 Q450 472 406 472 L106 472 Q62 472 62 428 Z" fill="url(#pouch)" filter="url(#shadow)"/>
