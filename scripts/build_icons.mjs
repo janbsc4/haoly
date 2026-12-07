@@ -1,0 +1,53 @@
+// Renders every Haoly icon from src/assets/haoly-logo.svg.
+// App icons sit on white, as installed apps expect an opaque tile; the mark and favicons keep transparency.
+import { Buffer } from "node:buffer";
+import fs from "node:fs/promises";
+import sharp from "sharp";
+
+const logoPath = new URL("../src/assets/haoly-logo.svg", import.meta.url);
+const publicDir = new URL("../public/", import.meta.url);
+const logo = await fs.readFile(logoPath);
+
+// Render once, large, and scale down: small sizes stay sharper than rasterizing the SVG at 16 px.
+const master = await sharp(logo, { density: 288 }).resize(1024, 1024).png().toBuffer();
+
+function render(size, { opaque }) {
+  const image = sharp(master).resize(size, size, { kernel: "lanczos3" });
+  return (opaque ? image.flatten({ background: "#ffffff" }) : image)
+    .png({ compressionLevel: 9, palette: opaque, quality: 92, effort: 10 })
+    .toBuffer();
+}
+
+const outputs = {
+  "icon-512.png": await render(512, { opaque: true }),
+  "icon-192.png": await render(192, { opaque: true }),
+  "apple-touch-icon.png": await render(180, { opaque: true }),
+  "haoly-mark.png": await render(96, { opaque: false }),
+  "favicon-32.png": await render(32, { opaque: false }),
+};
+
+// A .ico is a small directory of embedded PNGs; browsers pick the closest size.
+async function ico(sizes) {
+  const images = await Promise.all(sizes.map((size) => render(size, { opaque: false })));
+  const header = Buffer.alloc(6 + 16 * images.length);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(images.length, 4);
+  let offset = header.length;
+  images.forEach((image, index) => {
+    const entry = 6 + index * 16;
+    header.writeUInt8(sizes[index] % 256, entry);
+    header.writeUInt8(sizes[index] % 256, entry + 1);
+    header.writeUInt16LE(1, entry + 4);
+    header.writeUInt16LE(32, entry + 6);
+    header.writeUInt32LE(image.length, entry + 8);
+    header.writeUInt32LE(offset, entry + 12);
+    offset += image.length;
+  });
+  return Buffer.concat([header, ...images]);
+}
+outputs["favicon.ico"] = await ico([16, 32, 48]);
+
+for (const [name, data] of Object.entries(outputs)) {
+  await fs.writeFile(new URL(name, publicDir), data);
+  console.log(`${name}: ${data.length} bytes`);
+}

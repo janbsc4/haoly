@@ -21,7 +21,8 @@
     "deploy:chat": "npm run build:chat && wrangler deploy --config worker/wrangler.jsonc",
     "dev:chat": "wrangler dev --config worker/wrangler.jsonc",
     "pretest": "npm run build:chat",
-    "predev:chat": "npm run build:chat:catalog"
+    "predev:chat": "npm run build:chat:catalog",
+    "build:icons": "node scripts/build_icons.mjs"
   },
   "engines": {
     "node": ">=22.13.0"
@@ -53,6 +54,7 @@
     "jsdom": "^29.1.1",
     "miniflare": "^5.20260921.0-alpha",
     "papaparse": "^5.7.0",
+    "sharp": "^0.35.4",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.68.0",
     "vitest": "^4.1.10",
