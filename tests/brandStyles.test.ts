@@ -51,15 +51,12 @@ describe("shared visual identity", () => {
     expect(headings).toContain("font-weight: 700");
     expect(landing).not.toContain("--font-display");
     expect(readSource("src/components/NoBsLanding.astro")).not.toMatch(/Young Serif|young-serif/);
-    expect(readSource("src/styles/landing-loud.css")).not.toContain("@font-face");
   });
 
-  it("uses matching primary and ink button colors, including hover states", () => {
+  it("gives the sample card's reveal button the app's primary button colors, including hover", () => {
     for (const [appSelector, landingSelector, token] of [
-      ["button-primary", "lp-button-primary", "--primary"],
-      ["button-primary:hover", "lp-button-primary:hover", "--primary-dark"],
-      ["button-ink", "lp-button-ink", "--ink"],
-      ["button-ink:hover", "lp-button-ink:hover", "--ink-hover"],
+      ["button-primary", "lp-demo-reveal", "--primary"],
+      ["button-primary:hover", "lp-demo-reveal:hover", "--primary-dark"],
     ]) {
       const background = `background: var(${token})`;
       expect(declarations(app, appSelector)).toContain(background);
@@ -106,6 +103,10 @@ describe("shared visual identity", () => {
     }
     for (const fill of ["--primary", "--primary-dark", "--ink"]) {
       expect(contrast("--surface", fill), `button text on ${fill}`).toBeGreaterThanOrEqual(4.5);
+    }
+    // The learner's chat bubble and the landing's field are raspberry: their light text must still read.
+    for (const text of ["--primary-soft", "--assessment-needs-work", "--jade-soft"]) {
+      expect(contrast(text, "--primary"), `${text} on --primary`).toBeGreaterThanOrEqual(4.5);
     }
   });
 
