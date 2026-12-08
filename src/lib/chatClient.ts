@@ -1,5 +1,4 @@
-import { getApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import { currentFirebaseUser } from "./firebaseAuth";
 import { chatResponseSchema, type ChatRequest } from "../../shared/chat";
 
 const GUEST_KEY = "yuwenke:lei-guest:v1";
@@ -38,7 +37,7 @@ export function guestMessagesRemaining() {
 }
 
 export async function sendConversation(request: ChatRequest) {
-  const user = getAuth(getApp()).currentUser;
+  const user = currentFirebaseUser();
   const guest = !user || user.isAnonymous;
   const identity = guest ? guestIdentity() : null;
   if (identity?.used === GUEST_LIMIT)

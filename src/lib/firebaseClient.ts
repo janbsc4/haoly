@@ -1,16 +1,3 @@
-import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
-import {
-  browserLocalPersistence,
-  getAuth,
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  setPersistence,
-  signInWithPopup,
-  signOut,
-  type Auth,
-  type User,
-  type Unsubscribe,
-} from "firebase/auth";
 import {
   collection,
   doc,
@@ -28,6 +15,7 @@ import {
   type Firestore,
   type DocumentSnapshot,
   type QuerySnapshot,
+  type Unsubscribe,
 } from "firebase/firestore";
 
 import type {
@@ -39,7 +27,7 @@ import type {
   PackIdByCardId,
   StudyDirection,
 } from "../types";
-import { firebaseConfig, isFirebaseConfigured } from "./firebaseConfig";
+import { firebaseApp } from "./firebaseAuth";
 import {
   mergePackStatesWithGuest,
   inferOpenPacksForPackStateMigration,
@@ -47,47 +35,16 @@ import {
   unitKey,
 } from "./study";
 
-interface FirebaseServices {
-  app: FirebaseApp;
-  auth: Auth;
-  db: Firestore;
-}
+let cachedDb: Firestore | null = null;
 
-let cachedServices: FirebaseServices | null = null;
-
-function getFirebaseServices(): FirebaseServices | null {
-  if (!isFirebaseConfigured || typeof window === "undefined") return null;
-  if (cachedServices) return cachedServices;
-
-  const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-  const auth = getAuth(app);
-  const db = initializeFirestore(app, { localCache: memoryLocalCache() });
-  void setPersistence(auth, browserLocalPersistence).catch(() => undefined);
-  cachedServices = { app, auth, db };
-  return cachedServices;
-}
-
-export function observeAuth(
-  onUser: (user: User | null) => void,
-  onError: (error: Error) => void,
-): Unsubscribe {
-  const services = getFirebaseServices();
-  if (!services) return () => undefined;
-  return onAuthStateChanged(services.auth, onUser, onError);
-}
-
-export async function signInWithGoogle(): Promise<User> {
-  const services = getFirebaseServices();
-  if (!services) throw new Error("Firebase no está configurado.");
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
-  const credential = await signInWithPopup(services.auth, provider);
-  return credential.user;
-}
-
-export async function signOutFromFirebase(): Promise<void> {
-  const services = getFirebaseServices();
-  if (services) await signOut(services.auth);
+// Firestore is most of the Firebase bundle, so it lives apart from auth and
+// loads only once a signed-in learner's study state needs to sync.
+function firestore(): Firestore | null {
+  if (cachedDb) return cachedDb;
+  const app = firebaseApp();
+  if (!app) return null;
+  cachedDb = initializeFirestore(app, { localCache: memoryLocalCache() });
+  return cachedDb;
 }
 
 function progressCollection(db: Firestore, uid: string) {
@@ -267,11 +224,11 @@ export function observeCloudProgress(
   onProgress: (progress: ProgressMap, serverConfirmed: boolean, pending: boolean) => void,
   onError: (error: Error) => void,
 ): Unsubscribe {
-  const services = getFirebaseServices();
-  if (!services) return () => undefined;
+  const db = firestore();
+  if (!db) return () => undefined;
 
   return onSnapshot(
-    progressCollection(services.db, uid),
+    progressCollection(db, uid),
     { includeMetadataChanges: true },
     (snapshot) =>
       onProgress(
@@ -292,11 +249,11 @@ export function observeCloudFavorites(
   ) => void,
   onError: (error: Error) => void,
 ): Unsubscribe {
-  const services = getFirebaseServices();
-  if (!services) return () => undefined;
+  const db = firestore();
+  if (!db) return () => undefined;
 
   return onSnapshot(
-    favoritesCollection(services.db, uid),
+    favoritesCollection(db, uid),
     { includeMetadataChanges: true },
     (snapshot) =>
       onFavorites(
@@ -313,10 +270,10 @@ export function observeCloudCardPackState(
   onState: (state: CardPackState | null, serverConfirmed: boolean, pending: boolean) => void,
   onError: (error: Error) => void,
 ): Unsubscribe {
-  const services = getFirebaseServices();
-  if (!services) return () => undefined;
+  const db = firestore();
+  if (!db) return () => undefined;
   return onSnapshot(
-    cardPackStateDoc(services.db, uid),
+    cardPackStateDoc(db, uid),
     { includeMetadataChanges: true },
     (snapshot) =>
       onState(
@@ -335,15 +292,15 @@ export async function mergeCloudCardPackState(
   packIdByCardId: PackIdByCardId,
   guestPackMerge: { active: boolean; openPackIds: string[] },
 ): Promise<CardPackState> {
-  const services = getFirebaseServices();
-  if (!services) throw new Error("Firebase no está configurado.");
-  const reference = cardPackStateDoc(services.db, uid);
+  const db = firestore();
+  if (!db) throw new Error("Firebase no está configurado.");
+  const reference = cardPackStateDoc(db, uid);
   let candidate = localState;
   const existingState = await getDoc(reference);
   if (!existingState.exists()) {
     const [cloudProgress, cloudFavorites] = await Promise.all([
-      getDocs(progressCollection(services.db, uid)),
-      getDocs(favoritesCollection(services.db, uid)),
+      getDocs(progressCollection(db, uid)),
+      getDocs(favoritesCollection(db, uid)),
     ]);
     const inferred = new Set([
       ...candidate.openPackIds,
@@ -359,7 +316,7 @@ export async function mergeCloudCardPackState(
       openPackIds: orderedPackIds.filter((packId) => inferred.has(packId)),
     };
   }
-  const merged = await runTransaction(services.db, async (transaction) => {
+  const merged = await runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(reference);
     const cloudState = snapshotCardPackState(snapshot);
     const next = cloudState
@@ -373,7 +330,7 @@ export async function mergeCloudCardPackState(
     transaction.set(reference, cardPackStateFirestoreData(next));
     return next;
   });
-  await waitForPendingWrites(services.db);
+  await waitForPendingWrites(db);
   return merged;
 }
 
@@ -381,9 +338,9 @@ export async function resetCloudStudyState(
   uid: string,
   defaultPackId: string,
 ): Promise<CardPackState> {
-  const services = getFirebaseServices();
-  if (!services) throw new Error("Firebase no está configurado.");
-  const reference = cardPackStateDoc(services.db, uid);
+  const db = firestore();
+  if (!db) throw new Error("Firebase no está configurado.");
+  const reference = cardPackStateDoc(db, uid);
   await setDoc(reference, {
     openPackIds: [defaultPackId],
     clientUpdatedAt: serverTimestamp(),
@@ -391,24 +348,24 @@ export async function resetCloudStudyState(
     resetAt: serverTimestamp(),
     schemaVersion: 1,
   });
-  await waitForPendingWrites(services.db);
+  await waitForPendingWrites(db);
 
   const state = snapshotCardPackState(await getDoc(reference));
   if (!state) throw new Error("El servidor no confirmó el restablecimiento.");
 
   const [progress, favorites] = await Promise.all([
-    getDocs(progressCollection(services.db, uid)),
-    getDocs(favoritesCollection(services.db, uid)),
+    getDocs(progressCollection(db, uid)),
+    getDocs(favoritesCollection(db, uid)),
   ]);
   const documents = [...progress.docs, ...favorites.docs];
   for (let index = 0; index < documents.length; index += 500) {
-    const batch = writeBatch(services.db);
+    const batch = writeBatch(db);
     for (const document of documents.slice(index, index + 500)) {
       batch.delete(document.ref);
     }
     await batch.commit();
   }
-  await waitForPendingWrites(services.db);
+  await waitForPendingWrites(db);
   return state;
 }
 
@@ -416,34 +373,34 @@ export async function writeCloudProgressBatch(
   uid: string,
   progress: ProgressMap,
 ): Promise<void> {
-  const services = getFirebaseServices();
-  if (!services) throw new Error("Firebase no está configurado.");
+  const db = firestore();
+  if (!db) throw new Error("Firebase no está configurado.");
   const entries = Object.values(progress);
   if (entries.length === 0) return;
   if (entries.length > 500) throw new Error("La sincronización supera el límite del lote.");
 
-  const batch = writeBatch(services.db);
+  const batch = writeBatch(db);
   for (const entry of entries) {
-    batch.set(progressDoc(services.db, uid, entry), firestoreData(entry));
+    batch.set(progressDoc(db, uid, entry), firestoreData(entry));
   }
   await batch.commit();
-  await waitForPendingWrites(services.db);
+  await waitForPendingWrites(db);
 }
 
 export async function writeCloudFavoritesBatch(
   uid: string,
   favorites: FavoriteMap,
 ): Promise<void> {
-  const services = getFirebaseServices();
-  if (!services) throw new Error("Firebase no está configurado.");
+  const db = firestore();
+  if (!db) throw new Error("Firebase no está configurado.");
   const entries = Object.values(favorites);
   if (entries.length === 0) return;
   if (entries.length > 500) throw new Error("La sincronización supera el límite del lote.");
 
-  const batch = writeBatch(services.db);
+  const batch = writeBatch(db);
   for (const entry of entries) {
-    batch.set(favoriteDoc(services.db, uid, entry), favoriteFirestoreData(entry));
+    batch.set(favoriteDoc(db, uid, entry), favoriteFirestoreData(entry));
   }
   await batch.commit();
-  await waitForPendingWrites(services.db);
+  await waitForPendingWrites(db);
 }

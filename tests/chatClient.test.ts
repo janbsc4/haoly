@@ -5,8 +5,7 @@ const auth = vi.hoisted(() => ({
     getIdToken: ReturnType<typeof vi.fn>;
   },
 }));
-vi.mock("firebase/app", () => ({ getApp: vi.fn() }));
-vi.mock("firebase/auth", () => ({ getAuth: () => auth }));
+vi.mock("../src/lib/firebaseAuth", () => ({ currentFirebaseUser: () => auth.currentUser }));
 const payload = {
   sessionId: "8bc15f3a-879b-4cce-80ec-ec29c07ca8c7",
   locale: "en" as const,

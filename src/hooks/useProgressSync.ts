@@ -13,6 +13,10 @@ import type {
   PackIdByCardId,
 } from "../types";
 import { isFirebaseConfigured } from "../lib/firebaseConfig";
+import {
+  loadFirebaseClient as loadDefaultFirebaseClient,
+  type ProgressSyncFirebaseClient,
+} from "../lib/firebaseLoader";
 import type { NoticeKey } from "../lib/messages";
 import { localFavorites } from "../lib/localFavorites";
 import { localCardPacks } from "../lib/localCardPacks";
@@ -30,36 +34,33 @@ import {
   inferOpenPacksForPackStateMigration,
 } from "../lib/study";
 
-type FirebaseClientModule = typeof import("../lib/firebaseClient");
-export type ProgressSyncFirebaseClient = Pick<
-  FirebaseClientModule,
-  | "mergeCloudCardPackState"
-  | "observeAuth"
-  | "observeCloudCardPackState"
-  | "observeCloudFavorites"
-  | "observeCloudProgress"
-  | "resetCloudStudyState"
-  | "signInWithGoogle"
-  | "signOutFromFirebase"
-  | "writeCloudFavoritesBatch"
-  | "writeCloudProgressBatch"
->;
+export type { ProgressSyncFirebaseClient };
 
 export interface ProgressSyncDependencies {
   firebaseConfigured: boolean;
   loadFirebaseClient: () => Promise<ProgressSyncFirebaseClient>;
 }
 
-let loadedFirebaseClient: FirebaseClientModule | null = null;
-let firebaseClientPromise: Promise<FirebaseClientModule> | null = null;
+// Remembers whether this device ended its last visit signed in. Only then
+// does the first card wait for Firebase auth; everyone else starts as a guest
+// at once, and a sign-in Firebase still reports later takes over the session.
+const SIGNED_IN_HINT_KEY = "yuwenke:signed-in:v1";
 
-function loadDefaultFirebaseClient(): Promise<FirebaseClientModule> {
-  if (loadedFirebaseClient) return Promise.resolve(loadedFirebaseClient);
-  firebaseClientPromise ??= import("../lib/firebaseClient").then((client) => {
-    loadedFirebaseClient = client;
-    return client;
-  });
-  return firebaseClientPromise;
+function wasSignedIn(): boolean {
+  try {
+    return window.localStorage.getItem(SIGNED_IN_HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function rememberSignedIn(signedIn: boolean): void {
+  try {
+    if (signedIn) window.localStorage.setItem(SIGNED_IN_HINT_KEY, "1");
+    else window.localStorage.removeItem(SIGNED_IN_HINT_KEY);
+  } catch {
+    // Without the hint the next visit starts as a guest until auth resolves.
+  }
 }
 
 export type SyncState =
@@ -176,9 +177,9 @@ const defaultDependencies: ProgressSyncDependencies = {
 };
 
 /**
- * Upper bound for the first Firebase auth resolution before the study session
- * may start as a guest. Firebase resolves auth from IndexedDB persistence
- * without network access, so this only trips on genuinely wedged loads.
+ * Upper bound for the first Firebase auth resolution before a device that was
+ * signed in may start as a guest. Firebase resolves auth from local
+ * persistence without network access, so this only trips on wedged loads.
  */
 const AUTH_RESOLUTION_WATCHDOG_MS = 5000;
 
@@ -197,7 +198,9 @@ export function useProgressSync(
   const [favorites, setFavorites] = useState<FavoriteMap>({});
   const [packState, setPackState] = useState<CardPackState | null>(null);
   const [hydrated, setHydrated] = useState(false);
-  const [authResolved, setAuthResolved] = useState(!firebaseConfigured);
+  const [authResolved, setAuthResolved] = useState(
+    () => !firebaseConfigured || !wasSignedIn(),
+  );
   const [storageAvailable, setStorageAvailable] = useState(true);
   const [user, setUser] = useState<User | null>(null);
   const [syncState, setSyncState] = useState<SyncState>("local");
@@ -483,6 +486,7 @@ export function useProgressSync(
             unsubscribeCardPacksRef.current = null;
             userRef.current = nextUser;
             setUser(nextUser);
+            rememberSignedIn(nextUser !== null);
             // The first callback — user or null — is the app's authoritative
             // signal that guest/account state can be trusted for the first
             // queue build.
@@ -999,6 +1003,7 @@ export function useProgressSync(
     localCardPacks.clearGuest();
     userRef.current = null;
     setUser(null);
+    rememberSignedIn(false);
     replaceProgress({});
     replaceFavorites({});
     const freshGuestPacks: CardPackState = {
@@ -1035,11 +1040,11 @@ export function useProgressSync(
     progress,
     favorites,
     openPackIds: packState?.openPackIds ?? orderedPackIds.slice(0, 1),
-    // Ready means the study state now belongs to its final owner: local
-    // storage is hydrated and Firebase auth has resolved to a user or null.
-    // Building the queue before auth resolves would shuffle a guest session
-    // that cloud sync immediately replaces, flashing and swapping the first
-    // flashcard visible to the learner.
+    // Ready means the study state belongs to its expected owner: local
+    // storage is hydrated and, on a device that was signed in, Firebase auth
+    // has resolved. Building that queue before auth resolves would shuffle a
+    // guest session that cloud sync immediately replaces, flashing and
+    // swapping the first flashcard. Guests skip the wait entirely.
     ready: hydrated && authResolved,
     storageAvailable,
     user,

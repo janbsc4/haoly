@@ -470,7 +470,9 @@ it("keeps post-reset decisions made while a pack transaction is still pending", 
 });
 
 describe("initial session readiness", () => {
-  it("keeps the loading state until Firebase resolves who signed in", async () => {
+  const SIGNED_IN_HINT_KEY = "yuwenke:signed-in:v1";
+
+  function pendingAuth() {
     let resolveAuth: Parameters<ProgressSyncFirebaseClient["observeAuth"]>[0] = () => undefined;
     const { client } = firebaseAdapter({
       observeAuth: vi.fn((onUser) => {
@@ -478,35 +480,73 @@ describe("initial session readiness", () => {
         return () => undefined;
       }),
     });
+    return { client, resolveAuth: (next: Parameters<typeof resolveAuth>[0]) => resolveAuth(next) };
+  }
+
+  it("keeps the loading state until Firebase resolves who signed in on a device that was signed in", async () => {
+    window.localStorage.setItem(SIGNED_IN_HINT_KEY, "1");
+    const { client, resolveAuth } = pendingAuth();
     const { result } = renderAuthenticatedSync(client);
     await waitFor(() => expect(client.observeAuth).toHaveBeenCalled());
     expect(result.current.ready).toBe(false);
 
-    resolveAuth(user);
+    act(() => resolveAuth(user));
 
     await waitFor(() => expect(result.current.ready).toBe(true));
     expect(result.current.user).toEqual(user);
   });
 
-  it("lets the guest session start as soon as Firebase resolves null auth", async () => {
-    let resolveAuth: Parameters<ProgressSyncFirebaseClient["observeAuth"]>[0] = () => undefined;
-    const { client } = firebaseAdapter({
-      observeAuth: vi.fn((onUser) => {
-        resolveAuth = onUser;
-        return () => undefined;
-      }),
-    });
+  it("starts a guest session without waiting for Firebase on a device that was never signed in", async () => {
+    window.localStorage.removeItem(SIGNED_IN_HINT_KEY);
+    const { client } = pendingAuth();
     const { result } = renderAuthenticatedSync(client);
-    await waitFor(() => expect(client.observeAuth).toHaveBeenCalled());
-
-    resolveAuth(null);
 
     await waitFor(() => expect(result.current.ready).toBe(true));
     expect(result.current.user).toBeNull();
     expect(result.current.syncState).toBe("local");
   });
 
+  it("hands a guest session over to a sign-in Firebase reports later and remembers the device", async () => {
+    window.localStorage.removeItem(SIGNED_IN_HINT_KEY);
+    const { client, resolveAuth } = pendingAuth();
+    const { result } = renderAuthenticatedSync(client);
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    await waitFor(() => expect(client.observeAuth).toHaveBeenCalled());
+
+    act(() => resolveAuth(user));
+
+    await waitFor(() => expect(result.current.user).toEqual(user));
+    expect(window.localStorage.getItem(SIGNED_IN_HINT_KEY)).toBe("1");
+  });
+
+  it("forgets the signed-in device on sign-out", async () => {
+    const { client } = firebaseAdapter();
+    const { result } = renderAuthenticatedSync(client);
+    await waitFor(() => expect(result.current.user).toEqual(user));
+    expect(window.localStorage.getItem(SIGNED_IN_HINT_KEY)).toBe("1");
+
+    await act(async () => result.current.signOut());
+
+    expect(window.localStorage.getItem(SIGNED_IN_HINT_KEY)).toBeNull();
+  });
+
+  it("lets a previously signed-in device start as a guest as soon as Firebase resolves null auth", async () => {
+    window.localStorage.setItem(SIGNED_IN_HINT_KEY, "1");
+    const { client, resolveAuth } = pendingAuth();
+    const { result } = renderAuthenticatedSync(client);
+    await waitFor(() => expect(client.observeAuth).toHaveBeenCalled());
+    expect(result.current.ready).toBe(false);
+
+    act(() => resolveAuth(null));
+
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(result.current.user).toBeNull();
+    expect(result.current.syncState).toBe("local");
+    expect(window.localStorage.getItem(SIGNED_IN_HINT_KEY)).toBeNull();
+  });
+
   it("proceeds as a guest and reports the failure when the Firebase bundle cannot load", async () => {
+    window.localStorage.setItem(SIGNED_IN_HINT_KEY, "1");
     const { result } = renderHook(() =>
       useProgressSync(options, {
         firebaseConfigured: true,
