@@ -14,7 +14,7 @@ It includes:
 
 - 246 source cards and 464 study units;
 - a combined `Estudiar` queue for new and learning cards, plus `Dominadas` and `Favoritas` modes;
-- Mandarin → Spanish and Spanish → Mandarin prompts;
+- Mandarin → Spanish and Spanish → Mandarin prompts, with pinyin under Mandarin prompts unless turned off in the profile menu;
 - Spanish question-and-answer prompts for concept rules;
 - search by characters, pinyin, Spanish, explanations, and tags;
 - topic and card-type filters;

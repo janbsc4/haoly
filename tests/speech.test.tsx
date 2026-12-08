@@ -284,6 +284,7 @@ describe("StudyCard pronunciation", () => {
         revealed={revealed}
         favorite={false}
         muted={muted}
+        showPromptPinyin
         onToggleFavorite={() => {}}
         promptRef={{ current: null }}
         cardRef={{ current: null }}

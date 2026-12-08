@@ -14,6 +14,7 @@ interface StudyCardProps {
   revealed: boolean;
   favorite: boolean;
   muted: boolean;
+  showPromptPinyin: boolean;
   onSkip?: () => void;
   onToggleFavorite: () => void;
   promptRef: RefObject<HTMLHeadingElement | null>;
@@ -44,7 +45,7 @@ export function HighlightedText({ text, properNames }: HighlightedTextProps) {
 }
 
 export const StudyCard = forwardRef<HTMLElement, StudyCardProps>(function StudyCard(
-  { unit, packTitle, revealed, favorite, muted, onSkip, onToggleFavorite, promptRef, cardRef, m, locale },
+  { unit, packTitle, revealed, favorite, muted, showPromptPinyin, onSkip, onToggleFavorite, promptRef, cardRef, m, locale },
   answerRef,
 ) {
   const { card, direction } = unit;
@@ -104,6 +105,11 @@ export const StudyCard = forwardRef<HTMLElement, StudyCardProps>(function StudyC
             properNames={card.nombres_propios}
           />
         </h2>
+        {hanziPrompt && showPromptPinyin ? (
+          <p className="prompt-pinyin" lang="zh-Latn">
+            <HighlightedText text={card.pinyin} properNames={card.nombres_propios} />
+          </p>
+        ) : null}
       </div>
 
       {revealed ? (

@@ -860,6 +860,45 @@ describe("FlashcardApp", () => {
     expect(screen.getByRole("region", { name: "Respuesta" })).toBeInTheDocument();
   });
 
+  function studyOnly(direction: StudyDirection) {
+    const other = direction === "hanzi-meaning" ? "meaning-hanzi" : "hanzi-meaning";
+    const known = savedProgress(other, "known");
+    window.localStorage.setItem("yuwenke:guest-progress:v1", JSON.stringify({
+      schemaVersion: 1, entries: { [unitKey(card.id, other)]: known },
+    }));
+  }
+
+  it("shows pinyin under a Chinese prompt until the profile menu turns it off", async () => {
+    const user = userEvent.setup();
+    studyOnly("hanzi-meaning");
+    const { container, unmount } = renderApp([card]);
+
+    expect(await screen.findByRole("heading", { name: "你好" })).toBeInTheDocument();
+    expect(container.querySelector(".card-prompt .prompt-pinyin")).toHaveTextContent("nǐ hǎo");
+
+    await user.click(screen.getByRole("button", { name: "Abrir menú de cuenta" }));
+    const toggle = screen.getByRole("menuitemcheckbox", { name: "Pinyin en la pregunta" });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    await user.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(container.querySelector(".prompt-pinyin")).toBeNull();
+    expect(window.localStorage.getItem("yuwenke:prompt-pinyin:v1")).toBe("off");
+
+    unmount();
+    const remounted = renderApp([card]);
+    expect(await screen.findByRole("heading", { name: "你好" })).toBeInTheDocument();
+    expect(remounted.container.querySelector(".prompt-pinyin")).toBeNull();
+  });
+
+  it("keeps pinyin out of a Spanish prompt so it cannot give away the answer", async () => {
+    studyOnly("meaning-hanzi");
+    const { container } = renderApp([card]);
+
+    expect(await screen.findByRole("heading", { name: "hola" })).toBeInTheDocument();
+    expect(container.querySelector(".prompt-pinyin")).toBeNull();
+  });
+
   it("highlights proper names in Hanzi, pinyin, and Spanish", async () => {
     const user = userEvent.setup();
     const namedCard: Flashcard = {

@@ -133,6 +133,8 @@ function initials(
     .join("");
 }
 
+const PROMPT_PINYIN_STORAGE_KEY = "yuwenke:prompt-pinyin:v1";
+
 function readPreference(key: string): string | null {
   try {
     return window.localStorage?.getItem(key) ?? null;
@@ -222,6 +224,9 @@ export default function FlashcardApp({
   );
   const [preferredVoice, setPreferredVoiceState] = useState(() => preferredVoiceUri());
   const [speechMuted, setSpeechMutedState] = useState(() => isSpeechMuted());
+  const [promptPinyin, setPromptPinyin] = useState(
+    () => readPreference(PROMPT_PINYIN_STORAGE_KEY) !== "off",
+  );
   const [voiceInstructionsOpen, setVoiceInstructionsOpen] = useState(false);
   const [packsOpen, setPacksOpen] = useState(false);
   const [packTriggerOpening, setPackTriggerOpening] = useState(false);
@@ -510,6 +515,11 @@ export default function FlashcardApp({
     setSpeechMuted(muted);
     setSpeechMutedState(muted);
   }, []);
+
+  const togglePromptPinyin = useCallback(() => {
+    writePreference(PROMPT_PINYIN_STORAGE_KEY, promptPinyin ? "off" : "on");
+    setPromptPinyin(!promptPinyin);
+  }, [promptPinyin]);
 
   const openHelp = useCallback(() => setHelpOpen(true), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
@@ -882,6 +892,16 @@ export default function FlashcardApp({
                     >
                       {m.help.trigger}
                     </button>
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      className="account-menu-toggle"
+                      aria-checked={promptPinyin}
+                      onClick={togglePromptPinyin}
+                    >
+                      {m.account.promptPinyin}
+                      <i className="menu-switch" aria-hidden="true" />
+                    </button>
                     {SUPPORTED_LOCALES.length > 1 ? (
                       <div className="account-menu-locale" role="group" aria-label={m.localeSwitcher.aria}>
                         <span aria-hidden="true">{m.localeSwitcher.aria}</span>
@@ -1093,6 +1113,7 @@ export default function FlashcardApp({
                 revealed={revealed}
                 favorite={currentFavorite}
                 muted={speechMuted}
+                showPromptPinyin={promptPinyin}
                 onSkip={activeView === "study" ? skip : undefined}
                 onToggleFavorite={() =>
                   setFavorite(current.cardId, !currentFavorite)

@@ -69,6 +69,7 @@ export interface Messages {
     signIn: string;
     menuAria: string;
     yourAccount: string;
+    promptPinyin: string;
     resetStudy: string;
     signOut: string;
     syncUnavailableTitle: string;
@@ -258,6 +259,7 @@ const es: Messages = {
     signIn: "Guardar progreso",
     menuAria: "Abrir menú de cuenta",
     yourAccount: "Tu cuenta",
+    promptPinyin: "Pinyin en la pregunta",
     resetStudy: "Restablecer estudio",
     signOut: "Cerrar sesión",
     syncUnavailableTitle: "La sincronización aún no está configurada",
@@ -581,6 +583,7 @@ const en: Messages = {
     signIn: "Save progress",
     menuAria: "Open account menu",
     yourAccount: "Your account",
+    promptPinyin: "Pinyin on the prompt",
     resetStudy: "Reset study",
     signOut: "Sign out",
     syncUnavailableTitle: "Sync isn't configured yet",
