@@ -373,6 +373,26 @@ describe("flashcard CSV", () => {
     },
   );
 
+  it("rejects ambiguous Spanish reverse prompts during loading", () => {
+    const first =
+      "FC001,palabra,saludos,你好,nǐ hǎo,Hola,Un saludo.,你好！,Nǐ hǎo!,Hola.,1,saludo,hello,A greeting.,Hello!,greeting,";
+    const second =
+      "FC002,palabra,saludos,您好,nín hǎo,hola ,Un saludo formal.,您好！,Nín hǎo!,Hola.,1,saludo,hello (polite),A polite greeting.,Hello!,greeting,";
+
+    expect(() => parseFlashcardsCsv(`${header}\n${first}\n${second}\n`)).toThrow(
+      "Pregunta inversa española ambigua: FC001:你好 y FC002:您好",
+    );
+  });
+
+  it("rejects Han script leakage in Spanish reverse prompts during loading", () => {
+    const row =
+      "FC001,palabra,saludos,你好,nǐ hǎo,hola 你好,Un saludo.,你好！,Nǐ hǎo!,Hola.,1,saludo,hello,A greeting.,Hello!,greeting,";
+
+    expect(() => parseFlashcardsCsv(`${header}\n${row}\n`)).toThrow(
+      "La tarjeta FC001 revela Hanzi en la pregunta inversa española",
+    );
+  });
+
   it("rejects duplicate IDs", () => {
     const row =
       "FC001,palabra,saludos,你好,nǐ hǎo,hola,Un saludo.,你好！,Nǐ hǎo!,Hola.,1,saludo,hello,A greeting.,Hello!,greeting,";
