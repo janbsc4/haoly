@@ -24,7 +24,7 @@ const primary = locales[0];
 const base = import.meta.env.BASE_URL;
 const pageUrl = (target: Locale | "both") => new URL(target === "both" ? base : `${base}${target}/`, Astro.site);
 const canonicalUrl = pageUrl(locale);
-const socialImageUrl = new URL(`${base}og.png`, Astro.site);
+const socialImageUrl = new URL(`${base}og.jpg`, Astro.site);
 const conversationUrl = (target: Locale) => `${localeUrl(target)}#conversation`;
 // Toggled by html[data-lang] on the homepage; unclassed on a single-language page.
 const langClass = (target: Locale) => (bilingual ? `lang-${target}` : undefined);

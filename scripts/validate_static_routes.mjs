@@ -234,6 +234,33 @@ export function validateLegacyLocaleRouteHtml(html, locale) {
   }
 }
 
+const SHAREABLE_PAGES = [
+  "index.html",
+  ...Object.keys(expectedMetadata).flatMap((locale) => [
+    `${locale}/index.html`,
+    `${APP_SEGMENT}/${locale}/index.html`,
+  ]),
+];
+
+/** Link previews break silently when a page names a social image that was never deployed. */
+export async function assertSocialImagesDeployed(distDirectory = resolve("dist")) {
+  const { site, base } = siteAndBase();
+  const deployedPrefix = `${site}${base}`;
+  for (const page of SHAREABLE_PAGES) {
+    const document = new JSDOM(await readFile(resolve(distDirectory, page), "utf8")).window.document;
+    const images = [
+      ...document.querySelectorAll('meta[property="og:image"], meta[name="twitter:image"]'),
+    ].map((meta) => meta.getAttribute("content") ?? "");
+    if (images.length === 0) throw new Error(`${page} no declara og:image.`);
+    for (const image of images) {
+      const file = image.startsWith(deployedPrefix) ? image.slice(deployedPrefix.length) : null;
+      if (!file || !existsSync(resolve(distDirectory, file))) {
+        throw new Error(`${page} enlaza la imagen social ${image}, que no está en ${distDirectory}.`);
+      }
+    }
+  }
+}
+
 export async function assertAuditsNotDeployed(
   distDirectory = resolve("dist"),
   publicDirectory = resolve("public"),
@@ -314,6 +341,7 @@ export async function validateStaticRoutes(distDirectory = resolve("dist")) {
     }
   }
 
+  await assertSocialImagesDeployed(distDirectory);
   await assertAuditsNotDeployed(distDirectory);
 }
 

@@ -11,6 +11,19 @@ function pngSize(name: string): [number, number] {
   return [image.readUInt32BE(16), image.readUInt32BE(20)];
 }
 
+// Reads the frame header, which follows any APP and table segments.
+function jpegSize(name: string): [number, number] {
+  const image = publicFile(name);
+  expect(image.subarray(0, 2).toString("hex")).toBe("ffd8");
+  for (let offset = 2; offset < image.length; offset += 2 + image.readUInt16BE(offset + 2)) {
+    const marker = image[offset + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return [image.readUInt16BE(offset + 7), image.readUInt16BE(offset + 5)];
+    }
+  }
+  throw new Error(`${name} has no JPEG frame header.`);
+}
+
 function pngColorType(name: string): number {
   const image = publicFile(name);
   expect(image.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
@@ -51,7 +64,7 @@ describe("Haoly identity assets", () => {
     expect(pngSize("icon-512.png")).toEqual([512, 512]);
     expect(pngSize("haoly-mark.png")).toEqual([96, 96]);
     expect(pngSize("favicon-32.png")).toEqual([32, 32]);
-    expect(pngSize("og.png")).toEqual([1200, 630]);
+    expect(jpegSize("og.jpg")).toEqual([1200, 630]);
     expect(icoSizes("favicon.ico")).toEqual([16, 32, 48]);
   });
 
@@ -59,6 +72,8 @@ describe("Haoly identity assets", () => {
     ["apple-touch-icon.png", 20 * 1024],
     ["icon-192.png", 24 * 1024],
     ["icon-512.png", 120 * 1024],
+    // Link previews are fetched on slow connections; some apps drop images near 300 KB.
+    ["og.jpg", 100 * 1024],
   ] as const)("keeps %s at or below %i bytes", (name, maximumBytes) => {
     expect(publicFile(name).byteLength).toBeLessThanOrEqual(maximumBytes);
   });

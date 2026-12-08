@@ -20,7 +20,7 @@ Firestore stores learner state (progress, favorites, Open Packs, Reset Boundary)
 * Styles: color and font tokens in `src/styles/brand.css`; app styles in `src/styles/global.css` (late rules near the end override earlier ones for the same selector).
 * Landing page: `src/components/NoBsLanding.astro`, rendered by `src/pages/index.astro` (`locale="both"`), `src/pages/es/index.astro`, and `src/pages/en/index.astro`; styles only in `src/styles/landing.css`.
 * UI copy per locale: `src/lib/messages.ts`, `src/lib/chatMessages.ts`.
-* Logo: `src/assets/haoly-logo.svg` is the source; `npm run build:icons` renders the PNG icons, `favicon.ico`, and the social preview `og.png` (from `src/assets/haoly-og.svg`) in `public/`. Both use macOS fonts (Kaiti SC, Avenir Next), so render on a Mac.
+* Logo: `src/assets/haoly-logo.svg` is the source; `npm run build:icons` renders the PNG icons, `favicon.ico`, and the social preview `og.jpg` (from `src/assets/haoly-og.svg`) in `public/`. Both use macOS fonts (Kaiti SC, Avenir Next), so render on a Mac.
 
 ## Card identity and packs
 

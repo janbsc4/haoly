@@ -12,6 +12,7 @@ import {
 } from "../src/lib/locale";
 import {
   assertAuditsNotDeployed,
+  assertSocialImagesDeployed,
   resolveEntryFromHtml,
   resolveLandingLangFromHtml,
   resolveLegacyRedirectFromHtml,
@@ -325,5 +326,45 @@ describe("audits deployment guard", () => {
     await expect(assertAuditsNotDeployed(dist, publicDirectory)).rejects.toThrow(
       /public\/audits/,
     );
+  });
+});
+
+describe("social preview deployment guard", () => {
+  const shareablePages = ["index.html", "es/index.html", "en/index.html", "study/es/index.html", "study/en/index.html"];
+  let dist = "";
+
+  afterEach(async () => {
+    await rm(dist, { recursive: true, force: true });
+  });
+
+  async function buildOutput(imageUrl: string, deployedFiles: string[]) {
+    dist = await mkdtemp(join(tmpdir(), "haoly-social-"));
+    for (const page of shareablePages) {
+      await mkdir(join(dist, page, ".."), { recursive: true });
+      await writeFile(
+        join(dist, page),
+        `<html><head><meta property="og:image" content="${imageUrl}"><meta name="twitter:image" content="${imageUrl}"></head></html>`,
+      );
+    }
+    for (const file of deployedFiles) await writeFile(join(dist, file), "");
+    return dist;
+  }
+
+  it("accepts pages whose preview image is deployed with the site", async () => {
+    await expect(
+      assertSocialImagesDeployed(await buildOutput(`${site}${base}og.jpg`, ["og.jpg"])),
+    ).resolves.toBeUndefined();
+  });
+
+  it("rejects pages that still name a preview image the build no longer ships", async () => {
+    await expect(
+      assertSocialImagesDeployed(await buildOutput(`${site}${base}og.png`, ["og.jpg"])),
+    ).rejects.toThrow("index.html enlaza la imagen social https://haoly.app/og.png");
+  });
+
+  it("rejects a preview image hosted outside the site", async () => {
+    await expect(
+      assertSocialImagesDeployed(await buildOutput("https://example.com/og.jpg", ["og.jpg"])),
+    ).rejects.toThrow("https://example.com/og.jpg");
   });
 });

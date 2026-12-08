@@ -49,10 +49,11 @@ async function ico(sizes) {
 outputs["favicon.ico"] = await ico([16, 32, 48]);
 
 // Rendered from its path, not a buffer, so the embedded haoly-logo.svg resolves next to it.
-// Full colour: a palette would band the glows and saves little against the grain.
-outputs["og.png"] = await sharp(ogPath.pathname, { density: 72 })
+// JPEG, since lossless PNG spends a quarter megabyte on the grain. Full chroma (4:4:4)
+// keeps a dark fringe off the gold Hanzi on magenta.
+outputs["og.jpg"] = await sharp(ogPath.pathname, { density: 72 })
   .flatten({ background: "#c2185b" })
-  .png({ compressionLevel: 9, effort: 10 })
+  .jpeg({ quality: 85, mozjpeg: true, chromaSubsampling: "4:4:4" })
   .toBuffer();
 
 for (const [name, data] of Object.entries(outputs)) {
