@@ -24,9 +24,8 @@ import {
   readConversation,
   saveConversation,
 } from "../lib/conversation";
+import { rubyReadings } from "../lib/pinyinRuby";
 import "../styles/conversation.css";
-
-type PinyinReader = typeof import("pinyin-pro").pinyin;
 
 const keyboardGuideUrls = {
   windows: "https://support.microsoft.com/en-us/windows/hardware/input-devices/microsoft-simplified-chinese-ime",
@@ -35,13 +34,23 @@ const keyboardGuideUrls = {
   android: "https://support.google.com/gboard/answer/7068494",
 };
 
-function chineseWithPinyin(chinese: string, pinyin: PinyinReader) {
-  const characters = Array.from(chinese);
-  const readings = pinyin(chinese, { type: "array" });
-  return characters.map((character, index) =>
+// Shows Léi's own pinyin under each character. When the pinyin does not line
+// up with the characters one to one, it appears as a line below instead.
+function chineseWithPinyin(chinese: string, pinyin: string) {
+  const readings = rubyReadings(chinese, pinyin);
+  if (!readings) {
+    return (
+      <>
+        {chinese}
+        <span className="chat-pinyin-line" lang="zh-Latn">{pinyin}</span>
+      </>
+    );
+  }
+  let next = 0;
+  return Array.from(chinese).map((character, index) =>
     /\p{Script=Han}/u.test(character) ? (
       <ruby key={index} className="chat-ruby">
-        {character}<rt lang="zh-Latn" aria-hidden="true">{readings[index]}</rt>
+        {character}<rt lang="zh-Latn" aria-hidden="true">{readings[next++]}</rt>
       </ruby>
     ) : (
       <span key={index}>{character}</span>
@@ -125,7 +134,6 @@ export default function Conversation({
   const [openAid, setOpenAid] = useState<
     Record<number, "meaning" | "hint" | null>
   >({});
-  const [pinyinReader, setPinyinReader] = useState<PinyinReader | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const optionsRef = useRef<HTMLDetailsElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -348,12 +356,7 @@ export default function Conversation({
     setChatAutoplayEnabled(next);
   }
 
-  async function togglePinyin(index: number) {
-    if (!revealedPinyin.has(index) && !pinyinReader) {
-      const module = await import("pinyin-pro");
-      if (!mounted.current) return;
-      setPinyinReader(() => module.pinyin);
-    }
+  function togglePinyin(index: number) {
     setRevealedPinyin((current) => {
       const next = new Set(current);
       if (next.has(index)) next.delete(index);
@@ -666,8 +669,8 @@ export default function Conversation({
                     <>
                       <div className="chat-reply-line">
                         <p className="chat-chinese" lang="zh-CN">
-                          {revealedPinyin.has(index) && pinyinReader
-                            ? chineseWithPinyin(reply.chinese, pinyinReader)
+                          {revealedPinyin.has(index)
+                            ? chineseWithPinyin(reply.chinese, reply.pinyin)
                             : reply.chinese}
                         </p>
                       </div>
@@ -699,7 +702,7 @@ export default function Conversation({
                           className="chat-pinyin-toggle"
                           aria-label={revealedPinyin.has(index) ? m.hidePinyin : m.showPinyin}
                           aria-expanded={revealedPinyin.has(index)}
-                          onClick={() => void togglePinyin(index)}
+                          onClick={() => togglePinyin(index)}
                         >
                           Pinyin
                         </button>

@@ -423,6 +423,11 @@
   padding-top: 0.18em;
   color: var(--primary);
 }
+.chat-pinyin-line {
+  display: block;
+  font: 400 0.6em/1.5 var(--font-ui);
+  color: var(--primary);
+}
 .chat-correction {
   padding: 10px 14px;
   border-left: 3px solid var(--amber);
