@@ -43,7 +43,7 @@ describe("flashcard CSV", () => {
     });
     expect(cards.find((card) => card.id === "FC209")).toMatchObject({
       pinyin: "xǐhuan",
-      espanol: "querer a alguien / gustar",
+      espanol: "gustar",
     });
   });
 
