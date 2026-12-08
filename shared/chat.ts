@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "zod/mini";
 
 export const CHAT_MAX_MESSAGE = 1500;
 export const CHAT_MAX_HISTORY = 24;
@@ -12,83 +12,87 @@ export function chatModelLabel(model: string): string {
   return model;
 }
 
-const cardId = z.string().regex(/^FC\d{3}$/);
-export const chatProgressSchema = z
-  .object({
-    cardId,
-    direction: z.enum(["hanzi-meaning", "meaning-hanzi", "concept"]),
-    status: z.enum(["learning", "known"]),
-  })
-  .strict();
+// zod/mini keeps the browser's lazy chat chunk small; the Worker shares these schemas.
+const cardId = z.string().check(z.regex(/^FC\d{3}$/));
+const trimmedText = (min: number, max: number) =>
+  z.string().check(z.trim(), z.minLength(min), z.maxLength(max));
+
+export const chatProgressSchema = z.strictObject({
+  cardId,
+  direction: z.enum(["hanzi-meaning", "meaning-hanzi", "concept"]),
+  status: z.enum(["learning", "known"]),
+});
 
 export const chatRequestSchema = z
-  .object({
+  .strictObject({
     sessionId: z.uuid(),
     locale: z.enum(["en", "es"]),
-    supportsExplanations: z.boolean().optional(),
-    topic: z.string().trim().max(80),
-    progress: z.array(chatProgressSchema).max(2000),
+    supportsExplanations: z.optional(z.boolean()),
+    topic: trimmedText(0, 80),
+    progress: z.array(chatProgressSchema).check(z.maxLength(2000)),
     messages: z
       .array(
-        z
-          .object({
-            role: z.enum(["user", "assistant"]),
-            content: z.string().trim().min(1).max(3000),
-          })
-          .strict(),
+        z.strictObject({
+          role: z.enum(["user", "assistant"]),
+          content: trimmedText(1, 3000),
+        }),
       )
-      .min(1)
-      .max(CHAT_MAX_HISTORY),
+      .check(z.minLength(1), z.maxLength(CHAT_MAX_HISTORY)),
   })
-  .strict()
-  .superRefine((request, context) => {
-    const last = request.messages.at(-1);
-    if (last?.role !== "user" || last.content.length > CHAT_MAX_MESSAGE) {
-      context.addIssue({
-        code: "custom",
-        message: "Expected a learner message of at most 1500 characters.",
-      });
-    }
-    if (
-      request.messages.reduce(
-        (sum, message) => sum + message.content.length,
-        0,
-      ) > CHAT_MAX_HISTORY_CHARS
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "Conversation exceeds the context limit.",
-      });
-    }
-  });
+  .check(
+    z.superRefine((request, context) => {
+      const last = request.messages.at(-1);
+      if (last?.role !== "user" || last.content.length > CHAT_MAX_MESSAGE) {
+        context.addIssue({
+          code: "custom",
+          message: "Expected a learner message of at most 1500 characters.",
+        });
+      }
+      if (
+        request.messages.reduce(
+          (sum, message) => sum + message.content.length,
+          0,
+        ) > CHAT_MAX_HISTORY_CHARS
+      ) {
+        context.addIssue({
+          code: "custom",
+          message: "Conversation exceeds the context limit.",
+        });
+      }
+    }),
+  );
 
-export const naturalnessSchema = z.object({
-  level: z.enum(["natural", "mostly_natural", "needs_work"]),
-  explanation: z.string().trim().min(1).max(1000),
-  betterChinese: z.string().trim().max(1500),
-}).refine(
-  (assessment) => assessment.level === "natural" || assessment.betterChinese.length > 0,
-  { message: "An answer needing improvement must include a better Chinese sentence." },
-);
+export const naturalnessSchema = z
+  .object({
+    level: z.enum(["natural", "mostly_natural", "needs_work"]),
+    explanation: trimmedText(1, 1000),
+    betterChinese: trimmedText(0, 1500),
+  })
+  .check(
+    z.refine(
+      (assessment) => assessment.level === "natural" || assessment.betterChinese.length > 0,
+      { message: "An answer needing improvement must include a better Chinese sentence." },
+    ),
+  );
 
 const conversationReplySchema = z.object({
   // Missing kind keeps replies from older backends and saved history readable.
-  kind: z.literal("conversation").optional(),
-  chinese: z.string().trim().min(1).max(1500),
-  pinyin: z.string().trim().min(1).max(2000),
-  meaning: z.string().trim().min(1).max(2000),
-  feedback: z.string().trim().max(2000),
+  kind: z.optional(z.literal("conversation")),
+  chinese: trimmedText(1, 1500),
+  pinyin: trimmedText(1, 2000),
+  meaning: trimmedText(1, 2000),
+  feedback: trimmedText(0, 2000),
   // Older saved conversations and replies from the previous backend have no assessment.
-  naturalness: naturalnessSchema.nullable().optional(),
-  hint: z.string().trim().min(1).max(1000),
-  practicedCardIds: z.array(cardId).max(12),
+  naturalness: z.optional(z.nullable(naturalnessSchema)),
+  hint: trimmedText(1, 1000),
+  practicedCardIds: z.array(cardId).check(z.maxLength(12)),
 });
 
 const explanationReplySchema = z.object({
   kind: z.literal("explanation"),
-  explanation: z.string().trim().min(1).max(3000),
-  naturalness: z.null().default(null),
-  practicedCardIds: z.array(cardId).max(0).default([]),
+  explanation: trimmedText(1, 3000),
+  naturalness: z._default(z.null(), null),
+  practicedCardIds: z._default(z.array(cardId).check(z.maxLength(0)), []),
 });
 
 export const tutorReplySchema = z.union([
@@ -97,10 +101,10 @@ export const tutorReplySchema = z.union([
 ]);
 
 export const chatResponseSchema = z.object({
-  model: z.string().trim().min(1).max(120),
+  model: trimmedText(1, 120),
   reply: tutorReplySchema,
-  targetCardIds: z.array(cardId).max(5),
-  remaining: z.number().int().nonnegative(),
+  targetCardIds: z.array(cardId).check(z.maxLength(5)),
+  remaining: z.int().check(z.nonnegative()),
 });
 
 export type ChatProgress = z.infer<typeof chatProgressSchema>;

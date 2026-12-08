@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "zod/mini";
 import {
   CHAT_MAX_HISTORY,
   CHAT_MAX_HISTORY_CHARS,
@@ -17,13 +17,13 @@ export interface ConversationTurn {
 
 const sessionSchema = z.object({
   version: z.literal(1),
-  sessionId: z.uuid().default(() => crypto.randomUUID()),
-  model: z.string().trim().min(1).max(120).optional(),
-  topic: z.string().max(80),
+  sessionId: z._default(z.uuid(), () => crypto.randomUUID()),
+  model: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(120))),
+  topic: z.string().check(z.maxLength(80)),
   turns: z
-    .array(z.object({ user: z.string().max(1500), reply: tutorReplySchema }))
-    .max(12),
-  targetCardIds: z.array(z.string()).max(5),
+    .array(z.object({ user: z.string().check(z.maxLength(1500)), reply: tutorReplySchema }))
+    .check(z.maxLength(12)),
+  targetCardIds: z.array(z.string()).check(z.maxLength(5)),
 });
 export type ConversationSession = z.infer<typeof sessionSchema>;
 

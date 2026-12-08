@@ -212,12 +212,14 @@ export async function generateTutorReply(
       throw new Error("Incomplete tutor response.");
     const content: unknown = JSON.parse(choice.message.content);
     const { mandarinGlosses } = explanationGlossarySchema.parse(content);
-    const reply = tutorReplySchema.refine(
-      (value) => value.kind === "explanation"
-        ? request.supportsExplanations === true
-        : value.naturalness !== undefined,
-      { message: "Expected a supported reply kind and an assessment or null for conversation." },
-    ).parse(content);
+    const reply = tutorReplySchema.parse(content);
+    if (
+      reply.kind === "explanation"
+        ? request.supportsExplanations !== true
+        : reply.naturalness === undefined
+    ) {
+      throw new Error("Expected a supported reply kind and an assessment or null for conversation.");
+    }
     if (reply.kind === "explanation") {
       reply.explanation = annotateMandarinReferences(reply.explanation, mandarinGlosses);
     } else {
