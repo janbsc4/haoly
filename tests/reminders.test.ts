@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  REMINDERS_STATE_KEY,
   disableReminders,
   enableReminders,
   readStoredReminders,
@@ -9,7 +8,7 @@ import {
   resetRemindersForTests,
   syncReminderAccount,
 } from "../src/lib/reminders";
-import { remindersAskable, remindersConfigured, remindersMenuAvailable } from "../src/lib/remindersSupport";
+import { REMINDERS_STATE_KEY, remindersAskable, remindersConfigured, remindersMenuAvailable } from "../src/lib/remindersSupport";
 
 const API = "https://worker.test/reminders";
 const subscriptionJson = {

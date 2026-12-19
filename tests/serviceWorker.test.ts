@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 
 const source = readFileSync("public/sw.js", "utf8");
@@ -17,7 +18,7 @@ function runWorker(openWindows: Array<{ url: string; focus: () => Promise<unknow
     location: new URL(`${SCOPE}sw.js`),
     clients: { matchAll: vi.fn(async () => openWindows), openWindow },
   };
-  new Function("self", source)(scope);
+  runInNewContext(source, { self: scope, URL });
 
   const waited: Promise<unknown>[] = [];
   const push = async (payload: unknown) => {
