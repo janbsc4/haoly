@@ -108,5 +108,105 @@
     },
     "mark": "历",
     "theme": "lilac"
+  },
+  {
+    "id": "CP012",
+    "title": { "es": "HSK 1 · Personas y cortesía", "en": "HSK 1 · People and politeness" },
+    "description": {
+      "es": "Profesores, compañeros y familia, cómo dar las gracias y pedir perdón, y primeras palabras de clase.",
+      "en": "Teachers, classmates, and family, how to say thanks and sorry, and first classroom words."
+    },
+    "mark": "谢",
+    "theme": "amber"
+  },
+  {
+    "id": "CP013",
+    "title": { "es": "HSK 1 · Cosas y compras", "en": "HSK 1 · Things and shopping" },
+    "description": {
+      "es": "Objetos de casa, comida, animales, dinero y clasificadores para contar y comprar.",
+      "en": "Household objects, food, pets, money, and measure words for counting and shopping."
+    },
+    "mark": "买",
+    "theme": "cinnabar"
+  },
+  {
+    "id": "CP014",
+    "title": { "es": "HSK 1 · Tiempo y lugares", "en": "HSK 1 · Time and places" },
+    "description": {
+      "es": "La hora, las fechas, el tiempo que hace, lugares de la ciudad y medios de transporte.",
+      "en": "Telling the time, dates, the weather, places in town, and ways to travel."
+    },
+    "mark": "天",
+    "theme": "jade"
+  },
+  {
+    "id": "CP015",
+    "title": { "es": "HSK 1 · Verbos y palabras clave", "en": "HSK 1 · Verbs and key words" },
+    "description": {
+      "es": "Verbos cotidianos, palabras para preguntar y partículas básicas para negar o marcar el pasado.",
+      "en": "Everyday verbs, question words, and basic particles for negation and completed actions."
+    },
+    "mark": "会",
+    "theme": "lilac"
+  },
+  {
+    "id": "CP016",
+    "title": { "es": "HSK 2 · Rutina y trabajo", "en": "HSK 2 · Routine and work" },
+    "description": {
+      "es": "El día a día en casa y en el trabajo, la familia y las cosas que usamos cada día.",
+      "en": "Daily life at home and at work, the family, and things we use every day."
+    },
+    "mark": "忙",
+    "theme": "amber"
+  },
+  {
+    "id": "CP017",
+    "title": { "es": "HSK 2 · Ocio y salud", "en": "HSK 2 · Leisure and health" },
+    "description": {
+      "es": "Deportes, aficiones y viajes, el cuerpo y la salud, y frases para ayudar y dar la bienvenida.",
+      "en": "Sports, hobbies, and travel, the body and health, and phrases for helping and welcoming."
+    },
+    "mark": "玩",
+    "theme": "cinnabar"
+  },
+  {
+    "id": "CP018",
+    "title": { "es": "HSK 2 · Comida, precios y colores", "en": "HSK 2 · Food, prices, and colors" },
+    "description": {
+      "es": "Comprar y vender, números grandes y precios, comida, colores y cómo describir cosas.",
+      "en": "Buying and selling, big numbers and prices, food, colors, and describing things."
+    },
+    "mark": "红",
+    "theme": "jade"
+  },
+  {
+    "id": "CP019",
+    "title": { "es": "HSK 2 · Moverse y el clima", "en": "HSK 2 · Transport and weather" },
+    "description": {
+      "es": "Transporte, direcciones y distancias, ir y venir, y el tiempo que hace.",
+      "en": "Transport, directions and distances, coming and going, and the weather."
+    },
+    "mark": "路",
+    "theme": "lilac"
+  },
+  {
+    "id": "CP020",
+    "title": { "es": "HSK 2 · Estudiar y comunicarse", "en": "HSK 2 · Studying and communicating" },
+    "description": {
+      "es": "Clases y exámenes, preguntar y responder, opinar y entender lo que te dicen.",
+      "en": "Classes and exams, asking and answering, giving opinions, and understanding others."
+    },
+    "mark": "懂",
+    "theme": "amber"
+  },
+  {
+    "id": "CP021",
+    "title": { "es": "HSK 2 · Conectores y matices", "en": "HSK 2 · Connectors and nuance" },
+    "description": {
+      "es": "Porque, pero y así que, comparaciones, acciones en curso y adverbios para matizar.",
+      "en": "Because, but, and so, comparisons, ongoing actions, and adverbs that add nuance."
+    },
+    "mark": "因",
+    "theme": "cinnabar"
   }
 ]

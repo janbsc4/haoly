@@ -4,12 +4,12 @@ const header =
   "id,tipo,tema,hanzi,pinyin,espanol,explicacion,ejemplo_hanzi,ejemplo_pinyin,ejemplo_espanol,pagina,etiquetas,ingles,explicacion_ingles,ejemplo_ingles,etiquetas_ingles,nombres_propios";
 
 describe("flashcard CSV", () => {
-  it("loads and validates all class-note cards", () => {
+  it("loads and validates all class-note and HSK cards", () => {
     const cards = loadFlashcards();
-    expect(cards).toHaveLength(246);
-    expect(new Set(cards.map((card) => card.id)).size).toBe(246);
+    expect(cards).toHaveLength(464);
+    expect(new Set(cards.map((card) => card.id)).size).toBe(464);
     expect(cards.map((card) => card.id)).toEqual(
-      Array.from({ length: 246 }, (_, index) => `FC${String(index + 1).padStart(3, "0")}`),
+      Array.from({ length: 464 }, (_, index) => `FC${String(index + 1).padStart(3, "0")}`),
     );
     expect(cards.every((card) => card.hanzi && card.pinyin && card.espanol)).toBe(true);
     expect(cards.every((card) => card.ingles && card.explicacion_ingles && card.ejemplo_ingles && card.etiquetas_ingles)).toBe(true);
@@ -71,7 +71,9 @@ describe("flashcard CSV", () => {
       espanol: "tener / haber",
       ejemplo_hanzi: "我上午有课。",
     });
-    expect(cards.find((card) => card.hanzi === "门")).toBeUndefined();
+    // 门 (mén) only appears as the HSK 2 word for "door", never in place of 们.
+    expect(cards.filter((card) => card.hanzi === "门").map(({ pinyin, espanol }) => ({ pinyin, espanol })))
+      .toEqual([{ pinyin: "mén", espanol: "puerta" }]);
   });
 
   it("adds connectors, places, actions, and countries without duplicating 家", () => {
@@ -185,6 +187,11 @@ describe("flashcard CSV", () => {
       "四十八",
       "六十七",
       "九十九",
+      "岁",
+      "百",
+      "千",
+      "两",
+      "第一",
     ]);
     expect(numberCards.find((card) => card.hanzi === "二")?.explicacion).toContain(
       "两 (liǎng)",

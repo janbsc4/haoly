@@ -24,6 +24,16 @@ describe("card pack authoring data", () => {
       "CP009",
       "CP010",
       "CP011",
+      "CP012",
+      "CP013",
+      "CP014",
+      "CP015",
+      "CP016",
+      "CP017",
+      "CP018",
+      "CP019",
+      "CP020",
+      "CP021",
     ]);
     expect(packs.map(({ mark, theme }) => `${mark}/${theme}`)).toEqual([
       "启/cinnabar",
@@ -37,6 +47,16 @@ describe("card pack authoring data", () => {
       "行/cinnabar",
       "食/jade",
       "历/lilac",
+      "谢/amber",
+      "买/cinnabar",
+      "天/jade",
+      "会/lilac",
+      "忙/amber",
+      "玩/cinnabar",
+      "红/jade",
+      "路/lilac",
+      "懂/amber",
+      "因/cinnabar",
     ]);
     expect(Object.keys(packIdByCardId)).toHaveLength(cards.length);
     expect(packIdByCardId.FC001).toBe("CP001");
@@ -83,6 +103,16 @@ describe("card pack authoring data", () => {
       CP009: 30,
       CP010: 44,
       CP011: 45,
+      CP012: 40,
+      CP013: 44,
+      CP014: 40,
+      CP015: 48,
+      CP016: 50,
+      CP017: 40,
+      CP018: 48,
+      CP019: 48,
+      CP020: 40,
+      CP021: 38,
     });
   });
 
