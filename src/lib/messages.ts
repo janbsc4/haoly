@@ -133,9 +133,11 @@ export interface Messages {
     continue: string;
     moveToStudy: string;
     moveToMastered: string;
+    stillKnown: string;
   };
   card: {
     promptEyebrow: string;
+    reviewEyebrow: string;
     answerTitle: string;
     pinyin: string;
     explanation: string;
@@ -361,9 +363,11 @@ const es: Messages = {
     continue: "Continuar",
     moveToStudy: "Pasar a Estudiar",
     moveToMastered: "Pasar a Dominadas",
+    stillKnown: "Aún la sé",
   },
   card: {
     promptEyebrow: "Tu pregunta",
+    reviewEyebrow: "Repaso · ya dominada",
     answerTitle: "Respuesta",
     pinyin: "Pinyin",
     explanation: "Explicación",
@@ -682,9 +686,11 @@ const en: Messages = {
     continue: "Continue",
     moveToStudy: "Move to Study",
     moveToMastered: "Move to Mastered",
+    stillKnown: "Still know it",
   },
   card: {
     promptEyebrow: "Your question",
+    reviewEyebrow: "Review · already mastered",
     answerTitle: "Answer",
     pinyin: "Pinyin",
     explanation: "Explanation",

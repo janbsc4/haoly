@@ -10,6 +10,7 @@ import {
   type NeutralDirection,
   type ProgressEntry,
   type ProgressMap,
+  type ProgressStatus,
   type PackIdByCardId,
   type StudyDirection,
   type StudyUnit,
@@ -350,4 +351,114 @@ export function mergeLocalEntries<T extends TimestampedEntry>(
     }
   }
   return merged;
+}
+
+// Spaced review of mastered units. Learners only answer "still know it" or
+// "back to Study", so a Leitner-style ladder of expanding intervals fits
+// better than graded schedulers such as SM-2 or FSRS, which need a rating
+// per answer. A unit is due once the interval for its stage has passed
+// since it was last marked known; each successful review climbs one rung.
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const REVIEW_INTERVAL_DAYS = [3, 7, 14, 30, 60, 120, 240] as const;
+export const MAX_REVIEW_STAGE = REVIEW_INTERVAL_DAYS.length - 1;
+/** One review is sprinkled in after this many regular Study cards. */
+export const REVIEW_SPACING = 4;
+export const MAX_REVIEWS_PER_SESSION = 10;
+
+export function reviewDueAt(entry: ProgressEntry): number {
+  const stage = Math.min(entry.reviewStage ?? 0, MAX_REVIEW_STAGE);
+  return entry.clientUpdatedAt + REVIEW_INTERVAL_DAYS[stage] * DAY_MS;
+}
+
+export function isReviewDue(entry: ProgressEntry | undefined, now: number): boolean {
+  return entry?.status === "known" && reviewDueAt(entry) <= now;
+}
+
+/**
+ * The stage a unit carries after being marked with `status`. Confirming a
+ * due unit as known climbs the ladder; confirming it early keeps its stage;
+ * mastering it from Study, or sending it back, starts the ladder again.
+ */
+export function nextReviewStage(
+  previous: ProgressEntry | undefined,
+  status: ProgressStatus,
+  now: number,
+): number {
+  if (status !== "known" || previous?.status !== "known") return 0;
+  const stage = previous.reviewStage ?? 0;
+  return isReviewDue(previous, now) ? Math.min(stage + 1, MAX_REVIEW_STAGE) : stage;
+}
+
+/** Due mastered units, most overdue (relative to their interval) first. */
+export function dueReviewUnits(
+  units: StudyUnit[],
+  progress: ProgressMap,
+  filters: Filters,
+  locale: Locale,
+  now: number,
+): StudyUnit[] {
+  const overdue = (unit: StudyUnit) => {
+    const entry = progress[unit.key];
+    const interval = reviewDueAt(entry) - entry.clientUpdatedAt;
+    return (now - entry.clientUpdatedAt) / interval;
+  };
+  return units
+    .filter(
+      (unit) =>
+        isReviewDue(progress[unit.key], now) &&
+        matchesFilters(unit.card, filters, locale),
+    )
+    .map((unit) => ({ unit, overdue: overdue(unit) }))
+    .sort((a, b) => b.overdue - a.overdue)
+    .map(({ unit }) => unit);
+}
+
+/**
+ * Mixes due reviews into a Study session: one after every REVIEW_SPACING
+ * regular cards, so reviews stay an occasional surprise rather than a
+ * backlog wall. When nothing else is left to study, a session of reviews
+ * alone keeps mastered material fresh. Reviews that do not fit stay due
+ * for a later session.
+ */
+export function sprinkleReviews<T>(regular: readonly T[], reviews: readonly T[]): T[] {
+  const slots =
+    regular.length === 0
+      ? MAX_REVIEWS_PER_SESSION
+      : Math.max(1, Math.floor(regular.length / REVIEW_SPACING));
+  const chosen = reviews.slice(0, Math.min(slots, MAX_REVIEWS_PER_SESSION));
+  if (regular.length === 0) return [...chosen];
+
+  const result: T[] = [];
+  let next = 0;
+  regular.forEach((unit, index) => {
+    result.push(unit);
+    if ((index + 1) % REVIEW_SPACING === 0 && next < chosen.length) {
+      result.push(chosen[next]);
+      next += 1;
+    }
+  });
+  return [...result, ...chosen.slice(next)];
+}
+
+/** The shuffled Study session with due reviews sprinkled in. */
+export function studySessionQueue(
+  regular: readonly StudyUnit[],
+  units: StudyUnit[],
+  progress: ProgressMap,
+  filters: Filters,
+  locale: Locale,
+  random: () => number = Math.random,
+  now: number = Date.now(),
+): { queue: StudyUnit[]; reviewKeys: Set<string> } {
+  const queue = sprinkleReviews(
+    shuffle(regular, random),
+    dueReviewUnits(units, progress, filters, locale, now),
+  );
+  const regularKeys = new Set(regular.map((unit) => unit.key));
+  return {
+    queue,
+    reviewKeys: new Set(
+      queue.filter((unit) => !regularKeys.has(unit.key)).map((unit) => unit.key),
+    ),
+  };
 }

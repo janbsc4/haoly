@@ -35,8 +35,12 @@ A Card Pack whose unseen Study Units are available to a learner in Study.
 _Avoid_: Active pack, enabled pack
 
 **Study Queue**:
-Unseen Study Units from Open Packs together with units whose saved status is learning. Known units appear in Mastered. Existing learning units remain available even if pack membership changes.
+Unseen Study Units from Open Packs together with units whose saved status is learning, with occasional Spaced Reviews mixed in. Known units appear in Mastered. Existing learning units remain available even if pack membership changes.
 _Avoid_: Discovery deck, new-card list
+
+**Spaced Review**:
+A known Study Unit whose review interval has passed, sprinkled into a Study session so mastered material is retrieved again before it fades. Confirming it lengthens the next interval; forgetting it returns it to learning.
+_Avoid_: Relearning, due card
 
 **Skipped Unit**:
 A Study Unit bypassed during the current Study session without changing durable progress.

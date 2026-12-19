@@ -69,6 +69,8 @@ export interface ProgressEntry {
   serverUpdatedAt: number | null;
   resetAt?: number;
   schemaVersion: 1 | 2;
+  /** Successful spaced reviews since the unit was last mastered; absent means 0. */
+  reviewStage?: number;
 }
 
 export type ProgressMap = Record<string, ProgressEntry>;

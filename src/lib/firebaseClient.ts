@@ -98,6 +98,8 @@ function firestoreData(entry: ProgressEntry) {
     clientUpdatedAt: Timestamp.fromMillis(entry.clientUpdatedAt),
     serverUpdatedAt: serverTimestamp(),
     schemaVersion: entry.schemaVersion,
+    // Stage 0 is left out so a first mastery writes the same document as before.
+    ...(entry.status === "known" && entry.reviewStage ? { reviewStage: entry.reviewStage } : {}),
   };
   return entry.schemaVersion === 2
     ? { ...data, resetAt: Timestamp.fromMillis(entry.resetAt ?? 0) }
@@ -164,6 +166,11 @@ export function snapshotProgress(snapshot: QuerySnapshot): ProgressMap {
       serverUpdatedAt: timestampMillis(data.serverUpdatedAt),
       resetAt: data.schemaVersion === 2 ? timestampMillis(data.resetAt) ?? 0 : undefined,
       schemaVersion: data.schemaVersion,
+      ...(typeof data.reviewStage === "number" &&
+      Number.isInteger(data.reviewStage) &&
+      data.reviewStage > 0
+        ? { reviewStage: data.reviewStage }
+        : {}),
     };
     progress[unitKey(entry.cardId, entry.direction)] = entry;
   }

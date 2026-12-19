@@ -29,6 +29,7 @@ import {
   progressForStudyUnits,
   reshuffleStudyQueueAfterPackOpening,
   shuffle,
+  studySessionQueue,
   unitBelongsToView,
   visibleUnits,
 } from "../lib/study";
@@ -93,6 +94,7 @@ const PACK_TRIGGER_OPENING_DURATION_MS = 160;
 
 const EMPTY_FILTERS: Filters = { query: "", topic: "all", type: "all" };
 const EMPTY_TALLY: SessionTally = { primary: 0, secondary: 0, skipped: 0 };
+const NO_REVIEWS: ReadonlySet<string> = new Set();
 const VOICE_SAMPLE_TEXT = "你好，很高兴认识你。";
 
 function reducedMotionRequested(): boolean {
@@ -172,8 +174,9 @@ function secondaryDecisionLabel(
   m: Messages,
   view: StudyView,
   status: ProgressStatus | undefined,
+  review: boolean,
 ): string {
-  if (view === "mastered" || (view === "favorites" && status === "known")) {
+  if (review || view === "mastered" || (view === "favorites" && status === "known")) {
     return m.decisions.moveToStudy;
   }
   return m.decisions.moveToMastered;
@@ -256,6 +259,8 @@ export default function FlashcardApp({
   const [promptDialog, setPromptDialog] = useState<"install" | "reminders" | null>(null);
   const [queue, setQueue] = useState<StudyUnit[]>([]);
   const [queueIndex, setQueueIndex] = useState(0);
+  // Mastered units sprinkled into this Study session for spaced review.
+  const [reviewKeys, setReviewKeys] = useState<ReadonlySet<string>>(NO_REVIEWS);
   const [revealed, setRevealed] = useState(false);
   const [completed, setCompleted] = useState(false);
   const [tally, setTally] = useState<SessionTally>(EMPTY_TALLY);
@@ -320,6 +325,8 @@ export default function FlashcardApp({
   const filterCount = Number(filters.topic !== "all") + Number(filters.type !== "all");
   const current = queue[queueIndex];
   const currentStatus = current ? studyProgress[current.key]?.status : undefined;
+  const currentIsReview =
+    activeView === "study" && current !== undefined && reviewKeys.has(current.key);
   const currentFavorite = current
     ? favorites[current.cardId]?.favorite ?? false
     : false;
@@ -349,20 +356,24 @@ export default function FlashcardApp({
   // change constantly during a session and are repaired incrementally by the
   // effects below, which keep the current card, revealed state, and order.
   if (loaded && !queueReady) {
-    setQueue(
-      shuffle(
-        visibleUnits(
-          units,
-          activeView,
-          studyProgress,
-          filters,
-          favorites,
-          openPackIdSet,
-          packIdByCardId,
-          locale,
-        ),
-      ),
+    const viewUnits = visibleUnits(
+      units,
+      activeView,
+      studyProgress,
+      filters,
+      favorites,
+      openPackIdSet,
+      packIdByCardId,
+      locale,
     );
+    if (activeView === "study") {
+      const session = studySessionQueue(viewUnits, units, studyProgress, filters, locale);
+      setQueue(session.queue);
+      setReviewKeys(session.reviewKeys);
+    } else {
+      setQueue(shuffle(viewUnits));
+      setReviewKeys(NO_REVIEWS);
+    }
     setQueueIndex(0);
     setRevealed(false);
     setCompleted(false);
@@ -593,6 +604,7 @@ export default function FlashcardApp({
     let nextIndex = queueIndex + 1;
     while (
       nextIndex < queue.length &&
+      !reviewKeys.has(queue[nextIndex].key) &&
       !unitBelongsToView(
         queue[nextIndex],
         activeView,
@@ -612,11 +624,12 @@ export default function FlashcardApp({
     setQueueIndex(nextIndex);
     setRevealed(false);
     window.setTimeout(() => promptRef.current?.focus(), 0);
-  }, [activeView, favorites, queue, queueIndex, studyProgress]);
+  }, [activeView, favorites, queue, queueIndex, reviewKeys, studyProgress]);
 
   useEffect(() => {
     if (!queueReady || completed || !current) return;
     if (
+      reviewKeys.has(current.key) ||
       unitBelongsToView(current, activeView, studyProgress, favorites)
     ) {
       return;
@@ -639,34 +652,43 @@ export default function FlashcardApp({
     current,
     favorites,
     queueReady,
+    reviewKeys,
     studyProgress,
   ]);
 
+  // A sprinkled review keeps its mastered status on the primary choice, like
+  // the Mastered view; its tally follows the resulting status, so the Study
+  // summary still reads as "kept learning" and "mastered".
+  const keepsKnownOnPrimary =
+    activeView === "mastered" ||
+    currentIsReview ||
+    (activeView === "favorites" && currentStatus === "known");
+
   const choosePrimary = useCallback(() => {
     if (!current || !revealed) return;
-    const status =
-      activeView === "mastered" ||
-      (activeView === "favorites" && currentStatus === "known")
-        ? "known"
-        : "learning";
+    const status = keepsKnownOnPrimary ? "known" : "learning";
     setStatus(current.cardId, current.direction, status);
-    setTally((value) => ({ ...value, primary: value.primary + 1 }));
+    setTally((value) =>
+      currentIsReview
+        ? { ...value, secondary: value.secondary + 1 }
+        : { ...value, primary: value.primary + 1 },
+    );
     recordMark();
     advance();
-  }, [activeView, advance, current, currentStatus, recordMark, revealed, setStatus]);
+  }, [advance, current, currentIsReview, keepsKnownOnPrimary, recordMark, revealed, setStatus]);
 
   const chooseSecondary = useCallback(() => {
     if (!current || !revealed) return;
-    const status =
-      activeView === "mastered" ||
-      (activeView === "favorites" && currentStatus === "known")
-        ? "learning"
-        : "known";
+    const status = keepsKnownOnPrimary ? "learning" : "known";
     setStatus(current.cardId, current.direction, status);
-    setTally((value) => ({ ...value, secondary: value.secondary + 1 }));
+    setTally((value) =>
+      currentIsReview
+        ? { ...value, primary: value.primary + 1 }
+        : { ...value, secondary: value.secondary + 1 },
+    );
     recordMark();
     advance();
-  }, [activeView, advance, current, currentStatus, recordMark, revealed, setStatus]);
+  }, [advance, current, currentIsReview, keepsKnownOnPrimary, recordMark, revealed, setStatus]);
 
   const skip = useCallback(() => {
     if (!current || activeView !== "study") return;
@@ -1207,6 +1229,7 @@ export default function FlashcardApp({
               <StudyCard
                 unit={current}
                 packTitle={packTitleById[packIdByCardId[current.cardId]]}
+                review={currentIsReview}
                 revealed={revealed}
                 favorite={currentFavorite}
                 muted={speechMuted}
@@ -1230,11 +1253,11 @@ export default function FlashcardApp({
                 ) : (
                   <div className="decision-buttons">
                     <button type="button" className="button button-primary" aria-keyshortcuts="Space" onClick={choosePrimary}>
-                      {m.decisions.continue}
+                      {currentIsReview ? m.decisions.stillKnown : m.decisions.continue}
                       <kbd>{m.session.spaceKey}</kbd>
                     </button>
                     <button type="button" className="button button-secondary" onClick={chooseSecondary}>
-                      {secondaryDecisionLabel(m, activeView, currentStatus)}
+                      {secondaryDecisionLabel(m, activeView, currentStatus, currentIsReview)}
                       <kbd>2</kbd>
                     </button>
                   </div>

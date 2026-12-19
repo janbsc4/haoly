@@ -31,6 +31,7 @@ import {
   mergePackStates,
   mergeGuestOpenPacks,
   nextClientTimestamp,
+  nextReviewStage,
   unitKey,
   inferOpenPacksForPackStateMigration,
 } from "../lib/study";
@@ -845,14 +846,18 @@ export function useProgressSync(
   const setStatus = useCallback(
     (cardId: string, direction: NeutralDirection, status: ProgressStatus) => {
       const key = unitKey(cardId, direction);
+      const previous = progressRef.current[key];
+      const now = Date.now();
+      const reviewStage = nextReviewStage(previous, status, now);
       const entry: ProgressEntry = {
         cardId,
         direction,
         status,
-        clientUpdatedAt: nextClientTimestamp(progressRef.current[key]),
+        clientUpdatedAt: nextClientTimestamp(previous, now),
         serverUpdatedAt: null,
         resetAt: packStateRef.current?.resetAt ?? 0,
         schemaVersion: 2,
+        ...(reviewStage ? { reviewStage } : {}),
       };
       const next = { ...progressRef.current, [key]: entry };
       replaceProgress(next);
