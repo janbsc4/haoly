@@ -18,6 +18,7 @@ import {
   type ProgressSyncFirebaseClient,
 } from "../lib/firebaseLoader";
 import type { NoticeKey } from "../lib/messages";
+import { clearConversations } from "../lib/conversationStorage";
 import { localFavorites } from "../lib/localFavorites";
 import { localCardPacks } from "../lib/localCardPacks";
 import { localProgress } from "../lib/localProgress";
@@ -92,14 +93,36 @@ interface UseProgressSyncResult {
   resetStudy: () => Promise<boolean>;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
+  deleteAccount: () => Promise<DeleteAccountResult>;
   retry: () => Promise<void>;
   clearNotice: () => void;
 }
+
+/**
+ * "needs-recent-sign-in" means nothing was touched: the learner must sign in
+ * again first, so deleting the Firebase user can't fail after the data is gone.
+ */
+export type DeleteAccountResult =
+  | "deleted"
+  | "needs-recent-sign-in"
+  | "failed"
+  // The study data is gone but the Firebase user remains; deleting again finishes the job.
+  | "incomplete";
+
+// Firebase refuses to delete a user whose sign-in is older than about five
+// minutes, so ask for a fresh one a little earlier.
+const RECENT_SIGN_IN_MS = 4 * 60 * 1000;
 
 interface UseProgressSyncOptions {
   cards: Flashcard[];
   orderedPackIds: string[];
   packIdByCardId: PackIdByCardId;
+  /**
+   * Runs before any study data is deleted, with a fresh ID token, for work
+   * that needs the account to still exist (such as removing reminder
+   * subscriptions). If it throws, nothing is deleted.
+   */
+  beforeAccountDeleted?: (idToken: string) => Promise<void>;
 }
 
 interface TimestampedEntry {
@@ -183,11 +206,23 @@ const defaultDependencies: ProgressSyncDependencies = {
  */
 const AUTH_RESOLUTION_WATCHDOG_MS = 5000;
 
+const SILENT_SIGN_IN_CODES = new Set([
+  "auth/popup-closed-by-user",
+  "auth/cancelled-popup-request",
+]);
+
+function errorCode(error: unknown): string {
+  return error && typeof error === "object" && "code" in error && typeof error.code === "string"
+    ? error.code
+    : "";
+}
+
 export function useProgressSync(
   {
     cards,
     orderedPackIds,
     packIdByCardId,
+    beforeAccountDeleted,
   }: UseProgressSyncOptions,
   {
     firebaseConfigured,
@@ -214,6 +249,9 @@ export function useProgressSync(
   const firebaseClientRef = useRef<ProgressSyncFirebaseClient | null>(null);
   const userRef = useRef<User | null>(null);
   const generationRef = useRef(0);
+  const beforeAccountDeletedRef = useRef(beforeAccountDeleted);
+  // Bumped to run the auth and cloud subscriptions again after a failed deletion stopped them.
+  const [syncRestarts, setSyncRestarts] = useState(0);
   const unsubscribeProgressRef = useRef<(() => void) | null>(null);
   const unsubscribeFavoritesRef = useRef<(() => void) | null>(null);
   const unsubscribeCardPacksRef = useRef<(() => void) | null>(null);
@@ -227,7 +265,8 @@ export function useProgressSync(
   const loadFirebaseClientRef = useRef(loadFirebaseClient);
   useEffect(() => {
     loadFirebaseClientRef.current = loadFirebaseClient;
-  }, [loadFirebaseClient]);
+    beforeAccountDeletedRef.current = beforeAccountDeleted;
+  }, [loadFirebaseClient, beforeAccountDeleted]);
 
   const replaceProgress = useCallback((next: ProgressMap) => {
     progressRef.current = next;
@@ -800,6 +839,7 @@ export function useProgressSync(
     replaceProgress,
     settleSyncState,
     firebaseConfigured,
+    syncRestarts,
   ]);
 
   const setStatus = useCallback(
@@ -979,13 +1019,13 @@ export function useProgressSync(
     }
     try {
       await firebase.signInWithGoogle();
-    } catch {
-      setNotice("signInFailed");
+    } catch (error) {
+      // Closing the Google window is a choice, not a failure.
+      if (!SILENT_SIGN_IN_CODES.has(errorCode(error))) setNotice("signInFailed");
     }
   }, []);
 
-  const signOut = useCallback(async () => {
-    const currentUser = userRef.current;
+  const stopSync = useCallback(() => {
     generationRef.current += 1;
     unsubscribeProgressRef.current?.();
     unsubscribeFavoritesRef.current?.();
@@ -993,6 +1033,11 @@ export function useProgressSync(
     unsubscribeProgressRef.current = null;
     unsubscribeFavoritesRef.current = null;
     unsubscribeCardPacksRef.current = null;
+  }, []);
+
+  const signOut = useCallback(async () => {
+    const currentUser = userRef.current;
+    stopSync();
     if (currentUser) {
       localProgress.clearUser(currentUser.uid);
       localFavorites.clearUser(currentUser.uid);
@@ -1025,7 +1070,65 @@ export function useProgressSync(
     } finally {
       setNotice("signedOut");
     }
-  }, [orderedPackIds, replaceFavorites, replacePackState, replaceProgress]);
+  }, [orderedPackIds, replaceFavorites, replacePackState, replaceProgress, stopSync]);
+
+  const deleteAccount = useCallback(async (): Promise<DeleteAccountResult> => {
+    const currentUser = userRef.current;
+    const firebase = firebaseClientRef.current;
+    if (!currentUser || !firebase) return "failed";
+    setNotice(null);
+    try {
+      const token = await currentUser.getIdTokenResult(true);
+      if (Date.now() - Date.parse(token.authTime) > RECENT_SIGN_IN_MS) {
+        return "needs-recent-sign-in";
+      }
+      await beforeAccountDeletedRef.current?.(token.token);
+    } catch {
+      return "failed";
+    }
+
+    // Listeners and the outbox must not react to the deletion or write anything back.
+    stopSync();
+    try {
+      await firebase.deleteCloudStudyData(currentUser.uid);
+    } catch {
+      setSyncRestarts((count) => count + 1);
+      return "failed";
+    }
+    try {
+      await firebase.deleteAuthUser(currentUser);
+    } catch {
+      return "incomplete";
+    }
+
+    localProgress.clearUser(currentUser.uid);
+    localFavorites.clearUser(currentUser.uid);
+    localCardPacks.clearUser(currentUser.uid);
+    localProgress.clearOutbox(currentUser.uid);
+    localFavorites.clearOutbox(currentUser.uid);
+    localCardPacks.clearOutbox(currentUser.uid);
+    clearConversations(currentUser.uid);
+    localProgress.clearGuest();
+    localFavorites.clearGuest();
+    localCardPacks.clearGuest();
+    userRef.current = null;
+    setUser(null);
+    rememberSignedIn(false);
+    replaceProgress({});
+    replaceFavorites({});
+    const freshGuestPacks: CardPackState = {
+      openPackIds: orderedPackIds.slice(0, 1),
+      clientUpdatedAt: Date.now(),
+      serverUpdatedAt: null,
+      resetAt: 0,
+      schemaVersion: 1,
+    };
+    replacePackState(freshGuestPacks);
+    localCardPacks.writeGuest(freshGuestPacks);
+    setSyncState("local");
+    setNotice("accountDeleted");
+    return "deleted";
+  }, [orderedPackIds, replaceFavorites, replacePackState, replaceProgress, stopSync]);
 
   const retry = useCallback(async () => {
     const currentUser = userRef.current;
@@ -1059,6 +1162,7 @@ export function useProgressSync(
     resetStudy,
     signIn,
     signOut,
+    deleteAccount,
     retry,
     clearNotice,
   };
