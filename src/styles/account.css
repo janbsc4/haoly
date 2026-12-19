@@ -86,3 +86,7 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+.login-dialog > .account-actions {
+  margin: 4px 0 12px;
+}
