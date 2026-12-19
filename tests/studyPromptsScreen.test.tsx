@@ -165,7 +165,7 @@ describe("study prompts in the study screen", () => {
       expect.stringContaining("Añadir a pantalla de inicio"),
       expect.stringContaining("Añadir"),
     ]);
-    expect(screen.getByText(/botón «…»/)).toBeInTheDocument();
+    expect(screen.getByText(/«☰» o «…»/)).toBeInTheDocument();
   });
 
   it("keeps the install entry in the account menu after the invitation was closed", async () => {

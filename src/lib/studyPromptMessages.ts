@@ -52,10 +52,10 @@ export const studyPromptMessages: Record<Locale, StudyPromptMessages> = {
       ios: {
         steps: [
           "Toca Compartir, el cuadrado con una flecha hacia arriba.",
-          "Baja y toca «Añadir a pantalla de inicio».",
+          "Toca «Añadir a pantalla de inicio». Si no aparece, despliega más opciones o baja.",
           "Toca «Añadir». Haoly aparecerá con los demás iconos.",
         ],
-        shareNote: "En las versiones recientes de Safari, Compartir puede estar dentro del botón «…».",
+        shareNote: "¿No ves Compartir? Está en el menú junto a la dirección: «☰» o «…», según tu versión de iOS.",
         guestTitle: "Antes de instalar",
         guestBody:
           "La app instalada empieza vacía: no comparte tu progreso con este navegador. Si quieres conservarlo, entra primero con una cuenta.",
@@ -104,10 +104,10 @@ export const studyPromptMessages: Record<Locale, StudyPromptMessages> = {
       ios: {
         steps: [
           "Tap Share, the square with an arrow pointing up.",
-          "Scroll down and tap “Add to Home Screen”.",
+          "Tap “Add to Home Screen”. If it isn’t there, tap “View More” or scroll down.",
           "Tap “Add”. Haoly will appear with your other icons.",
         ],
-        shareNote: "In recent versions of Safari, Share can sit behind the “…” button.",
+        shareNote: "Can’t see Share? It’s in the menu next to the address: “☰” or “…”, depending on your iOS version.",
         guestTitle: "Before you install",
         guestBody:
           "The installed app starts empty: it doesn’t share your progress with this browser. To keep it, sign in first.",
