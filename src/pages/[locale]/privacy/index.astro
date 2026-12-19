@@ -1,0 +1,58 @@
+---
+import FontPreload from "../../../components/FontPreload.astro";
+import { SUPPORTED_LOCALES, localeUrl, privacyUrl } from "../../../lib/locale";
+import { ISSUES_URL, privacyMessages } from "../../../lib/privacyMessages";
+import type { Locale } from "../../../types";
+import "../../../styles/brand.css";
+import "../../../styles/privacy.css";
+
+export function getStaticPaths() {
+  return SUPPORTED_LOCALES.map((locale) => ({ params: { locale } }));
+}
+
+const locale = Astro.params.locale as Locale;
+const copy = privacyMessages[locale];
+const pageUrl = (target: Locale) => new URL(privacyUrl(target), Astro.site);
+const rootUrl = new URL(import.meta.env.BASE_URL, Astro.site);
+const assetUrl = (filename: string) => `${import.meta.env.BASE_URL}${filename}`;
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="UTF-8" />
+    <FontPreload />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content={copy.description} />
+    <link rel="icon" href={assetUrl("favicon.ico")} sizes="16x16 32x32 48x48" />
+    <link rel="icon" href={assetUrl("favicon-32.png")} type="image/png" sizes="32x32" />
+    <link rel="canonical" href={pageUrl(locale)} />
+    {SUPPORTED_LOCALES.map((available) => (
+      <link rel="alternate" hreflang={available} href={pageUrl(available)} />
+    ))}
+    <link rel="alternate" hreflang="x-default" href={rootUrl} />
+    <title>{copy.title} · Haoly</title>
+  </head>
+  <body>
+    <main class="privacy">
+      <nav class="privacy-nav">
+        <a href={localeUrl(locale)}>{copy.back}</a>
+        {SUPPORTED_LOCALES.filter((other) => other !== locale).map((other) => (
+          <a href={privacyUrl(other)} hreflang={other} lang={other}>{other.toUpperCase()}</a>
+        ))}
+      </nav>
+      <h1>{copy.title}</h1>
+      <p class="privacy-intro">{copy.intro}</p>
+      {copy.sections.map((section) => (
+        <section>
+          <h2>{section.heading}</h2>
+          {section.paragraphs?.map((paragraph) => <p>{paragraph}</p>)}
+          {section.items ? <ul>{section.items.map((item) => <li>{item}</li>)}</ul> : null}
+        </section>
+      ))}
+      <p>
+        {copy.contact.before}<a href={ISSUES_URL} rel="noopener">{copy.contact.link}</a>{copy.contact.after}
+      </p>
+    </main>
+  </body>
+</html>

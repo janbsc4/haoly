@@ -26,7 +26,8 @@ export type NoticeKey =
   | "accountResetDone"
   | "accountResetFailed"
   | "signInFailed"
-  | "signedOut";
+  | "signedOut"
+  | "accountDeleted";
 
 interface HelpStep {
   title: string;
@@ -72,6 +73,7 @@ export interface Messages {
     promptPinyin: string;
     resetStudy: string;
     signOut: string;
+    settings: string;
     syncUnavailableTitle: string;
     initialsFallback: string;
   };
@@ -219,10 +221,6 @@ export interface Messages {
   login: {
     title: string;
     body: string;
-    googleReady: string;
-    googlePreparing: string;
-    configNote: string;
-    notNow: string;
   };
   notices: Record<NoticeKey, string>;
 }
@@ -262,6 +260,7 @@ const es: Messages = {
     promptPinyin: "Pinyin en la pregunta",
     resetStudy: "Restablecer estudio",
     signOut: "Cerrar sesión",
+    settings: "Ajustes de la cuenta",
     syncUnavailableTitle: "La sincronización aún no está configurada",
     initialsFallback: "Tú",
   },
@@ -526,11 +525,6 @@ const es: Messages = {
     title: "Guarda tu progreso",
     body:
       "Inicia sesión para continuar en otros dispositivos.",
-    googleReady: "Continuar con Google",
-    googlePreparing: "Preparando Google…",
-    configNote:
-      "La sincronización todavía no está configurada. Puedes seguir estudiando en este dispositivo.",
-    notNow: "Ahora no",
   },
   notices: {
     willSyncWhenOnline: "Guardaremos este cambio cuando vuelva la conexión.",
@@ -548,6 +542,7 @@ const es: Messages = {
       "No se pudo confirmar el restablecimiento. No hemos borrado tus datos locales.",
     signInFailed: "No se pudo iniciar sesión. Tu progreso local sigue a salvo.",
     signedOut: "Sesión cerrada. Ahora estudias como invitado.",
+    accountDeleted: "Hemos eliminado tu cuenta y tus datos de estudio. Ahora estudias como invitado.",
   },
 };
 
@@ -586,6 +581,7 @@ const en: Messages = {
     promptPinyin: "Pinyin on the prompt",
     resetStudy: "Reset study",
     signOut: "Sign out",
+    settings: "Account settings",
     syncUnavailableTitle: "Sync isn't configured yet",
     initialsFallback: "You",
   },
@@ -846,11 +842,6 @@ const en: Messages = {
     title: "Save your progress",
     body:
       "Sign in to continue on other devices.",
-    googleReady: "Continue with Google",
-    googlePreparing: "Preparing Google…",
-    configNote:
-      "Sync isn't configured yet. You can keep studying on this device.",
-    notNow: "Not now",
   },
   notices: {
     willSyncWhenOnline: "We'll save this change when the connection is back.",
@@ -864,6 +855,7 @@ const en: Messages = {
       "The reset couldn't be confirmed. We haven't deleted your local data.",
     signInFailed: "Couldn't sign in. Your local progress is still safe.",
     signedOut: "Signed out. You're now studying as a guest.",
+    accountDeleted: "We deleted your account and study data. You're now studying as a guest.",
   },
 };
 

@@ -56,7 +56,9 @@ export function validateLocalizedRouteHtml(html, locale) {
   if (!metadata) throw new Error(`Locale no soportado: ${locale}`);
 
   const document = new JSDOM(html).window.document;
-  singleElement(document, "[data-home-screen-hint]", route);
+  if (document.querySelector("[data-home-screen-hint]")) {
+    throw new Error(`${route} aún contiene [data-home-screen-hint]; la invitación vive ahora dentro de la app.`);
+  }
   if (document.documentElement.lang !== locale) {
     throw new Error(
       `${route} tiene html[lang] = ${document.documentElement.lang}; se esperaba ${locale}.`,
@@ -191,6 +193,28 @@ export function validateLocalizedLandingRouteHtml(html, locale) {
   }
 }
 
+/** The privacy policy is public and linked from sign-up, so it must be indexable, canonical and bilingual-linked. */
+export function validatePrivacyRouteHtml(html, locale) {
+  const { site, base } = siteAndBase();
+  const route = `${base}${locale}/privacy/`;
+  const document = new JSDOM(html).window.document;
+  if (document.documentElement.lang !== locale) {
+    throw new Error(`${route} tiene html[lang] = ${document.documentElement.lang}; se esperaba ${locale}.`);
+  }
+  requireAttribute(document, 'link[rel="canonical"]', "href", `${site}${route}`, route);
+  requireAttribute(document, 'link[rel="alternate"][hreflang="x-default"]', "href", `${site}${base}`, route);
+  for (const alternate of Object.keys(expectedMetadata)) {
+    requireAttribute(document, `link[rel="alternate"][hreflang="${alternate}"]`, "href", `${site}${base}${alternate}/privacy/`, route);
+  }
+  singleElement(document, "h1", route);
+  if (document.querySelector('meta[name="robots"][content*="noindex"]')) {
+    throw new Error(`${route} no debe llevar noindex.`);
+  }
+  if (/@[\w-]+\.[a-z]{2,}/i.test(document.body.textContent ?? "")) {
+    throw new Error(`${route} no debe mostrar direcciones de correo personales.`);
+  }
+}
+
 export function validateAppEntryRouteHtml(html, segment = APP_SEGMENT) {
   const { site, base } = siteAndBase();
   const route = `${base}${segment}/`;
@@ -279,6 +303,38 @@ export async function assertAuditsNotDeployed(
   }
 }
 
+/**
+ * The install invitation depends on two deployed facts: the study page captures `beforeinstallprompt`
+ * from a script that shares its module with the app (so the early event is not lost), and the
+ * reminders service worker sits at the root with no fetch handler (so it can never affect loading).
+ */
+export async function assertInstallAndServiceWorkerDeployed(distDirectory = resolve("dist")) {
+  const worker = await readFile(resolve(distDirectory, "sw.js"), "utf8").catch(() => {
+    throw new Error("dist/sw.js debe existir en la raíz del sitio para que su alcance cubra toda la app.");
+  });
+  if (/addEventListener\(\s*["']fetch["']|\.onfetch\b|\bcaches\b/.test(worker)) {
+    throw new Error("sw.js no debe interceptar peticiones ni usar cachés: solo gestiona push y clics en avisos.");
+  }
+
+  const assets = resolve(distDirectory, "_astro");
+  const appChunk = (await readdir(assets)).find((name) => /^FlashcardApp\..+\.js$/.test(name));
+  const appImports = appChunk ? await readFile(resolve(assets, appChunk), "utf8") : "";
+  for (const locale of Object.keys(expectedMetadata)) {
+    const route = `${APP_SEGMENT}/${locale}/`;
+    const document = new JSDOM(await readFile(resolve(distDirectory, route, "index.html"), "utf8")).window.document;
+    const sources = [...document.querySelectorAll("script[type=module][src]")].map((script) => script.getAttribute("src"));
+    let sharesModule = false;
+    for (const source of sources) {
+      const code = await readFile(resolve(distDirectory, source.replace(/^\//, "")), "utf8");
+      const shared = [...code.matchAll(/from"\.\/(homeScreen\.[^"]+\.js)"/g)].map((match) => match[1]);
+      sharesModule ||= shared.some((chunk) => appImports.includes(chunk));
+    }
+    if (!sharesModule) {
+      throw new Error(`${route} debe capturar beforeinstallprompt con un script que comparta el módulo homeScreen con la app.`);
+    }
+  }
+}
+
 export async function validateStaticRoutes(distDirectory = resolve("dist")) {
   await Promise.all(
     Object.keys(expectedMetadata).map(async (locale) => {
@@ -293,6 +349,12 @@ export async function validateStaticRoutes(distDirectory = resolve("dist")) {
     Object.keys(expectedMetadata).map(async (locale) => {
       const html = await readFile(resolve(distDirectory, locale, "index.html"), "utf8");
       validateLocalizedLandingRouteHtml(html, locale);
+    }),
+  );
+  await Promise.all(
+    Object.keys(expectedMetadata).map(async (locale) => {
+      const html = await readFile(resolve(distDirectory, locale, "privacy", "index.html"), "utf8");
+      validatePrivacyRouteHtml(html, locale);
     }),
   );
   const appEntryHtml = await readFile(resolve(distDirectory, APP_SEGMENT, "index.html"), "utf8");
@@ -343,6 +405,7 @@ export async function validateStaticRoutes(distDirectory = resolve("dist")) {
 
   await assertSocialImagesDeployed(distDirectory);
   await assertAuditsNotDeployed(distDirectory);
+  await assertInstallAndServiceWorkerDeployed(distDirectory);
 }
 
 const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : "";

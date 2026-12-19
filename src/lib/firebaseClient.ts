@@ -1,5 +1,6 @@
 import {
   collection,
+  connectFirestoreEmulator,
   doc,
   getDoc,
   getDocs,
@@ -27,7 +28,7 @@ import type {
   PackIdByCardId,
   StudyDirection,
 } from "../types";
-import { firebaseApp } from "./firebaseAuth";
+import { firebaseApp, firebaseEmulatorsEnabled } from "./firebaseAuth";
 import {
   mergePackStatesWithGuest,
   inferOpenPacksForPackStateMigration,
@@ -44,6 +45,7 @@ function firestore(): Firestore | null {
   const app = firebaseApp();
   if (!app) return null;
   cachedDb = initializeFirestore(app, { localCache: memoryLocalCache() });
+  if (firebaseEmulatorsEnabled) connectFirestoreEmulator(cachedDb, "127.0.0.1", 8080);
   return cachedDb;
 }
 
@@ -71,6 +73,12 @@ function favoriteDoc(db: Firestore, uid: string, entry: FavoriteEntry) {
 
 function cardPackStateDoc(db: Firestore, uid: string) {
   return doc(db, "users", uid, "state", "cardPacks");
+}
+
+// Written when an account is deleted. Security rules use it to refuse study
+// writes from devices that were signed in before the deletion.
+function deletionMarkerDoc(db: Firestore, uid: string) {
+  return doc(db, "users", uid, "state", "deletion");
 }
 
 const WRITABLE_DIRECTIONS = new Set([
@@ -367,6 +375,34 @@ export async function resetCloudStudyState(
   }
   await waitForPendingWrites(db);
   return state;
+}
+
+/**
+ * Removes every study document. The marker and the pack state go in one
+ * atomic batch: the rules only allow deleting the pack state alongside a
+ * marker, and the marker is what locks out devices still holding a token.
+ */
+export async function deleteCloudStudyData(uid: string): Promise<void> {
+  const db = firestore();
+  if (!db) throw new Error("Firebase no está configurado.");
+  const first = writeBatch(db);
+  first.set(deletionMarkerDoc(db, uid), { deletedAt: serverTimestamp() });
+  first.delete(cardPackStateDoc(db, uid));
+  await first.commit();
+
+  const [progress, favorites] = await Promise.all([
+    getDocs(progressCollection(db, uid)),
+    getDocs(favoritesCollection(db, uid)),
+  ]);
+  const documents = [...progress.docs, ...favorites.docs];
+  for (let index = 0; index < documents.length; index += 500) {
+    const batch = writeBatch(db);
+    for (const document of documents.slice(index, index + 500)) {
+      batch.delete(document.ref);
+    }
+    await batch.commit();
+  }
+  await waitForPendingWrites(db);
 }
 
 export async function writeCloudProgressBatch(

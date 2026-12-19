@@ -6,7 +6,7 @@ import {
   SignJWT,
   type JWTPayload,
 } from "jose";
-import { verifyFirebaseToken } from "../worker/src/auth";
+import { mayUseChat, verifyFirebaseIdentity, verifyFirebaseToken } from "../worker/src/auth";
 
 const project = "test-project";
 let privateKey: CryptoKey;
@@ -61,4 +61,16 @@ it("rejects a forged token", async () => {
   await expect(
     verifyFirebaseToken(parts.join("."), project, keys),
   ).rejects.toThrow();
+});
+
+it.each([
+  [{ firebase: { sign_in_provider: "password" } }, false],
+  [{ firebase: { sign_in_provider: "password" }, email_verified: false }, false],
+  [{ firebase: { sign_in_provider: "password" }, email_verified: "true" }, false],
+  [{ firebase: { sign_in_provider: "password" }, email_verified: true }, true],
+  [{ firebase: { sign_in_provider: "google.com" } }, true],
+  [{ firebase: { sign_in_provider: "google.com" }, email_verified: false }, true],
+])("lets only verified password accounts chat: %j", async (claims, allowed) => {
+  const identity = await verifyFirebaseIdentity(await sign(claims), project, keys);
+  expect(mayUseChat(identity)).toBe(allowed);
 });

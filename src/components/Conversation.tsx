@@ -123,6 +123,8 @@ export default function Conversation({
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [verificationNote, setVerificationNote] = useState("");
   const [storageFailed, setStorageFailed] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(() =>
     owner ? null : guestMessagesRemaining(),
@@ -256,6 +258,8 @@ export default function Conversation({
     sending.current = true;
     setBusy(true);
     setError("");
+    setNeedsVerification(false);
+    setVerificationNote("");
     const showUserMessage = session.turns.length > 0 || content !== m.startMessage;
     setPendingMessage(showUserMessage ? content : null);
     setDraft("");
@@ -298,11 +302,14 @@ export default function Conversation({
         typeof cause.remaining === "number" && Number.isSafeInteger(cause.remaining))
         setRemaining(cause.remaining);
       if (code === "chat/guest-exhausted") setRemaining(0);
+      if (code === "chat/email-unverified") setNeedsVerification(true);
       setError(
         !navigator.onLine
           ? m.offline
           : code === "chat/guest-exhausted"
             ? m.guestExhausted
+            : code === "chat/email-unverified"
+              ? m.emailUnverified
             : timedOut || code === "chat/deadline-exceeded"
               ? m.timeout
               : code === "chat/resource-exhausted"
@@ -318,6 +325,17 @@ export default function Conversation({
         setBusy(false);
         window.setTimeout(() => inputRef.current?.focus(), 0);
       }
+    }
+  }
+
+  async function resendVerification() {
+    setVerificationNote("");
+    try {
+      const { resendVerification: resend } = await import("../lib/accountAuth");
+      await resend(locale);
+      setVerificationNote(m.verificationSent);
+    } catch {
+      setVerificationNote(m.verificationFailed);
     }
   }
 
@@ -777,6 +795,14 @@ export default function Conversation({
               <p className="inline-alert" role="alert">
                 {error}
               </p>
+            )}
+            {needsVerification && (
+              <>
+                <button className="button" type="button" onClick={() => void resendVerification()}>
+                  {m.resendVerification}
+                </button>
+                {verificationNote && <p role="status">{verificationNote}</p>}
+              </>
             )}
             {!owner && remaining === 0 && (
               <div className="chat-intro">

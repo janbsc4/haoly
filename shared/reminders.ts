@@ -1,0 +1,41 @@
+import { z } from "zod/mini";
+
+// The contract between the study app and the Worker's /reminders routes:
+//   PUT    /reminders          ReminderRequest        -> 204, creates or replaces by endpoint
+//   DELETE /reminders          ReminderCancellation   -> 204, also when nothing was stored
+//   DELETE /reminders/account  Firebase bearer token  -> 204, removes the account's devices
+// PUT accepts an optional Firebase bearer token so deleting an account can find
+// every device that opted in. Guests send no token.
+
+export const REMINDER_FREQUENCIES = ["daily", "weekly"] as const;
+export type ReminderFrequency = (typeof REMINDER_FREQUENCIES)[number];
+
+/** Reminders arrive at this hour on the learner's own clock. */
+export const REMINDER_LOCAL_HOUR = 19;
+
+const base64Url = (min: number, max: number) =>
+  z.string().check(z.minLength(min), z.maxLength(max), z.regex(/^[A-Za-z0-9_-]+=*$/));
+const endpoint = z.string().check(z.minLength(1), z.maxLength(2048));
+
+export const reminderRequestSchema = z.strictObject({
+  subscription: z.strictObject({
+    endpoint,
+    keys: z.strictObject({ p256dh: base64Url(86, 88), auth: base64Url(22, 24) }),
+  }),
+  frequency: z.enum(REMINDER_FREQUENCIES),
+  timeZone: z.string().check(z.minLength(1), z.maxLength(64)),
+  locale: z.enum(["es", "en"]),
+});
+
+export const reminderCancellationSchema = z.strictObject({ endpoint });
+
+export type ReminderRequest = z.infer<typeof reminderRequestSchema>;
+export type ReminderCancellation = z.infer<typeof reminderCancellationSchema>;
+
+/** The decrypted push message the service worker receives. */
+export interface ReminderPushMessage {
+  title: string;
+  body: string;
+  /** Same-origin path to open, e.g. /study/es/. */
+  url: string;
+}

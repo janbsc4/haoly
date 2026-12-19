@@ -6,6 +6,34 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
+    function deletionMarkerPath(uid) {
+      return /databases/$(database)/documents/users/$(uid)/state/deletion;
+    }
+
+    // Deleting an account leaves a marker holding only a timestamp. A device
+    // that signed in before that moment still holds a valid ID token, so
+    // study writes from it are refused; signing in again (a newer auth_time)
+    // starts clean, which is how a learner recovers when removing the
+    // Firebase user failed after the data was deleted.
+    function notDeletedSinceSignIn(uid) {
+      return !exists(deletionMarkerPath(uid))
+        || get(deletionMarkerPath(uid)).data.deletedAt.toMillis()
+          < request.auth.token.auth_time * 1000;
+    }
+
+    function validDeletionMarker() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['deletedAt'])
+        && data.deletedAt == request.time
+        && request.auth.token.auth_time * 1000 > request.time.toMillis() - 600000;
+    }
+
+    // The batch that deletes cardPacks must write the marker at the same instant.
+    function deletesWithMarker(uid) {
+      return existsAfter(deletionMarkerPath(uid))
+        && getAfter(deletionMarkerPath(uid)).data.deletedAt == request.time;
+    }
+
     function validStudyVersion(data, commonFields) {
       let statePath = /databases/$(database)/documents/users/$(request.auth.uid)/state/cardPacks;
       let legacy = data.schemaVersion == 1
@@ -93,8 +121,9 @@ service cloud.firestore {
 
     match /users/{uid}/progress/{progressId} {
       allow get, list: if owns(uid);
-      allow create: if owns(uid) && validProgress(progressId);
+      allow create: if owns(uid) && notDeletedSinceSignIn(uid) && validProgress(progressId);
       allow update: if owns(uid)
+        && notDeletedSinceSignIn(uid)
         && validProgress(progressId)
         && request.resource.data.clientUpdatedAt >= resource.data.clientUpdatedAt;
       allow delete: if owns(uid);
@@ -102,8 +131,9 @@ service cloud.firestore {
 
     match /users/{uid}/favorites/{favoriteId} {
       allow get, list: if owns(uid);
-      allow create: if owns(uid) && validFavorite(favoriteId);
+      allow create: if owns(uid) && notDeletedSinceSignIn(uid) && validFavorite(favoriteId);
       allow update: if owns(uid)
+        && notDeletedSinceSignIn(uid)
         && validFavorite(favoriteId)
         && request.resource.data.clientUpdatedAt >= resource.data.clientUpdatedAt;
       allow delete: if owns(uid);
@@ -111,8 +141,9 @@ service cloud.firestore {
 
     match /users/{uid}/state/cardPacks {
       allow get: if owns(uid);
-      allow create: if owns(uid) && validCardPackState();
+      allow create: if owns(uid) && notDeletedSinceSignIn(uid) && validCardPackState();
       allow update: if owns(uid)
+        && notDeletedSinceSignIn(uid)
         && validCardPackState()
         && request.resource.data.resetAt >= resource.data.resetAt
         && (
@@ -127,6 +158,11 @@ service cloud.firestore {
             && request.resource.data.clientUpdatedAt == request.time
           )
         );
+      allow delete: if owns(uid) && deletesWithMarker(uid);
+    }
+
+    match /users/{uid}/state/deletion {
+      allow create, update: if owns(uid) && validDeletionMarker();
       allow delete: if false;
     }
 

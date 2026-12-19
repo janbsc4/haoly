@@ -6,6 +6,7 @@ import { readConversation, saveConversation } from "../src/lib/conversation";
 import { loadFlashcards } from "../src/data/loadFlashcards";
 import type { ChatResponse } from "../shared/chat";
 import { speakChinese, speechSupported } from "../src/lib/speech";
+import { resendVerification } from "../src/lib/accountAuth";
 
 vi.mock("../src/lib/chatClient", () => ({
   sendConversation: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock("../src/lib/speech", () => ({
     else window.localStorage.removeItem("yuwenke:chat-autoplay:v1");
   },
 }));
+vi.mock("../src/lib/accountAuth", () => ({ resendVerification: vi.fn(async () => undefined) }));
 const cards = loadFlashcards();
 const response = {
   model: "mimo-v2.6-flash",
@@ -528,4 +530,22 @@ it("resizes the chat for the visible keyboard viewport and cleans up when leavin
     vi.useRealTimers();
     vi.unstubAllGlobals();
   }
+});
+
+describe("unverified email", () => {
+  it("explains why Léi is unavailable and offers to resend the verification email", async () => {
+    saveConversation("alice", "en", {
+      version: 1, sessionId: crypto.randomUUID(), topic: "",
+      turns: [{ user: "Hello", reply: response.reply }], targetCardIds: [],
+    });
+    vi.mocked(sendConversation).mockRejectedValue({ code: "chat/email-unverified" });
+    render(<Conversation {...props} />);
+    await userEvent.type(screen.getByRole("textbox", { name: "Your reply" }), "你好");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Verify your email");
+
+    await userEvent.click(screen.getByRole("button", { name: "Resend verification email" }));
+    expect(resendVerification).toHaveBeenCalledWith("en");
+    expect(await screen.findByText("Verification email sent.")).toBeInTheDocument();
+  });
 });

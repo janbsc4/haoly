@@ -7,6 +7,7 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -275,5 +276,113 @@ describe("Firestore progress rules", () => {
         validResetAwareProgress(),
       ),
     );
+  });
+});
+
+describe("Firestore account deletion rules", () => {
+  const nowSeconds = () => Math.floor(Date.now() / 1000);
+  const signedInAt = (uid: string, authTime: number) =>
+    environment.authenticatedContext(uid, { auth_time: authTime }).firestore();
+  const progressRef = (db: ReturnType<typeof signedInAt>) =>
+    doc(db, "users/alice/progress/FC001_hanzi-meaning");
+  const marker = (db: ReturnType<typeof signedInAt>) => doc(db, "users/alice/state/deletion");
+
+  async function seedStudyData() {
+    await environment.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, "users/alice/progress/FC001_hanzi-meaning"), validData());
+      await setDoc(doc(db, "users/alice/favorites/FC001"), validFavoriteData());
+      await setDoc(doc(db, "users/alice/state/cardPacks"), validPackState());
+    });
+  }
+
+  async function deleteAccountData(db: ReturnType<typeof signedInAt>) {
+    const batch = writeBatch(db);
+    batch.set(marker(db), { deletedAt: serverTimestamp() });
+    batch.delete(doc(db, "users/alice/state/cardPacks"));
+    await batch.commit();
+  }
+
+  it("lets a freshly signed-in learner delete the pack state together with the marker", async () => {
+    await seedStudyData();
+    const db = signedInAt("alice", nowSeconds());
+    await assertSucceeds(deleteAccountData(db));
+    await assertSucceeds(deleteDoc(doc(db, "users/alice/progress/FC001_hanzi-meaning")));
+    await assertSucceeds(deleteDoc(doc(db, "users/alice/favorites/FC001")));
+  });
+
+  it("refuses to delete the pack state on its own", async () => {
+    await seedStudyData();
+    const db = signedInAt("alice", nowSeconds());
+    await assertFails(deleteDoc(doc(db, "users/alice/state/cardPacks")));
+  });
+
+  it("refuses to delete the pack state with a marker from an earlier deletion", async () => {
+    await seedStudyData();
+    await environment.withSecurityRulesDisabled(async (context) => {
+      await setDoc(
+        doc(context.firestore(), "users/alice/state/deletion"),
+        { deletedAt: Timestamp.fromMillis(1000) },
+      );
+    });
+    const db = signedInAt("alice", nowSeconds());
+    await assertFails(deleteDoc(doc(db, "users/alice/state/cardPacks")));
+  });
+
+  it("only accepts a marker holding the server time and nothing else", async () => {
+    const db = signedInAt("alice", nowSeconds());
+    await assertFails(setDoc(marker(db), { deletedAt: Timestamp.fromMillis(1000) }));
+    await assertFails(setDoc(marker(db), { deletedAt: serverTimestamp(), reason: "x" }));
+    await assertFails(setDoc(marker(db), {}));
+    await assertSucceeds(setDoc(marker(db), { deletedAt: serverTimestamp() }));
+  });
+
+  it("refuses the marker to a sign-in older than ten minutes and to other users", async () => {
+    const old = signedInAt("alice", nowSeconds() - 11 * 60);
+    await assertFails(setDoc(marker(old), { deletedAt: serverTimestamp() }));
+    const mallory = signedInAt("mallory", nowSeconds());
+    await assertFails(setDoc(doc(mallory, "users/alice/state/deletion"), { deletedAt: serverTimestamp() }));
+  });
+
+  it("never lets a client delete the marker", async () => {
+    const db = signedInAt("alice", nowSeconds());
+    await assertSucceeds(setDoc(marker(db), { deletedAt: serverTimestamp() }));
+    await assertFails(deleteDoc(marker(db)));
+  });
+
+  it("keeps a device that signed in before the deletion from recreating any study document", async () => {
+    const staleSignIn = nowSeconds() - 60;
+    const stale = signedInAt("alice", staleSignIn);
+    await assertSucceeds(deleteAccountData(stale));
+
+    await assertFails(setDoc(progressRef(stale), validData()));
+    await assertFails(setDoc(doc(stale, "users/alice/favorites/FC001"), validFavoriteData()));
+    await assertFails(setDoc(doc(stale, "users/alice/state/cardPacks"), validPackState()));
+    await assertSucceeds(getDocs(collection(stale, "users/alice/progress")));
+  });
+
+  it("keeps a stale device from updating study documents that survived a partial deletion", async () => {
+    await seedStudyData();
+    const stale = signedInAt("alice", nowSeconds() - 60);
+    await assertSucceeds(deleteAccountData(stale));
+    await assertFails(setDoc(progressRef(stale), validData({ clientUpdatedAt: Timestamp.fromMillis(2000) })));
+    await assertFails(
+      setDoc(doc(stale, "users/alice/favorites/FC001"), validFavoriteData({ clientUpdatedAt: Timestamp.fromMillis(2000) })),
+    );
+  });
+
+  it("lets the learner start clean after signing in again once deleting the Firebase user failed", async () => {
+    const stale = signedInAt("alice", nowSeconds() - 60);
+    await assertSucceeds(deleteAccountData(stale));
+
+    const fresh = signedInAt("alice", nowSeconds() + 5);
+    await assertSucceeds(setDoc(progressRef(fresh), validData()));
+    await assertSucceeds(setDoc(doc(fresh, "users/alice/favorites/FC001"), validFavoriteData()));
+    await assertSucceeds(setDoc(doc(fresh, "users/alice/state/cardPacks"), validPackState()));
+  });
+
+  it("does not affect learners who never deleted an account", async () => {
+    const db = signedInAt("bob", nowSeconds() - 3600);
+    await assertSucceeds(setDoc(doc(db, "users/bob/progress/FC001_hanzi-meaning"), validData()));
   });
 });

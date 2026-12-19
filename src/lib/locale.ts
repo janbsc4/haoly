@@ -125,3 +125,7 @@ export function appLaunchResolverScript(): string {
 export function legacyLocaleRedirectScript(locale: Locale): string {
   return `window.location.replace(${JSON.stringify(localeUrl(locale))} + window.location.search + window.location.hash);`;
 }
+
+export function privacyUrl(locale: Locale): string {
+  return `${import.meta.env.BASE_URL}${locale}/privacy/`;
+}

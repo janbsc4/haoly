@@ -76,6 +76,11 @@ export const chatMessages = {
       "Your allowance, or the shared conversation allowance, has been reached. Try again later.",
     offline: "You’re offline. Reconnect to continue this conversation.",
     auth: "Sign in again to continue this conversation.",
+    emailUnverified:
+      "Verify your email to chat with Léi. We sent you a link when you signed up; open it, then send your message again.",
+    resendVerification: "Resend verification email",
+    verificationSent: "Verification email sent.",
+    verificationFailed: "We couldn't send the email. Try again in a moment.",
     startMessage: "Start a short Chinese conversation with me.",
   },
   es: {
@@ -155,6 +160,11 @@ export const chatMessages = {
       "Se ha alcanzado tu cupo o el cupo compartido de conversación. Vuelve a intentarlo más tarde.",
     offline: "No tienes conexión. Conéctate para continuar esta conversación.",
     auth: "Vuelve a iniciar sesión para continuar esta conversación.",
+    emailUnverified:
+      "Verifica tu correo para conversar con Léi. Te enviamos un enlace al registrarte; ábrelo y vuelve a enviar tu mensaje.",
+    resendVerification: "Reenviar correo de verificación",
+    verificationSent: "Correo de verificación enviado.",
+    verificationFailed: "No hemos podido enviar el correo. Inténtalo de nuevo en un momento.",
     startMessage: "Empieza una conversación corta en chino conmigo.",
   },
 };

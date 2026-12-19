@@ -36,6 +36,19 @@ export function guestMessagesRemaining() {
   return GUEST_LIMIT - guestIdentity().used;
 }
 
+async function readFailure(response: Response) {
+  const failure: unknown = await response.json().catch(() => null);
+  const details = failure && typeof failure === "object" ? failure : null;
+  const inner = details && "error" in details ? details.error : null;
+  const errorCode = inner && typeof inner === "object" &&
+    "code" in inner && typeof inner.code === "string" ? inner.code : null;
+  const remaining = details && "remaining" in details &&
+    typeof details.remaining === "number" &&
+    Number.isSafeInteger(details.remaining) && details.remaining >= 0
+    ? details.remaining : null;
+  return { errorCode, remaining };
+}
+
 export async function sendConversation(request: ChatRequest) {
   const user = currentFirebaseUser();
   const guest = !user || user.isAnonymous;
@@ -46,8 +59,7 @@ export async function sendConversation(request: ChatRequest) {
     });
   const endpoint = import.meta.env.PUBLIC_CHAT_API_URL;
   if (!endpoint) throw new Error("Conversation is not configured.");
-  const token = guest ? null : await user.getIdToken();
-  const response = await fetch(endpoint, {
+  const post = (token: string | null) => fetch(endpoint, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -57,28 +69,33 @@ export async function sendConversation(request: ChatRequest) {
     body: JSON.stringify({ ...request, supportsExplanations: true }),
     signal: AbortSignal.timeout(70000),
   });
-  if (!response.ok) {
-    const failure: unknown = await response.json().catch(() => null);
-    const details = failure && typeof failure === "object" ? failure : null;
-    const inner = details && "error" in details ? details.error : null;
-    const errorCode = inner && typeof inner === "object" &&
-      "code" in inner && typeof inner.code === "string" ? inner.code : null;
-    const remaining = details && "remaining" in details &&
-      typeof details.remaining === "number" &&
-      Number.isSafeInteger(details.remaining) && details.remaining >= 0
-      ? details.remaining : null;
+  let response = await post(guest ? null : await user.getIdToken());
+  let failure = response.ok ? null : await readFailure(response);
+  // The learner may have verified the email since their token was issued, and
+  // the Worker reads the claim from the token, so refresh it and try once more.
+  if (failure?.errorCode === "email-unverified" && response.status === 403 && !guest) {
+    await user.reload();
+    if (user.emailVerified) {
+      response = await post(await user.getIdToken(true));
+      failure = response.ok ? null : await readFailure(response);
+    }
+  }
+  if (!response.ok && failure) {
+    const { errorCode, remaining } = failure;
     if (guest && remaining !== null && remaining <= GUEST_LIMIT)
       saveGuestUsed(GUEST_LIMIT - remaining);
     if (guest && errorCode === "guest-exhausted") saveGuestUsed(GUEST_LIMIT);
     const code = response.status === 401
       ? "chat/unauthenticated"
-      : response.status === 429
-        ? errorCode === "guest-exhausted"
-          ? "chat/guest-exhausted"
-          : "chat/resource-exhausted"
-        : response.status === 504
-          ? "chat/deadline-exceeded"
-          : "chat/unavailable";
+      : response.status === 403 && errorCode === "email-unverified"
+        ? "chat/email-unverified"
+        : response.status === 429
+          ? errorCode === "guest-exhausted"
+            ? "chat/guest-exhausted"
+            : "chat/resource-exhausted"
+          : response.status === 504
+            ? "chat/deadline-exceeded"
+            : "chat/unavailable";
     throw Object.assign(new Error("Conversation is unavailable."), {
       code,
       ...(remaining === null ? {} : { remaining }),

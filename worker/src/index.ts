@@ -1,16 +1,23 @@
 import type {
   DurableObjectNamespace,
+  ScheduledController,
   DurableObjectState,
 } from "@cloudflare/workers-types";
 import { z } from "zod";
 import { DEFAULT_CHAT_MODEL, type ChatCard } from "../../shared/chat";
 import catalog from "../generated/catalog.json";
 import catalogVersion from "../generated/catalog-version.json";
-import { verifyFirebaseToken } from "./auth";
+import { mayUseChat, verifyFirebaseIdentity } from "./auth";
+import { keyedHash } from "./keyedHash";
+import { readJsonBody } from "./readBody";
+import { vapidConfig, type ReminderEnv } from "./reminderConfig";
+import { handleReminders } from "./reminders";
 import { consumeQuota } from "./quota";
 import { ChatError, generateTutorReply, parseChatRequest } from "./tutor";
 
-export interface Env {
+export { StudyReminders } from "./studyReminders";
+
+export interface Env extends ReminderEnv {
   FIREBASE_PROJECT_ID: string;
   ALLOWED_ORIGIN: string;
   OPENROUTER_API_KEY: string;
@@ -27,23 +34,7 @@ export interface Env {
 const cards = catalog as ChatCard[];
 const MAX_BODY_BYTES = 128 * 1024;
 
-async function guestIpKey(ip: string, secret: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const signature = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(`lei-guest:${ip}`),
-  );
-  return Array.from(new Uint8Array(signature), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-}
+const guestIpKey = (ip: string, secret: string) => keyedHash(secret, "lei-guest", ip);
 
 function limit(value: string): number {
   const parsed = Number(value);
@@ -125,25 +116,6 @@ const guestIpUsageSchema = z.object({
   count: z.number().int().nonnegative(),
 });
 
-async function readBody(request: Request): Promise<unknown> {
-  if (!request.body) throw new Error("Missing body.");
-  const reader = request.body.getReader();
-  const decoder = new TextDecoder();
-  let size = 0;
-  let text = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_BODY_BYTES) {
-      await reader.cancel();
-      throw new Error("Request too large.");
-    }
-    text += decoder.decode(value, { stream: true });
-  }
-  return JSON.parse(text + decoder.decode()) as unknown;
-}
-
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const origin = request.headers.get("Origin");
@@ -167,6 +139,8 @@ export default {
       if (request.method !== "GET") return error(405, "invalid-argument");
       return Response.json(catalogVersion, { headers });
     }
+    if (path.startsWith("/reminders"))
+      return handleReminders(request, env, headers, path);
     if (path !== "/conversation")
       return error(404, "not-found");
     if (request.method === "OPTIONS")
@@ -196,7 +170,10 @@ export default {
     let ipKey: string | null = null;
     if (token) {
       try {
-        uid = await verifyFirebaseToken(token, env.FIREBASE_PROJECT_ID);
+        const identity = await verifyFirebaseIdentity(token, env.FIREBASE_PROJECT_ID);
+        // Checked before any quota is reserved, so an unverified address spends nothing.
+        if (!mayUseChat(identity)) return error(403, "email-unverified");
+        uid = identity.uid;
       } catch {
         return error(401, "unauthenticated");
       }
@@ -214,7 +191,7 @@ export default {
         "application/json"
       )
         throw new Error("Expected JSON.");
-      data = parseChatRequest(await readBody(request), cards);
+      data = parseChatRequest(await readJsonBody(request, MAX_BODY_BYTES), cards);
     } catch {
       return error(400, "invalid-argument");
     }
@@ -252,5 +229,11 @@ export default {
       }
       return error(503, "unavailable", allowanceRemaining);
     }
+  },
+  // Cron Trigger: the Durable Object sends whatever reminders are due.
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    if (!vapidConfig(env)) return;
+    await env.STUDY_REMINDERS.get(env.STUDY_REMINDERS.idFromName("global"))
+      .fetch("https://reminders/run", { method: "POST" });
   },
 };

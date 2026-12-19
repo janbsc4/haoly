@@ -6,11 +6,30 @@ const firebaseKeys = createRemoteJWKSet(
   ),
 );
 
+export interface FirebaseIdentity {
+  uid: string;
+  signInProvider: string;
+  emailVerified: boolean;
+}
+
+/** A password account must prove it owns its address before it may spend chat quota. */
+export function mayUseChat(identity: FirebaseIdentity): boolean {
+  return identity.signInProvider !== "password" || identity.emailVerified;
+}
+
 export async function verifyFirebaseToken(
   token: string,
   projectId: string,
   keys: JWTVerifyGetKey = firebaseKeys,
 ): Promise<string> {
+  return (await verifyFirebaseIdentity(token, projectId, keys)).uid;
+}
+
+export async function verifyFirebaseIdentity(
+  token: string,
+  projectId: string,
+  keys: JWTVerifyGetKey = firebaseKeys,
+): Promise<FirebaseIdentity> {
   const { payload } = await jwtVerify(token, keys, {
     algorithms: ["RS256"],
     issuer: `https://securetoken.google.com/${projectId}`,
@@ -33,5 +52,9 @@ export async function verifyFirebaseToken(
     firebase.sign_in_provider === "anonymous"
   )
     throw new Error("Invalid learner identity.");
-  return payload.sub;
+  return {
+    uid: payload.sub,
+    signInProvider: firebase.sign_in_provider,
+    emailVerified: payload.email_verified === true,
+  };
 }

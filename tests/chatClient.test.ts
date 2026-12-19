@@ -2,6 +2,8 @@ import { guestMessagesRemaining, sendConversation } from "../src/lib/chatClient"
 const auth = vi.hoisted(() => ({
   currentUser: null as null | {
     isAnonymous: boolean;
+    emailVerified?: boolean;
+    reload?: ReturnType<typeof vi.fn>;
     getIdToken: ReturnType<typeof vi.fn>;
   },
 }));
@@ -120,4 +122,43 @@ it.each([
 it("rejects malformed successful responses", async () => {
   vi.mocked(fetch).mockResolvedValue(Response.json({ reply: "broken" }));
   await expect(sendConversation(payload)).rejects.toThrow();
+});
+
+const unverified = () =>
+  Response.json({ error: { code: "email-unverified" } }, { status: 403 });
+it("retries once with a refreshed token after the learner verified their email", async () => {
+  const user = {
+    isAnonymous: false,
+    emailVerified: false,
+    reload: vi.fn(async () => { user.emailVerified = true; }),
+    getIdToken: vi.fn().mockResolvedValueOnce("old-token").mockResolvedValue("verified-token"),
+  };
+  auth.currentUser = user;
+  vi.mocked(fetch).mockResolvedValueOnce(unverified()).mockResolvedValueOnce(Response.json(result));
+  expect(await sendConversation(payload)).toEqual(result);
+  expect(user.getIdToken).toHaveBeenLastCalledWith(true);
+  const retry = vi.mocked(fetch).mock.calls[1][1]?.headers as Record<string, string>;
+  expect(retry.Authorization).toBe("Bearer verified-token");
+});
+it("explains that the email is unverified when it still is after reloading", async () => {
+  auth.currentUser = {
+    isAnonymous: false,
+    emailVerified: false,
+    reload: vi.fn().mockResolvedValue(undefined),
+    getIdToken: vi.fn().mockResolvedValue("token"),
+  };
+  vi.mocked(fetch).mockImplementation(async () => unverified());
+  await expect(sendConversation(payload)).rejects.toMatchObject({ code: "chat/email-unverified" });
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+it("does not retry forever when the Worker still refuses a verified email", async () => {
+  auth.currentUser = {
+    isAnonymous: false,
+    emailVerified: true,
+    reload: vi.fn().mockResolvedValue(undefined),
+    getIdToken: vi.fn().mockResolvedValue("token"),
+  };
+  vi.mocked(fetch).mockImplementation(async () => unverified());
+  await expect(sendConversation(payload)).rejects.toMatchObject({ code: "chat/email-unverified" });
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
