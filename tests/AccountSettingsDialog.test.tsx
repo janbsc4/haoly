@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { User } from "firebase/auth";
 
@@ -92,14 +92,17 @@ describe("password", () => {
     renderSettings(accountUser(["password"]));
     await submitNewPassword();
     expect(changePassword).toHaveBeenCalledWith("old-secret", "new-secret");
-    expect(await screen.findByText("Password changed.")).toBeInTheDocument();
+    // Beside the form: the dialog scrolls, so a message further down would go unseen.
+    const form = screen.getByRole("form", { name: "Change password" });
+    expect(await within(form).findByText("Password changed.")).toBeInTheDocument();
   });
 
   it("explains a rejected password", async () => {
     vi.mocked(changePassword).mockRejectedValue(firebaseError("auth/wrong-password"));
     renderSettings(accountUser(["password"]));
     await submitNewPassword();
-    expect(await screen.findByRole("alert")).toHaveTextContent("The email or password isn't right");
+    const form = screen.getByRole("form", { name: "Change password" });
+    expect(await within(form).findByRole("alert")).toHaveTextContent("The email or password isn't right");
   });
 
   it("lets a Google-only account add a password", async () => {

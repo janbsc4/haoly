@@ -29,6 +29,8 @@ interface Props {
   returnFocus: RefObject<HTMLButtonElement | null>;
 }
 
+type SettingSection = "password" | "google";
+
 function PasswordField({
   label,
   value,
@@ -79,6 +81,8 @@ export default function AccountSettingsDialog({
   const [addedPassword, setAddedPassword] = useState("");
   const [reauthPassword, setReauthPassword] = useState("");
   const [done, setDone] = useState<string | null>(null);
+  // Results show in the section they belong to; the dialog scrolls, so elsewhere they go unseen.
+  const [lastSection, setLastSection] = useState<SettingSection>("password");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   // What to run again once the learner has signed in afresh.
   const [reauth, setReauth] = useState<{ retry: () => Promise<void> } | null>(null);
@@ -116,7 +120,8 @@ export default function AccountSettingsDialog({
     return true;
   }
 
-  async function runSetting(request: () => Promise<void>, success: string) {
+  async function runSetting(section: SettingSection, request: () => Promise<void>, success: string) {
+    setLastSection(section);
     setDone(null);
     let finished = false;
     await action.run(async () => {
@@ -127,7 +132,7 @@ export default function AccountSettingsDialog({
 
   async function handleChangePassword(event: SyntheticEvent) {
     event.preventDefault();
-    if (await runSetting(() => changePassword(currentPassword, newPassword), m.password.done)) {
+    if (await runSetting("password", () => changePassword(currentPassword, newPassword), m.password.done)) {
       setCurrentPassword("");
       setNewPassword("");
     }
@@ -135,7 +140,7 @@ export default function AccountSettingsDialog({
 
   async function handleAddPassword(event: SyntheticEvent) {
     event.preventDefault();
-    if (await runSetting(() => addPassword(addedPassword), m.addPassword.done)) {
+    if (await runSetting("password", () => addPassword(addedPassword), m.addPassword.done)) {
       setAddedPassword("");
     }
   }
@@ -169,6 +174,11 @@ export default function AccountSettingsDialog({
   const password = hasPassword(user);
   const google = hasGoogle(user);
   const actionError = action.errorKey ? copy.errors[action.errorKey] : null;
+  const outcome = (section: SettingSection) => {
+    if (section !== lastSection) return null;
+    if (actionError) return <p id="account-error" className="auth-error" role="alert">{actionError}</p>;
+    return done ? <p className="auth-status" role="status">{done}</p> : null;
+  };
 
   return (
     <Modal
@@ -297,7 +307,7 @@ export default function AccountSettingsDialog({
                 onChange={setCurrentPassword}
                 autoComplete="current-password"
                 disabled={action.pending}
-                describedBy={actionError ? "account-error" : undefined}
+                describedBy={actionError && lastSection === "password" ? "account-error" : undefined}
               />
               <PasswordField
                 label={m.password.next}
@@ -305,11 +315,12 @@ export default function AccountSettingsDialog({
                 onChange={setNewPassword}
                 autoComplete="new-password"
                 disabled={action.pending}
-                describedBy={actionError ? "account-error" : undefined}
+                describedBy={actionError && lastSection === "password" ? "account-error" : undefined}
               />
               <button type="submit" className="button button-ink" disabled={action.pending}>
                 {m.password.submit}
               </button>
+              {outcome("password")}
             </form>
           ) : google ? (
             <form
@@ -325,11 +336,12 @@ export default function AccountSettingsDialog({
                 onChange={setAddedPassword}
                 autoComplete="new-password"
                 disabled={action.pending}
-                describedBy={actionError ? "account-error" : undefined}
+                describedBy={actionError && lastSection === "password" ? "account-error" : undefined}
               />
               <button type="submit" className="button button-ink" disabled={action.pending}>
                 {m.addPassword.submit}
               </button>
+              {outcome("password")}
             </form>
           ) : null}
 
@@ -345,19 +357,15 @@ export default function AccountSettingsDialog({
                     type="button"
                     className="button google-button"
                     disabled={action.pending}
-                    onClick={() => void runSetting(connectGoogle, m.google.done)}
+                    onClick={() => void runSetting("google", connectGoogle, m.google.done)}
                   >
                     <span aria-hidden="true">G</span> {m.google.connect}
                   </button>
                 </div>
               </>
             )}
+            {outcome("google")}
           </section>
-
-          {actionError ? (
-            <p id="account-error" className="auth-error" role="alert">{actionError}</p>
-          ) : null}
-          {done ? <p className="auth-status" role="status">{done}</p> : null}
 
           <section className="account-section" aria-labelledby="account-delete-heading">
             <h3 id="account-delete-heading">{m.delete.heading}</h3>
