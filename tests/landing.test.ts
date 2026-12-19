@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { initLandingPage } from "../src/lib/landing";
 import { LOCALE_STORAGE_KEY } from "../src/lib/locale";
@@ -80,4 +82,11 @@ describe("landing page", () => {
     expect(window.localStorage.length).toBe(1);
     expect(window.localStorage.key(0)).toBe(LOCALE_STORAGE_KEY);
   });
+});
+
+it("never promises zero notifications in either language, since learners can ask for reminders", () => {
+  const source = readFileSync("src/components/NoBsLanding.astro", "utf8");
+  expect(source).not.toMatch(/(zero|no|cero|sin) notifica(tions|ciones)/i);
+  expect(source).toContain("Optional reminders you set up yourself");
+  expect(source).toContain("Recordatorios opcionales que configuras tú");
 });
