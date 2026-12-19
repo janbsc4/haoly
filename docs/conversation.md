@@ -14,7 +14,7 @@ The browser saves the latest twelve exchanges separately for guests or each acco
 
 ## Hosting and authentication
 
-The site stays on GitHub Pages. Firebase's existing free sign-in and Firestore progress syncing remain unchanged. Guests can send three messages before signing in. A Cloudflare Worker verifies signed-in Firebase ID tokens using Google's public signing keys, checking the signature, project, issuer, expiry, identity, and sign-in provider. Firebase anonymous accounts use the guest trial. No Firebase administrator credentials or billing upgrade are required.
+The site stays on GitHub Pages. Firebase's existing free sign-in and Firestore progress syncing remain unchanged. Guests can send three messages before signing in. A Cloudflare Worker verifies signed-in Firebase ID tokens using Google's public signing keys, checking the signature, project, issuer, expiry, identity, and sign-in provider. Firebase anonymous accounts use the guest trial. An email-and-password account must have a verified address before it can chat: otherwise `POST /conversation` answers 403 with code `email-unverified` before any quota is spent. Google accounts are unaffected. No Firebase administrator credentials or billing upgrade are required.
 
 A single SQLite-backed Durable Object stores only usage counters. It reserves signed-in or guest and global counters in one transaction before inference, including concurrent requests. A guest trial uses a browser-generated ID, with a secondary daily limit on a keyed hash of the network IP to limit resets. The raw IP is not stored. This storage type is available on Cloudflare's Workers Free plan. Requests stop when platform allowances are exhausted; keep the account on the Free plan to avoid paid overages. See [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/).
 
@@ -33,7 +33,7 @@ The Google public-key cache is managed by `jose`. Like Firebase's default token 
    npx wrangler login
    ```
 
-2. Review `worker/wrangler.jsonc`. It contains the Firebase project ID, exact permitted website origin, model, usage limits, and the SQLite Durable Object binding. It contains no secrets. The Worker exposes `POST /conversation`, its CORS preflight, and a public `GET /catalog-version` with only the catalog fingerprint and card count.
+2. Review `worker/wrangler.jsonc`. It contains the Firebase project ID, exact permitted website origin, model, usage limits, and the SQLite Durable Object binding. It contains no secrets. The Worker exposes `POST /conversation`, its CORS preflight, a public `GET /catalog-version` with only the catalog fingerprint and card count, and the study reminder routes described in `docs/reminders.md`.
 
 3. Deploy the Worker, then store the inference key using Wrangler's secret prompt. The Worker rejects inference until its secret exists:
 
