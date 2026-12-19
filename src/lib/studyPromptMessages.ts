@@ -10,15 +10,23 @@ export interface StudyPromptMessages {
     dialogTitle: string;
     done: string;
     ios: {
-      steps: [string, string, string];
+      steps: [string, string, string, string];
       shareNote: string;
       guestTitle: string;
-      guestBody: string;
+      guestWarning: (cards: number) => string;
       signInFirst: string;
       continueAnyway: string;
+      guestNote: string;
+      guestSignIn: string;
       signedInBody: string;
     };
     android: { steps: [string, string, string] };
+  };
+  account: {
+    title: string;
+    body: string;
+    signIn: string;
+    close: string;
   };
   reminders: {
     title: string;
@@ -51,16 +59,20 @@ export const studyPromptMessages: Record<Locale, StudyPromptMessages> = {
       done: "Entendido",
       ios: {
         steps: [
-          "Toca Compartir, el cuadrado con una flecha hacia arriba.",
+          "Toca el botón de líneas, a la izquierda de la dirección.",
+          "Toca «Compartir».",
           "Toca «Añadir a pantalla de inicio». Si no aparece, despliega más opciones o baja.",
           "Toca «Añadir». Haoly aparecerá con los demás iconos.",
         ],
-        shareNote: "¿No ves Compartir? Está en el menú junto a la dirección: «☰» o «…», según tu versión de iOS.",
+        shareNote: "En iOS 26, el primer botón es «…». Si ya ves Compartir (el cuadrado con una flecha hacia arriba), empieza por el paso 2.",
         guestTitle: "Antes de instalar",
-        guestBody:
-          "La app instalada empieza vacía: no comparte tu progreso con este navegador. Si quieres conservarlo, entra primero con una cuenta.",
-        signInFirst: "Entrar primero",
-        continueAnyway: "Continuar sin entrar",
+        guestWarning: (cards) =>
+          `Has estudiado ${cards} cartas aquí, pero la app instalada empieza de cero. Para llevártelas, inicia sesión aquí y después una vez más en la app.`,
+        signInFirst: "Iniciar sesión primero",
+        continueAnyway: "Continuar sin iniciar sesión",
+        guestNote:
+          "La app instalada empieza de cero. Para llevarte tu progreso, inicia sesión aquí y también en la app.",
+        guestSignIn: "Iniciar sesión aquí",
         signedInBody:
           "Tendrás que entrar una vez más en la app instalada. Tu progreso estará ahí.",
       },
@@ -71,6 +83,12 @@ export const studyPromptMessages: Record<Locale, StudyPromptMessages> = {
           "Confirma. Haoly aparecerá con los demás iconos.",
         ],
       },
+    },
+    account: {
+      title: "Inicia sesión para guardar tu progreso",
+      body: "¿Ya estudiabas en el navegador? Inicia sesión allí también para traerlo.",
+      signIn: "Iniciar sesión",
+      close: "Ahora no",
     },
     reminders: {
       title: "¿Quieres un recordatorio para estudiar?",
@@ -103,16 +121,19 @@ export const studyPromptMessages: Record<Locale, StudyPromptMessages> = {
       done: "Got it",
       ios: {
         steps: [
-          "Tap Share, the square with an arrow pointing up.",
+          "Tap the lines button, to the left of the address.",
+          "Tap “Share”.",
           "Tap “Add to Home Screen”. If it isn’t there, tap “View More” or scroll down.",
           "Tap “Add”. Haoly will appear with your other icons.",
         ],
-        shareNote: "Can’t see Share? It’s in the menu next to the address: “☰” or “…”, depending on your iOS version.",
+        shareNote: "On iOS 26, the first button is “…”. If you can already see Share (the square with an arrow pointing up), start at step 2.",
         guestTitle: "Before you install",
-        guestBody:
-          "The installed app starts empty: it doesn’t share your progress with this browser. To keep it, sign in first.",
+        guestWarning: (cards) =>
+          `You’ve studied ${cards} cards here, but the installed app starts fresh. To bring them along, sign in here, then once more in the app.`,
         signInFirst: "Sign in first",
         continueAnyway: "Continue without signing in",
+        guestNote: "The installed app starts fresh. To bring your progress along, sign in here and in the app.",
+        guestSignIn: "Sign in here",
         signedInBody: "You’ll need to sign in once more in the installed app. Your progress will be there.",
       },
       android: {
@@ -122,6 +143,12 @@ export const studyPromptMessages: Record<Locale, StudyPromptMessages> = {
           "Confirm. Haoly will appear with your other icons.",
         ],
       },
+    },
+    account: {
+      title: "Sign in to save your progress",
+      body: "Already studied in your browser? Sign in there too to bring it here.",
+      signIn: "Sign in",
+      close: "Not now",
     },
     reminders: {
       title: "Want a reminder to study?",

@@ -138,34 +138,22 @@ describe("study prompts in the study screen", () => {
     expect(JSON.parse(window.localStorage.getItem(STUDY_PROMPTS_KEY)!).marks).toBe(3);
   });
 
-  it("warns guests on iPhone before the steps, and sends them to sign in first", async () => {
+  it("goes straight to the numbered iPhone steps", async () => {
     setBrowser({ userAgent: iPhoneSafari, touch: true, push: false });
     refreshInstallStateForTests();
     const user = userEvent.setup();
     renderApp();
     await mark(user, 3);
     await user.click(await screen.findByRole("button", { name: "Ver cómo" }));
-    expect(await screen.findByText(/La app instalada empieza vacía/)).toBeInTheDocument();
-    expect(window.localStorage.getItem(HOME_SCREEN_HINT_DISMISSED_KEY)).toBe("1");
-    await user.click(screen.getByRole("button", { name: "Entrar primero" }));
-    expect(await screen.findByRole("heading", { name: /Guarda tu progreso|Entra|Iniciar/i })).toBeInTheDocument();
-  });
-
-  it("shows the numbered iPhone steps after the guest chooses to continue", async () => {
-    setBrowser({ userAgent: iPhoneSafari, touch: true, push: false });
-    refreshInstallStateForTests();
-    const user = userEvent.setup();
-    renderApp();
-    await mark(user, 3);
-    await user.click(await screen.findByRole("button", { name: "Ver cómo" }));
-    await user.click(await screen.findByRole("button", { name: "Continuar sin entrar" }));
     const steps = await screen.findAllByRole("listitem");
+    expect(window.localStorage.getItem(HOME_SCREEN_HINT_DISMISSED_KEY)).toBe("1");
     expect(steps.map((step) => step.textContent)).toEqual([
+      expect.stringContaining("botón de líneas"),
       expect.stringContaining("Compartir"),
       expect.stringContaining("Añadir a pantalla de inicio"),
       expect.stringContaining("Añadir"),
     ]);
-    expect(screen.getByText(/«☰» o «…»/)).toBeInTheDocument();
+    expect(screen.getByText(/En iOS 26, el primer botón es «…»/)).toBeInTheDocument();
   });
 
   it("keeps the install entry in the account menu after the invitation was closed", async () => {

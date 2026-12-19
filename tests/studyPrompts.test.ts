@@ -15,8 +15,8 @@ import {
   type PromptState,
 } from "../src/lib/studyPrompts";
 
-const both: PromptContext = { installAvailable: true, remindersAvailable: true };
-const onlyReminders: PromptContext = { installAvailable: false, remindersAvailable: true };
+const both: PromptContext = { accountAvailable: false, installAvailable: true, remindersAvailable: true };
+const onlyReminders: PromptContext = { accountAvailable: false, installAvailable: false, remindersAvailable: true };
 
 const marked = (count: number, state: PromptState = INITIAL_PROMPT_STATE) =>
   Array.from({ length: count }).reduce<PromptState>((value) => markCard(value), state);
@@ -31,7 +31,7 @@ describe("which study prompt shows", () => {
   });
 
   it("stays quiet when installation is not possible", () => {
-    expect(choosePrompt(marked(5), { installAvailable: false, remindersAvailable: false })).toBeNull();
+    expect(choosePrompt(marked(5), { accountAvailable: false, installAvailable: false, remindersAvailable: false })).toBeNull();
   });
 
   it("asks about reminders at the sixth mark when no install invitation applies", () => {
@@ -73,7 +73,22 @@ describe("which study prompt shows", () => {
 
   it("does not repeat the install invitation after it was closed", () => {
     const closed = promptClosed(promptShown(marked(3), "install"), "install");
-    expect(choosePrompt(marked(1, closed), { installAvailable: true, remindersAvailable: false })).toBeNull();
+    expect(choosePrompt(marked(1, closed), { accountAvailable: false, installAvailable: true, remindersAvailable: false })).toBeNull();
+  });
+
+  it("asks for the account from the first card in an installed app, until it is closed", () => {
+    const context: PromptContext = { accountAvailable: true, installAvailable: false, remindersAvailable: true };
+    expect(choosePrompt(INITIAL_PROMPT_STATE, context)).toBe("account");
+    const open = promptShown(INITIAL_PROMPT_STATE, "account");
+    expect(choosePrompt(marked(9, open), context)).toBe("account");
+    const closed = promptClosed(marked(5, open), "account");
+    expect(choosePrompt(marked(2, closed), context)).toBeNull();
+    expect(choosePrompt(marked(3, closed), context)).toBe("reminders");
+  });
+
+  it("treats signing in as an answer to the account prompt", () => {
+    const open = promptShown(marked(4), "account");
+    expect(reconcilePromptState(open, onlyReminders).accountClosedAt).toBe(4);
   });
 
   it("closes a shown prompt that no longer applies so it cannot block the other one", () => {
@@ -95,6 +110,12 @@ describe("saved prompt state", () => {
     savePromptState(state);
     expect(loadPromptState()).toEqual(state);
     expect(JSON.parse(window.localStorage.getItem(STUDY_PROMPTS_KEY)!)).toMatchObject({ marks: 4, installClosedAt: 4 });
+  });
+
+  it("keeps answers saved before the account prompt existed", () => {
+    const old = { marks: 8, installShown: true, installClosedAt: 3, remindersShown: true, remindersClosedAt: 7 };
+    window.localStorage.setItem(STUDY_PROMPTS_KEY, JSON.stringify(old));
+    expect(loadPromptState()).toEqual({ ...old, accountShown: false, accountClosedAt: null });
   });
 
   it("starts over from unreadable saved state", () => {

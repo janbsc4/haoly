@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import {
   SERVER_INSTALL_STATE,
   getInstallState,
+  isAppleHomeScreenApp,
   isPhoneOrTablet,
   rememberInstallDismissed,
   subscribeToInstallState,
@@ -32,9 +33,11 @@ interface UseStudyPromptsOptions {
   ready: boolean;
   /** A dialog or the conversation is open: leave the screen alone. */
   blocked: boolean;
+  /** Accounts are configured and nobody is signed in. */
+  signedOut: boolean;
 }
 
-export function useStudyPrompts({ transitionKey, ready, blocked }: UseStudyPromptsOptions) {
+export function useStudyPrompts({ transitionKey, ready, blocked, signedOut }: UseStudyPromptsOptions) {
   const install = useSyncExternalStore(subscribeToInstallState, getInstallState, () => SERVER_INSTALL_STATE);
   const [shown, setShown] = useState<StudyPrompt | null>(null);
   // Read from storage once on the client, then kept in step with it.
@@ -53,19 +56,20 @@ export function useStudyPrompts({ transitionKey, ready, blocked }: UseStudyPromp
     evaluatedKey.current = transitionKey;
     if (blocked) return;
     const context: PromptContext = {
+      accountAvailable: signedOut && isAppleHomeScreenApp(),
       installAvailable: installable(install) && !install.dismissed && isPhoneOrTablet(),
       remindersAvailable: remindersAskable(),
     };
     const reconciled = reconcilePromptState(state(), context);
     const stillOpen =
       shown !== null &&
-      (shown === "install" ? reconciled.installClosedAt === null : reconciled.remindersClosedAt === null);
+      reconciled[`${shown}ClosedAt`] === null;
     const next = stillOpen ? shown : choosePrompt(reconciled, context);
     save(next && next !== shown ? promptShown(reconciled, next) : reconciled);
     /* eslint-disable-next-line react-hooks/set-state-in-effect -- the prompt is
        decided at card transitions only, so it cannot be derived during render. */
     setShown(next);
-  }, [blocked, install, ready, save, shown, state, transitionKey]);
+  }, [blocked, install, ready, save, shown, signedOut, state, transitionKey]);
 
   const recordMark = useCallback(() => save(markCard(state())), [save, state]);
 
@@ -78,5 +82,7 @@ export function useStudyPrompts({ transitionKey, ready, blocked }: UseStudyPromp
     [save, state],
   );
 
-  return { prompt: shown, install, recordMark, closePrompt };
+  // Signing in answers the account prompt at once, without waiting for the next card.
+  const prompt = shown === "account" && !signedOut ? null : shown;
+  return { prompt, install, recordMark, closePrompt };
 }

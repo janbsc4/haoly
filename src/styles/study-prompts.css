@@ -42,11 +42,11 @@
   font-size: 0.82rem;
 }
 
-.study-prompt__card--reminders {
+.study-prompt__card--stacked {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.study-prompt__card--reminders .study-prompt__text {
+.study-prompt__card--stacked .study-prompt__text {
   grid-column: 1;
 }
 
@@ -59,7 +59,7 @@
   padding-right: 8px;
 }
 
-.study-prompt__card--reminders .study-prompt__close {
+.study-prompt__card--stacked .study-prompt__close {
   grid-column: 2;
   grid-row: 1;
 }
@@ -111,6 +111,12 @@
   background: var(--surface-warm);
   color: var(--ink);
   font-size: 0.9rem;
+}
+
+.prompt-dialog__note .text-button {
+  display: block;
+  min-height: 44px;
+  padding: 0;
 }
 
 .prompt-dialog .prompt-dialog__hint {
@@ -229,7 +235,7 @@
 }
 
 @media (max-width: 480px) {
-  .study-prompt__card:not(.study-prompt__card--reminders) {
+  .study-prompt__card:not(.study-prompt__card--stacked) {
     grid-template-columns: minmax(0, 1fr) auto auto;
   }
 

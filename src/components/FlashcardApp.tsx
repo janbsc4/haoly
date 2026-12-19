@@ -572,6 +572,7 @@ export default function FlashcardApp({
     blocked: chatOpen || filterSheetOpen || helpOpen || loginOpen || accountSettingsOpen ||
       voiceOpen || accountOpen ||
       packsOpen || Boolean(packToConfirm) || resetConfirmOpen || promptDialog !== null,
+    signedOut: firebaseConfigured && user === null,
   });
   const { recordMark } = prompts;
   const promptBanner = prompts.prompt ? (
@@ -582,6 +583,7 @@ export default function FlashcardApp({
         installKind={prompts.install.kind}
         onClose={prompts.closePrompt}
         onShowInstallSteps={() => setPromptDialog("install")}
+        onSignIn={() => setLoginOpen(true)}
       />
     </Suspense>
   ) : null;
@@ -1392,13 +1394,19 @@ export default function FlashcardApp({
         </Modal>
       ) : null}
 
-      {promptDialog ? (
+      {/* Signing in from the install steps covers them, then returns to them. */}
+      {promptDialog && !loginOpen ? (
         <Suspense fallback={null}>
           <PromptDialogs
             dialog={promptDialog}
             locale={locale}
             installKind={prompts.install.kind}
             signedIn={user !== null}
+            guestCardCount={
+              firebaseConfigured && user === null
+                ? new Set(Object.values(progress).map((entry) => entry.cardId)).size
+                : 0
+            }
             onClose={() => setPromptDialog(null)}
             onSignIn={() => setLoginOpen(true)}
             onRemindersHandled={() => prompts.closePrompt("reminders")}

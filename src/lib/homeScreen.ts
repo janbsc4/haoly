@@ -68,7 +68,7 @@ function currentEnvironment(): InstallEnvironment {
     userAgent: navigator.userAgent,
     maxTouchPoints: navigator.maxTouchPoints ?? 0,
     displayModeStandalone: window.matchMedia?.("(display-mode: standalone)").matches ?? false,
-    navigatorStandalone: (navigator as Navigator & { standalone?: boolean }).standalone === true,
+    navigatorStandalone: isAppleHomeScreenApp(),
     nativePromptCaptured: captured !== null,
     installedDuringVisit,
   };
@@ -130,6 +130,14 @@ export function rememberInstallDismissed(): void {
 /** Phones and tablets, where an installed app is most useful; computers use the account menu. */
 export function isPhoneOrTablet(): boolean {
   return window.matchMedia?.("(pointer: coarse)").matches ?? false;
+}
+
+/**
+ * Running as an iPhone or iPad Home Screen app, which starts without the browser's progress or sign-in.
+ * Only Apple defines `navigator.standalone`; Android apps share the browser's storage.
+ */
+export function isAppleHomeScreenApp(): boolean {
+  return (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
 
 export type NativeInstallResult = "accepted" | "dismissed" | "unavailable";

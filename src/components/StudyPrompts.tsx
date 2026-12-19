@@ -22,22 +22,25 @@ interface BannerProps {
   installKind: InstallKind;
   onClose: (prompt: StudyPrompt) => void;
   onShowInstallSteps: () => void;
+  onSignIn: () => void;
 }
 
 /** A quiet in-flow invitation above the card. It never takes focus; its live region announces it politely. */
-export function PromptBanner({ prompt, locale, installKind, onClose, onShowInstallSteps }: BannerProps) {
+export function PromptBanner({ prompt, locale, installKind, onClose, onShowInstallSteps, onSignIn }: BannerProps) {
   // The live region exists before its text does, so screen readers announce the arrival.
   const [revealed, setRevealed] = useState(false);
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => setRevealed(true));
     return () => window.cancelAnimationFrame(frame);
   }, []);
-  const closeLabel = studyPromptMessages[locale][prompt === "install" ? "install" : "reminders"].close;
+  const closeLabel = studyPromptMessages[locale][prompt].close;
 
   return (
     <div className="study-prompt" role="status" aria-live="polite" data-study-prompt={prompt}>
       {revealed ? (
-        prompt === "install" ? (
+        prompt === "account" ? (
+          <AccountInvitation locale={locale} onClose={() => onClose("account")} onSignIn={onSignIn} closeLabel={closeLabel} />
+        ) : prompt === "install" ? (
           <InstallInvitation
             locale={locale}
             installKind={installKind}
@@ -61,6 +64,30 @@ function CloseButton({ label, onClick }: { label: string; onClick: () => void })
     <button type="button" className="study-prompt__close" aria-label={label} onClick={onClick}>
       <AppIcon name="close" />
     </button>
+  );
+}
+
+/** Stays open until the learner signs in or closes it, so cancelling the sign-in dialog loses nothing. */
+function AccountInvitation({ locale, onClose, onSignIn, closeLabel }: {
+  locale: Locale;
+  onClose: () => void;
+  onSignIn: () => void;
+  closeLabel: string;
+}) {
+  const copy = studyPromptMessages[locale].account;
+  return (
+    <section className="study-prompt__card study-prompt__card--stacked" aria-labelledby="study-prompt-title">
+      <div className="study-prompt__text">
+        <strong id="study-prompt-title">{copy.title}</strong>
+        <span>{copy.body}</span>
+      </div>
+      <div className="study-prompt__actions">
+        <button type="button" className="button button-small button-primary" aria-haspopup="dialog" onClick={onSignIn}>
+          {copy.signIn}
+        </button>
+      </div>
+      <CloseButton label={closeLabel} onClick={onClose} />
+    </section>
   );
 }
 
@@ -127,7 +154,7 @@ function ReminderQuestion({ locale, onClose, closeLabel }: { locale: Locale; onC
             : null;
 
   return (
-    <section className="study-prompt__card study-prompt__card--reminders" aria-labelledby="study-prompt-title">
+    <section className="study-prompt__card study-prompt__card--stacked" aria-labelledby="study-prompt-title">
       <div className="study-prompt__text">
         <strong id="study-prompt-title">{copy.title}</strong>
         <span>{message ?? copy.body}</span>
@@ -157,15 +184,17 @@ interface DialogsProps {
   locale: Locale;
   installKind: InstallKind;
   signedIn: boolean;
+  /** Cards a guest has studied here, which an installed iPhone app would not see; 0 when signed in. */
+  guestCardCount: number;
   onClose: () => void;
   onSignIn: () => void;
   /** The learner chose from the account menu, so the study-screen question is no longer needed. */
   onRemindersHandled: () => void;
 }
 
-export function PromptDialogs({ dialog, locale, installKind, signedIn, onClose, onSignIn, onRemindersHandled }: DialogsProps) {
+export function PromptDialogs({ dialog, locale, installKind, signedIn, guestCardCount, onClose, onSignIn, onRemindersHandled }: DialogsProps) {
   if (dialog === "install") {
-    return <InstallStepsDialog locale={locale} installKind={installKind} signedIn={signedIn} onClose={onClose} onSignIn={onSignIn} />;
+    return <InstallStepsDialog locale={locale} installKind={installKind} signedIn={signedIn} guestCardCount={guestCardCount} onClose={onClose} onSignIn={onSignIn} />;
   }
   if (dialog === "reminders") {
     return <ReminderSettingsDialog locale={locale} onClose={onClose} onHandled={onRemindersHandled} />;
@@ -188,35 +217,37 @@ function DialogShell({ className, title, titleId, onClose, children }: {
   );
 }
 
-function InstallStepsDialog({ locale, installKind, signedIn, onClose, onSignIn }: {
+/** From here on a guest has enough to lose that the install steps wait behind a warning. */
+export const GUEST_WARNING_CARDS = 20;
+
+function InstallStepsDialog({ locale, installKind, signedIn, guestCardCount, onClose, onSignIn }: {
   locale: Locale;
   installKind: InstallKind;
   signedIn: boolean;
+  guestCardCount: number;
   onClose: () => void;
   onSignIn: () => void;
 }) {
   const copy = studyPromptMessages[locale].install;
   const titleId = useId();
+  // Installed iPhone and iPad apps keep their own storage, so progress only follows through an account.
   const ios = installKind === "ios";
-  // Installed iPhone and iPad apps keep their own storage, so progress must be safe in an account first.
-  const [warned, setWarned] = useState(ios && !signedIn);
+  const [continued, setContinued] = useState(false);
 
-  if (warned) {
+  if (ios && guestCardCount >= GUEST_WARNING_CARDS && !continued) {
     return (
       <DialogShell className="install-dialog" title={copy.ios.guestTitle} titleId={titleId} onClose={onClose}>
-        <p>{copy.ios.guestBody}</p>
+        <p>{copy.ios.guestWarning(guestCardCount)}</p>
         <div className="prompt-dialog__actions">
-          <button type="button" className="button button-primary" onClick={() => { onClose(); onSignIn(); }}>
-            {copy.ios.signInFirst}
-          </button>
-          <button type="button" className="text-button" onClick={() => setWarned(false)}>{copy.ios.continueAnyway}</button>
+          <button type="button" className="button button-primary" onClick={onSignIn}>{copy.ios.signInFirst}</button>
+          <button type="button" className="text-button" onClick={() => setContinued(true)}>{copy.ios.continueAnyway}</button>
         </div>
       </DialogShell>
     );
   }
 
   const steps = ios ? copy.ios.steps : copy.android.steps;
-  const icons = ios ? [<ShareIcon key="s" />, <AddToHomeIcon key="a" />, <AddPill key="p" label={locale === "es" ? "Añadir" : "Add"} />]
+  const icons = ios ? [<PageMenuIcon key="l" />, <ShareIcon key="s" />, <AddToHomeIcon key="a" />, <AddPill key="p" label={locale === "es" ? "Añadir" : "Add"} />]
     : [<MenuDotsIcon key="m" />, <AddToHomeIcon key="a" />, <CheckIcon key="c" />];
   return (
     <DialogShell className="install-dialog" title={copy.dialogTitle} titleId={titleId} onClose={onClose}>
@@ -230,6 +261,12 @@ function InstallStepsDialog({ locale, installKind, signedIn, onClose, onSignIn }
         ))}
       </ol>
       {ios ? <p className="prompt-dialog__hint">{copy.ios.shareNote}</p> : null}
+      {ios && guestCardCount > 0 && !continued ? (
+        <p className="prompt-dialog__note">
+          {copy.ios.guestNote}{" "}
+          <button type="button" className="text-button" onClick={onSignIn}>{copy.ios.guestSignIn}</button>
+        </p>
+      ) : null}
       <div className="prompt-dialog__actions">
         <button type="button" className="button button-primary" onClick={onClose}>{copy.done}</button>
       </div>
@@ -304,6 +341,10 @@ function ReminderSettingsDialog({ locale, onClose, onHandled }: { locale: Locale
 
 const icon = { width: 28, height: 28, viewBox: "0 0 28 28", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
+/** Safari's page menu on iOS 27: a small block above two lines. */
+function PageMenuIcon() {
+  return <svg {...icon}><rect x="5" y="5.5" width="9" height="6" rx="1.5" fill="currentColor" /><path d="M5 16.5h18M5 22h12" /></svg>;
+}
 function ShareIcon() {
   return <svg {...icon}><path d="M14 18V4M9.5 8.5 14 4l4.5 4.5" /><path d="M9 12H7a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 7 24h14a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 21 12h-2" /></svg>;
 }
