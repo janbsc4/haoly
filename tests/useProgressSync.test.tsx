@@ -104,6 +104,8 @@ function firebaseAdapter(
       packStateObserver = onState;
       return () => undefined;
     }),
+    deleteAuthUser: vi.fn(async () => undefined),
+    deleteCloudStudyData: vi.fn(async () => undefined),
     mergeCloudCardPackState: vi.fn(async (_uid, localState) => localState),
     resetCloudStudyState: vi.fn(async () => packState(["CP001"], 100, 100)),
     signInWithGoogle: vi.fn(async () => user),

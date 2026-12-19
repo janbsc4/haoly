@@ -70,6 +70,9 @@ interface FlashcardAppProps {
 
 const loadConversation = () => import("./Conversation");
 const Conversation = lazy(loadConversation);
+// Email forms and account management are big and rarely opened.
+const SignInDialog = lazy(() => import("./SignInDialog"));
+const AccountSettingsDialog = lazy(() => import("./AccountSettingsDialog"));
 
 const PACK_OPENING_DURATION_MS = 1050;
 const PACK_TRIGGER_OPENING_DURATION_MS = 160;
@@ -203,6 +206,7 @@ export default function FlashcardApp({
     resetStudy,
     signIn,
     signOut,
+    deleteAccount,
     retry,
     clearNotice,
   } = useProgressSync({ cards, orderedPackIds, packIdByCardId });
@@ -216,6 +220,7 @@ export default function FlashcardApp({
   const [draftFilters, setDraftFilters] = useState<Filters>(EMPTY_FILTERS);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
@@ -506,6 +511,10 @@ export default function FlashcardApp({
     setLoginOpen(false);
   }, []);
 
+  const closeAccountSettings = useCallback(() => {
+    setAccountSettingsOpen(false);
+  }, []);
+
   const closeVoice = useCallback(() => {
     setVoiceOpen(false);
     setVoiceInstructionsOpen(false);
@@ -648,6 +657,7 @@ export default function FlashcardApp({
         filterSheetOpen ||
         helpOpen ||
         loginOpen ||
+        accountSettingsOpen ||
         voiceOpen ||
         accountOpen ||
         packsOpen ||
@@ -692,6 +702,7 @@ export default function FlashcardApp({
     helpOpen,
     loaded,
     loginOpen,
+    accountSettingsOpen,
     openSearch,
     packToConfirm,
     packsOpen,
@@ -923,6 +934,17 @@ export default function FlashcardApp({
                       </div>
                     ) : null}
                     {user ? (<>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        aria-haspopup="dialog"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          setAccountSettingsOpen(true);
+                        }}
+                      >
+                        {m.account.settings}
+                      </button>
                       <button
                         type="button"
                         role="menuitem"
@@ -1295,33 +1317,31 @@ export default function FlashcardApp({
       ) : null}
 
       {loginOpen ? (
-        <Modal
-          className="login-dialog"
-          labelledBy="login-title"
-          onDismiss={closeLogin}
-          returnFocus={accountButtonRef}
-        >
-          <h2 id="login-title">{m.login.title}</h2>
-          <p>{m.guestNote.body}</p>
-          <p>{m.login.body}</p>
-          {firebaseConfigured ? (
-            <button
-              type="button"
-              className="button button-primary google-button"
-              disabled={!firebaseReady}
-              onClick={() => {
-                void signIn();
-                setLoginOpen(false);
-              }}
-            >
-              <span aria-hidden="true">G</span>{" "}
-              {firebaseReady ? m.login.googleReady : m.login.googlePreparing}
-            </button>
-          ) : (
-            <p className="config-note">{m.login.configNote}</p>
-          )}
-          <button type="button" className="text-button" onClick={closeLogin}>{m.login.notNow}</button>
-        </Modal>
+        <Suspense fallback={null}>
+          <SignInDialog
+            locale={locale}
+            firebaseConfigured={firebaseConfigured}
+            firebaseReady={firebaseReady}
+            onGoogle={() => {
+              void signIn();
+              setLoginOpen(false);
+            }}
+            onClose={closeLogin}
+            returnFocus={accountButtonRef}
+          />
+        </Suspense>
+      ) : null}
+
+      {accountSettingsOpen && user ? (
+        <Suspense fallback={null}>
+          <AccountSettingsDialog
+            user={user}
+            locale={locale}
+            deleteAccount={deleteAccount}
+            onClose={closeAccountSettings}
+            returnFocus={accountButtonRef}
+          />
+        </Suspense>
       ) : null}
 
       {voiceOpen ? (

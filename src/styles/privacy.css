@@ -1,0 +1,61 @@
+/* The privacy policy: one readable column on the brand paper. */
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+.privacy {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 24px 20px 72px;
+}
+
+.privacy-nav {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 32px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.privacy a {
+  color: var(--primary-dark);
+  text-underline-offset: 3px;
+}
+
+.privacy a:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.privacy h1 {
+  margin: 0 0 12px;
+  font-size: clamp(2rem, 6vw, 2.6rem);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.privacy-intro {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 1.1rem;
+}
+
+.privacy h2 {
+  margin: 36px 0 8px;
+  font-size: 1.3rem;
+  letter-spacing: -0.02em;
+}
+
+.privacy p,
+.privacy li {
+  margin: 0 0 12px;
+}
+
+.privacy ul {
+  padding-left: 1.25rem;
+}

@@ -8,6 +8,7 @@ import {
   type TutorReply,
 } from "../../shared/chat";
 import type { Flashcard, Locale, ProgressMap } from "../types";
+import { conversationStorageKey } from "./conversationStorage";
 import { canonicalProgressForCards } from "./study";
 
 export interface ConversationTurn {
@@ -63,9 +64,6 @@ export function conversationMessages(
   return messages;
 }
 
-function storageKey(owner: string, locale: Locale) {
-  return `yuwenke:conversation:v1:${owner}:${locale}`;
-}
 
 export function readConversation(
   owner: string,
@@ -74,7 +72,7 @@ export function readConversation(
   try {
     const parsed = sessionSchema.safeParse(
       JSON.parse(
-        window.localStorage.getItem(storageKey(owner, locale)) ?? "null",
+        window.localStorage.getItem(conversationStorageKey(owner, locale)) ?? "null",
       ),
     );
     if (parsed.success) return parsed.data;
@@ -91,10 +89,10 @@ export function saveConversation(
 ): boolean {
   try {
     if (!session.turns.length)
-      window.localStorage.removeItem(storageKey(owner, locale));
+      window.localStorage.removeItem(conversationStorageKey(owner, locale));
     else
       window.localStorage.setItem(
-        storageKey(owner, locale),
+        conversationStorageKey(owner, locale),
         JSON.stringify(session),
       );
     return true;

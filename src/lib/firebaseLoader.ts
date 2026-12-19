@@ -1,12 +1,15 @@
 type FirebaseAuthModule = typeof import("./firebaseAuth");
 type FirebaseSyncModule = typeof import("./firebaseClient");
+type AccountAuthModule = typeof import("./accountAuth");
 
 export type ProgressSyncFirebaseClient = Pick<
   FirebaseAuthModule,
   "observeAuth" | "signInWithGoogle" | "signOutFromFirebase"
 > &
+  Pick<AccountAuthModule, "deleteAuthUser"> &
   Pick<
     FirebaseSyncModule,
+    | "deleteCloudStudyData"
     | "mergeCloudCardPackState"
     | "observeCloudCardPackState"
     | "observeCloudFavorites"
@@ -52,6 +55,9 @@ export function loadFirebaseClient(): Promise<ProgressSyncFirebaseClient> {
       observeAuth: auth.observeAuth,
       signInWithGoogle: auth.signInWithGoogle,
       signOutFromFirebase: auth.signOutFromFirebase,
+      deleteAuthUser: async (...args) => (await import("./accountAuth")).deleteAuthUser(...args),
+      deleteCloudStudyData: async (...args) =>
+        (await loadFirebaseSync()).deleteCloudStudyData(...args),
       mergeCloudCardPackState: async (...args) =>
         (await loadFirebaseSync()).mergeCloudCardPackState(...args),
       resetCloudStudyState: async (...args) =>

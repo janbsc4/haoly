@@ -1,0 +1,92 @@
+/* Sign-in and account settings dialogs; loaded with them, not with the app. */
+.auth-form,
+.account-section {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.auth-form h3,
+.account-section h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.auth-divider {
+  margin: 20px 0 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  text-align: center;
+}
+
+.auth-field {
+  display: grid;
+  gap: 6px;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.auth-field input {
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--border-dark);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.auth-field input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+  outline: none;
+}
+
+.auth-hint,
+.auth-privacy,
+.account-section p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.auth-error,
+.auth-status {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.86rem;
+}
+
+.auth-error {
+  background: var(--cinnabar-soft);
+  color: var(--cinnabar-dark);
+}
+
+.auth-status {
+  background: var(--jade-soft);
+  color: var(--jade-dark);
+}
+
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.account-section {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.login-dialog > .account-actions {
+  margin: 4px 0 12px;
+}

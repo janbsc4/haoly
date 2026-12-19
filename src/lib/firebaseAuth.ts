@@ -1,6 +1,7 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import {
   browserLocalPersistence,
+  connectAuthEmulator,
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -22,11 +23,22 @@ export function firebaseApp(): FirebaseApp | null {
   return getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 }
 
-function firebaseAuth(): Auth | null {
+/**
+ * True only for `npm run dev` with PUBLIC_FIREBASE_EMULATORS=true. Both
+ * operands are build-time constants, so production builds drop the emulator
+ * wiring entirely.
+ */
+export const firebaseEmulatorsEnabled =
+  import.meta.env.DEV && import.meta.env.PUBLIC_FIREBASE_EMULATORS === "true";
+
+export function firebaseAuth(): Auth | null {
   if (cachedAuth) return cachedAuth;
   const app = firebaseApp();
   if (!app) return null;
   cachedAuth = getAuth(app);
+  if (firebaseEmulatorsEnabled) {
+    connectAuthEmulator(cachedAuth, "http://127.0.0.1:9099", { disableWarnings: true });
+  }
   void setPersistence(cachedAuth, browserLocalPersistence).catch(() => undefined);
   return cachedAuth;
 }

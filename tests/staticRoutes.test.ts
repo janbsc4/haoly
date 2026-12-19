@@ -20,6 +20,7 @@ import {
   validateLandingRouteHtml,
   validateLocalizedLandingRouteHtml,
   validateAppEntryRouteHtml,
+  validatePrivacyRouteHtml,
   validateLegacyLocaleRouteHtml,
 } from "../scripts/validate_static_routes.mjs";
 
@@ -366,5 +367,28 @@ describe("social preview deployment guard", () => {
     await expect(
       assertSocialImagesDeployed(await buildOutput("https://example.com/og.jpg", ["og.jpg"])),
     ).rejects.toThrow("https://example.com/og.jpg");
+  });
+});
+
+describe("privacy policy route validation", () => {
+  const privacyHtml = (locale: "es" | "en", body = "<h1>Privacy</h1>") => `<!doctype html>
+<html lang="${locale}"><head>
+<link rel="canonical" href="${site}${base}${locale}/privacy/">
+<link rel="alternate" hreflang="es" href="${site}${base}es/privacy/">
+<link rel="alternate" hreflang="en" href="${site}${base}en/privacy/">
+<link rel="alternate" hreflang="x-default" href="${site}${base}">
+</head><body>${body}</body></html>`;
+
+  it.each(["es", "en"] as const)("accepts a canonical, cross-linked %s page", (locale) => {
+    expect(() => validatePrivacyRouteHtml(privacyHtml(locale), locale)).not.toThrow();
+  });
+
+  it("rejects a page whose canonical points at the other language", () => {
+    expect(() => validatePrivacyRouteHtml(privacyHtml("en"), "es")).toThrow("html[lang]");
+  });
+
+  it("rejects personal email addresses in the policy", () => {
+    const html = privacyHtml("en", "<h1>Privacy</h1><p>Write to jan@example.com</p>");
+    expect(() => validatePrivacyRouteHtml(html, "en")).toThrow("correo");
   });
 });

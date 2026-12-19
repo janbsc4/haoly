@@ -23,7 +23,8 @@ It includes:
 - an in-app guide explaining the study flow and visual conventions;
 - eleven editable card packs for progressive discovery;
 - guest progress, favorites, and open packs in local storage;
-- optional Google sign-in and Firestore synchronization for study state.
+- optional Google or email sign-in, account settings, account deletion and Firestore synchronization for study state;
+- a privacy policy in Spanish and English at `/es/privacy/` and `/en/privacy/`.
 - an optional Converse mode with Léi, using each learner's vocabulary and a privately hosted inference key.
 
 The flashcard content and pack membership are compiled from repository files during the build. Firestore stores each user's progress, card-level favorites, open packs, and reset boundary. Léi runs on Cloudflare Workers with private usage counters in a SQLite-backed Durable Object. Card content and chat transcripts stay outside Firestore.
@@ -80,16 +81,31 @@ The `nombres_propios` column contains semicolon-separated literal forms that sho
 The app works completely as a guest when Firebase is not configured. Progress statuses, card-level favorites, and open packs use offline outboxes and synchronize after sign-in. To add account synchronization:
 
 1. Create a Firebase project and a Web App.
-2. Enable Google in Authentication → Sign-in method.
-3. Add `haoly.app`, `localhost`, and `127.0.0.1` as authorized domains.
-4. Create a Firestore database.
-5. Copy `.env.example` to `.env` and fill in the public web configuration.
-6. Deploy the security rules separately from GitHub Pages:
+2. Enable Google and Email/Password in Authentication → Sign-in method. Leave "Email link (passwordless sign-in)" off.
+3. In Authentication → Templates, set the sender name and review the verification and password reset emails. The app sets each email's language to the learner's locale, so add Spanish and English templates if you customize them.
+4. Add `haoly.app`, `localhost`, and `127.0.0.1` as authorized domains. Verification and reset emails link back to `/study/<locale>/`, which needs the domain to be authorized.
+5. Create a Firestore database.
+6. Copy `.env.example` to `.env` and fill in the public web configuration.
+7. Deploy the security rules separately from GitHub Pages, and deploy the Worker (`npm run deploy:chat`), which refuses Léi to password accounts whose email is not verified:
 
 ```sh
 firebase login
 firebase deploy --only firestore:rules --project YOUR_PROJECT_ID
 ```
+
+### Deleting accounts
+
+Account settings can delete an account. The browser first requires a sign-in from the last few minutes, then writes `users/{uid}/state/deletion` (only a server timestamp) together with the deletion of `users/{uid}/state/cardPacks` in one batch, deletes progress and favorites, and finally deletes the Firebase user. `firestore.rules` lets the pack state be deleted only alongside that marker, never lets clients delete the marker, and refuses study writes from any session that signed in before the marker's timestamp. A device that is still signed in therefore cannot recreate the data, while the learner can sign in again and start clean if removing the Firebase user failed.
+
+### Local Firebase emulators
+
+To try sign-up, email verification and deletion without a Firebase project, run the Auth and Firestore emulators and point the dev server at them:
+
+```sh
+npx firebase emulators:start --project demo-yuwenke --only auth,firestore
+```
+
+In `.env`, use any non-empty placeholders for the `PUBLIC_FIREBASE_*` values and set `PUBLIC_FIREBASE_EMULATORS=true`, then run `npm run dev`. The connection exists only in the dev server: `import.meta.env.DEV` is false in production builds, which drop it. Emulator emails are not sent; read the verification and reset links from `http://127.0.0.1:9099/emulator/v1/projects/demo-yuwenke/oobCodes`.
 
 Firebase web configuration values are public by design. Authentication and `firestore.rules` protect user data. Google authentication uses a popup because redirect helpers are not reliably available from a GitHub Pages project subpath.
 
