@@ -15,7 +15,6 @@ import { parseArgs, promisify } from "node:util";
 const run = promisify(execFile);
 
 const SAFARIDRIVER_PORT = 4444;
-const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 // Enough to slide the header under the status bar, where 7089e1f's bug cut it off.
 const SCROLL_PX = 48;
 // The longest view transition in the app (the card morph).
@@ -82,24 +81,6 @@ export function webDriver(serverUrl) {
     },
     navigate: (url) => command("POST", "/url", { url }),
     execute: (script, args = []) => command("POST", "/execute/sync", { script, args }),
-    findAll: async (selector) =>
-      (await command("POST", "/elements", { using: "css selector", value: selector })).map((element) => element[ELEMENT]),
-    // Safari on iOS turns mouse input into a single-finger tap. Unlike Element
-    // Click, Perform Actions does not scroll the element into view first,
-    // which would undo the scroll the scenario sets up.
-    tap: (element) =>
-      command("POST", "/actions", {
-        actions: [{
-          type: "pointer",
-          id: "finger",
-          parameters: { pointerType: "mouse" },
-          actions: [
-            { type: "pointerMove", duration: 0, origin: { [ELEMENT]: element }, x: 0, y: 0 },
-            { type: "pointerDown", button: 0 },
-            { type: "pointerUp", button: 0 },
-          ],
-        }],
-      }),
     quit: () => command("DELETE", ""),
   };
 }
@@ -133,6 +114,11 @@ const SLOW_VIEW_TRANSITIONS = `const factor = arguments[0];
 
 const SCROLL_SLIGHTLY = `window.scrollTo(0, ${SCROLL_PX}); return window.scrollY;`;
 
+// A click from script runs the same handler and view transition as a tap.
+// Touches that safaridriver synthesizes on the CI simulator landed about a
+// tab bar's height too high and slowly enough to select text instead.
+const CLICK_TAB = `document.querySelectorAll(".view-tabs button")[arguments[0]].click();`;
+
 async function waitFor(driver, script, what, timeoutMs = 30_000) {
   const deadline = performance.now() + timeoutMs;
   while (!(await driver.execute(script))) {
@@ -141,17 +127,21 @@ async function waitFor(driver, script, what, timeoutMs = 30_000) {
   }
 }
 
-/**
- * Opens the study app, then taps through every tab and back to the first,
- * each time from a slightly scrolled page: once at normal speed, once with
- * view transitions slowed down. Calls `mark` just before each tap and
- * returns the page's uncaught errors.
- */
-export async function runTabScenario(driver, { url, slowdown, mark }) {
+/** Opens the study app and starts collecting its uncaught errors. Returns the tab labels. */
+export async function openStudyApp(driver, url) {
   await driver.navigate(url);
   await waitFor(driver, APP_LOADED, "the study app to load");
   await driver.execute(COLLECT_ERRORS);
-  const labels = await driver.execute(TAB_LABELS);
+  return driver.execute(TAB_LABELS);
+}
+
+/**
+ * Taps through every tab and back to the first, each time from a slightly
+ * scrolled page: once at normal speed, once with view transitions slowed
+ * down. Calls `mark` just before each tap and returns the page's uncaught
+ * errors.
+ */
+export async function tapThroughTabs(driver, { labels, slowdown, mark }) {
   const order = [...labels.keys()].slice(1).concat(0);
   await sleep(SETTLE_SECONDS * 1000);
   for (const speed of [1, slowdown]) {
@@ -159,9 +149,8 @@ export async function runTabScenario(driver, { url, slowdown, mark }) {
     for (const index of order) {
       const scrollY = await driver.execute(SCROLL_SLIGHTLY);
       await sleep(400);
-      const tabs = await driver.findAll(".view-tabs button");
       mark({ tab: labels[index], speed, scrollY });
-      await driver.tap(tabs[index]);
+      await driver.execute(CLICK_TAB, [index]);
       await sleep((MORPH_SECONDS * speed + SETTLE_SECONDS) * 1000);
     }
   }
@@ -222,7 +211,8 @@ function transitionName(transition, index) {
 }
 
 // Cuts frames around each tap, plus one contact sheet per tap. At normal
-// speed every captured frame is kept, so the count shows the real frame rate.
+// speed every captured frame is kept, so the count shows the real frame rate;
+// "vfr" drops only frames too close together to get their own timestamp.
 async function cutFrames(video, transitions, outDir) {
   const ffmpeg = (...args) => run("ffmpeg", ["-v", "error", "-y", ...args]);
   await mkdir(join(outDir, "sheets"), { recursive: true });
@@ -233,7 +223,7 @@ async function cutFrames(video, transitions, outDir) {
     await mkdir(frameDir, { recursive: true });
     const start = Math.max(0, transition.at - FRAMES_BEFORE_SECONDS);
     const duration = FRAMES_BEFORE_SECONDS + MORPH_SECONDS * transition.speed + FRAMES_AFTER_SECONDS;
-    const rate = transition.speed === 1 ? ["-fps_mode", "passthrough", "-vf", HALF_SIZE] : ["-vf", `fps=10,${HALF_SIZE}`];
+    const rate = transition.speed === 1 ? ["-fps_mode", "vfr", "-vf", HALF_SIZE] : ["-vf", `fps=10,${HALF_SIZE}`];
     await ffmpeg("-ss", String(start), "-t", String(duration), "-i", video, ...rate, "-q:v", "4", join(frameDir, "%03d.jpg"));
     transition.frames = (await readdir(frameDir)).length;
     transition.framesPerSecond = Math.round(transition.frames / duration);
@@ -281,10 +271,12 @@ async function main() {
   const video = join(outDir, "recording.mov");
   try {
     await safari.driver.start({ browserName: "safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": device.udid });
+    // Record only once the app is up: a fresh simulator's first page load is slow.
+    const labels = await openStudyApp(safari.driver, values.url);
     const recording = await startRecording(device, video);
     try {
-      errors = await runTabScenario(safari.driver, {
-        url: values.url,
+      errors = await tapThroughTabs(safari.driver, {
+        labels,
         slowdown: Number(values.slowdown),
         mark: (transition) => {
           transitions.push({ ...transition, at: recording.seconds() });
