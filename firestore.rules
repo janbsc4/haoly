@@ -57,6 +57,13 @@ service cloud.firestore {
           && data.status == 'known');
     }
 
+    // Optional: misses and recalls in a row from the learner's "did you get
+    // it?" answers. A count of 0 is written by leaving the field out.
+    function optionalCount(data, field) {
+      return !data.keys().hasAny([field])
+        || (data[field] is int && data[field] >= 1 && data[field] <= 999);
+    }
+
     function validProgress(progressId) {
       let data = request.resource.data;
       let commonFields = [
@@ -79,7 +86,9 @@ service cloud.firestore {
         && data.serverUpdatedAt == request.time
         && data.schemaVersion is int
         && validReviewStage(data)
-        && validStudyVersion(data, commonFields.concat(['reviewStage']))
+        && optionalCount(data, 'lapses')
+        && optionalCount(data, 'streak')
+        && validStudyVersion(data, commonFields.concat(['reviewStage', 'lapses', 'streak']))
         && progressId == data.cardId + '_' + data.direction;
     }
 

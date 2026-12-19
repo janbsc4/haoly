@@ -42,6 +42,10 @@ _Avoid_: Discovery deck, new-card list
 A known Study Unit whose review interval has passed, sprinkled into a Study session so mastered material is retrieved again before it fades. Confirming it lengthens the next interval; forgetting it returns it to learning.
 _Avoid_: Relearning, due card
 
+**Recall Rating**:
+The learner's answer, after revealing a Study card, to whether they got it. Misses bring a unit back later in the session and earlier in future sessions; recalls in a row push it later.
+_Avoid_: Ease, grade, difficulty button
+
 **Skipped Unit**:
 A Study Unit bypassed during the current Study session without changing durable progress.
 _Avoid_: Skipped status, deferred card

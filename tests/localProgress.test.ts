@@ -40,6 +40,8 @@ const malformedEntries: ReadonlyArray<readonly [string, Record<string, unknown>]
   ["schemaVersion 2 without resetAt", { ...saved, schemaVersion: 2 }],
   ["a fractional reviewStage", { ...saved, status: "known", reviewStage: 1.5 }],
   ["a negative reviewStage", { ...saved, status: "known", reviewStage: -1 }],
+  ["a fractional lapses count", { ...saved, lapses: 0.5 }],
+  ["a negative streak", { ...saved, streak: -2 }],
 ];
 
 const invalidTimestamps = (
@@ -93,6 +95,12 @@ describe("local progress", () => {
     const reviewed = { ...saved, status: "known" as const, reviewStage: 3 };
     store({ [savedKey]: reviewed });
     expect(localProgress.readGuest().value[savedKey]).toEqual(reviewed);
+  });
+
+  it("keeps miss and recall counts", () => {
+    const rated = { ...saved, lapses: 2, streak: 1 };
+    store({ [savedKey]: rated });
+    expect(localProgress.readGuest().value[savedKey]).toEqual(rated);
   });
 
   it("strips unknown entry properties", () => {

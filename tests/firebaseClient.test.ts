@@ -46,7 +46,7 @@ describe("Firebase progress snapshots", () => {
   });
 });
 
-describe("Firebase review stage snapshots", () => {
+describe("Firebase review stage and recall count snapshots", () => {
   it("reads a positive review stage and ignores a missing or malformed one", () => {
     const base = {
       direction: "hanzi-meaning",
@@ -57,12 +57,12 @@ describe("Firebase review stage snapshots", () => {
     };
     const result = snapshotProgress(
       snapshot([
-        { id: "FC001_hanzi-meaning", data: { ...base, cardId: "FC001", reviewStage: 2 } },
+        { id: "FC001_hanzi-meaning", data: { ...base, cardId: "FC001", reviewStage: 2, lapses: 3, streak: 1 } },
         { id: "FC002_hanzi-meaning", data: { ...base, cardId: "FC002" } },
         { id: "FC003_hanzi-meaning", data: { ...base, cardId: "FC003", reviewStage: "x" } },
       ]),
     );
-    expect(result["FC001::hanzi-meaning"].reviewStage).toBe(2);
+    expect(result["FC001::hanzi-meaning"]).toMatchObject({ reviewStage: 2, lapses: 3, streak: 1 });
     expect(result["FC002::hanzi-meaning"]).not.toHaveProperty("reviewStage");
     expect(result["FC003::hanzi-meaning"]).not.toHaveProperty("reviewStage");
   });

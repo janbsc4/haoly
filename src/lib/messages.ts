@@ -134,6 +134,8 @@ export interface Messages {
     moveToStudy: string;
     moveToMastered: string;
     stillKnown: string;
+    missed: string;
+    recalled: string;
   };
   card: {
     promptEyebrow: string;
@@ -364,6 +366,8 @@ const es: Messages = {
     moveToStudy: "Pasar a Estudiar",
     moveToMastered: "Pasar a Dominadas",
     stillKnown: "Aún la sé",
+    missed: "No la sabía",
+    recalled: "La sabía",
   },
   card: {
     promptEyebrow: "Tu pregunta",
@@ -456,7 +460,7 @@ const es: Messages = {
       study: {
         title: "Estudiar",
         body:
-          "Practica cartas nuevas de tus packs abiertos junto con las que estás aprendiendo. Revela la respuesta y pulsa Continuar para seguir practicando o Pasar a Dominadas si ya la sabes. También puedes saltarla por ahora. Con teclado: Espacio revela y continúa, 2 pasa la carta, 3 la salta y / abre la búsqueda.",
+          "Practica cartas nuevas de tus packs abiertos junto con las que estás aprendiendo. Revela la respuesta y di si la sabías: las que fallas vuelven unas cartas después y salen antes en las próximas sesiones. Pulsa Pasar a Dominadas si ya la dominas; de vez en cuando volverá para un repaso. También puedes saltarla por ahora. Con teclado: Espacio revela y marca La sabía, 1 marca No la sabía, 2 pasa la carta, 3 la salta y / abre la búsqueda.",
       },
       mastered: {
         title: "Dominadas",
@@ -687,6 +691,8 @@ const en: Messages = {
     moveToStudy: "Move to Study",
     moveToMastered: "Move to Mastered",
     stillKnown: "Still know it",
+    missed: "Missed it",
+    recalled: "Got it",
   },
   card: {
     promptEyebrow: "Your question",
@@ -775,7 +781,7 @@ const en: Messages = {
       study: {
         title: "Study",
         body:
-          "Practice new cards from your open packs alongside cards you are learning. Reveal the answer, then choose Continue to keep practicing or Move to Mastered if you know it. You can also skip it for now. On a keyboard: Space reveals and continues, 2 moves the card, 3 skips it, and / opens search.",
+          "Practice new cards from your open packs alongside cards you are learning. Reveal the answer and say whether you got it: cards you miss come back a few cards later and sooner in future sessions. Choose Move to Mastered once you know it well; it will come back now and then for a review. You can also skip it for now. On a keyboard: Space reveals and marks Got it, 1 marks Missed it, 2 moves the card, 3 skips it, and / opens search.",
       },
       mastered: {
         title: "Mastered",

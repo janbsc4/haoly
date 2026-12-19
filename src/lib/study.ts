@@ -11,6 +11,7 @@ import {
   type ProgressEntry,
   type ProgressMap,
   type ProgressStatus,
+  type RecallOutcome,
   type PackIdByCardId,
   type StudyDirection,
   type StudyUnit,
@@ -440,7 +441,7 @@ export function sprinkleReviews<T>(regular: readonly T[], reviews: readonly T[])
   return [...result, ...chosen.slice(next)];
 }
 
-/** The shuffled Study session with due reviews sprinkled in. */
+/** The Study session, hard units first, with due reviews sprinkled in. */
 export function studySessionQueue(
   regular: readonly StudyUnit[],
   units: StudyUnit[],
@@ -451,7 +452,7 @@ export function studySessionQueue(
   now: number = Date.now(),
 ): { queue: StudyUnit[]; reviewKeys: Set<string> } {
   const queue = sprinkleReviews(
-    shuffle(regular, random),
+    weightedShuffle(regular, (unit) => difficultyWeight(progress[unit.key]), random),
     dueReviewUnits(units, progress, filters, locale, now),
   );
   const regularKeys = new Set(regular.map((unit) => unit.key));
@@ -461,4 +462,62 @@ export function studySessionQueue(
       queue.filter((unit) => !regularKeys.has(unit.key)).map((unit) => unit.key),
     ),
   };
+}
+
+// Difficulty from one simple question. After each reveal the learner says
+// whether they got it; nothing finer than that. Misses (lapses) and recalls
+// in a row (streak) are the same signals Leitner boxes and Duolingo's
+// half-life regression use: units that keep slipping come early and come
+// back within the session, units recalled again and again drift later.
+export const MAX_COUNTED_LAPSES = 5;
+export const MAX_COUNTED_STREAK = 3;
+const MAX_STORED_COUNT = 999;
+/** A missed unit comes back this many cards later in the same session... */
+export const RELEARN_GAP = 3;
+/** ...at most this many extra times, so a hard card cannot take over a session. */
+export const MAX_RELEARNS_PER_SESSION = 2;
+
+/** Lapses and streak after answering, kept as they were without an outcome. */
+export function nextRecallStats(
+  previous: ProgressEntry | undefined,
+  outcome: RecallOutcome | undefined,
+): { lapses: number; streak: number } {
+  const lapses = previous?.lapses ?? 0;
+  const streak = previous?.streak ?? 0;
+  if (outcome === "missed") return { lapses: Math.min(lapses + 1, MAX_STORED_COUNT), streak: 0 };
+  if (outcome === "recalled") return { lapses, streak: Math.min(streak + 1, MAX_STORED_COUNT) };
+  return { lapses, streak };
+}
+
+/**
+ * How strongly a unit should be pulled toward the front of a session: 1 for
+ * an unseen unit, up to 6 for one missed often, halving with each recall in
+ * a row since the last miss.
+ */
+export function difficultyWeight(entry: ProgressEntry | undefined): number {
+  const lapses = Math.min(entry?.lapses ?? 0, MAX_COUNTED_LAPSES);
+  const streak = Math.min(entry?.streak ?? 0, MAX_COUNTED_STREAK);
+  return (1 + lapses) / 2 ** streak;
+}
+
+/**
+ * A random order in which heavier items tend to come first (Efraimidis and
+ * Spirakis): every item still has a chance at every position, so the
+ * session stays varied while hard units surface sooner.
+ */
+export function weightedShuffle<T>(
+  items: readonly T[],
+  weight: (item: T) => number,
+  random: () => number = Math.random,
+): T[] {
+  return items
+    .map((item) => ({ item, key: Math.pow(random(), 1 / weight(item)) }))
+    .sort((a, b) => b.key - a.key)
+    .map(({ item }) => item);
+}
+
+/** The queue with a missed unit queued again a few cards ahead. */
+export function requeueMissedUnit<T>(queue: readonly T[], currentIndex: number, unit: T): T[] {
+  const position = Math.min(currentIndex + 1 + RELEARN_GAP, queue.length);
+  return [...queue.slice(0, position), unit, ...queue.slice(position)];
 }

@@ -114,6 +114,17 @@ describe("Firestore progress rules", () => {
     await assertFails(setDoc(ref, validData({ status: "known", reviewStage: "2" })));
   });
 
+  it("accepts miss and recall counts within bounds", async () => {
+    const db = environment.authenticatedContext("alice").firestore();
+    const ref = doc(db, "users/alice/progress/FC001_hanzi-meaning");
+    await assertSucceeds(setDoc(ref, validData({ lapses: 2, streak: 1 })));
+    await assertSucceeds(setDoc(ref, validData({ status: "known", lapses: 3, reviewStage: 1 })));
+    await assertFails(setDoc(ref, validData({ lapses: 0 })));
+    await assertFails(setDoc(ref, validData({ streak: 1000 })));
+    await assertFails(setDoc(ref, validData({ lapses: 1.5 })));
+    await assertFails(setDoc(ref, validData({ streak: "1" })));
+  });
+
   it("requires the document id to match card and direction", async () => {
     const db = environment.authenticatedContext("alice").firestore();
     await assertFails(setDoc(doc(db, "users/alice/progress/wrong"), validData()));
