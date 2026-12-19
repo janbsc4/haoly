@@ -269,11 +269,11 @@ const es: AccountMessages = {
     },
     delete: {
       heading: "Eliminar cuenta",
-      body: "Elimina para siempre tu cuenta y todo lo que guardaste: progreso, favoritas y paquetes abiertos.",
+      body: "Elimina para siempre tu cuenta y todo lo que guardaste: progreso, favoritas y packs abiertos.",
       button: "Eliminar cuenta…",
       confirmTitle: "¿Eliminar tu cuenta?",
       confirmBody:
-        "No se puede deshacer. Borraremos de nuestros servidores tu progreso, favoritas y paquetes abiertos, y quitaremos tu inicio de sesión. En este dispositivo no quedará nada de tu cuenta.",
+        "No se puede deshacer. Borraremos de nuestros servidores tu progreso, favoritas y packs abiertos, y quitaremos tu inicio de sesión. En este dispositivo no quedará nada de tu cuenta.",
       confirm: "Sí, eliminar mi cuenta",
       working: "Eliminando…",
       keep: "Conservar mi cuenta",

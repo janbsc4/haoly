@@ -121,7 +121,7 @@ function remove(path: string, payload?: unknown, headers: Record<string, string>
     ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
   });
 }
-const errorCode = async (response: Response) => ((await response.json()) as { error: { code: string } }).error.code;
+const errorCode = async (response: { json(): Promise<unknown> }) => ((await response.json()) as { error: { code: string } }).error.code;
 
 describe("push service allowlist", () => {
   it.each([

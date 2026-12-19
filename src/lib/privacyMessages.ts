@@ -31,14 +31,14 @@ const en: PrivacyMessages = {
     {
       heading: "Without an account",
       paragraphs: [
-        "As a guest, your progress, favorites, open packs, settings and Léi conversations are saved in this browser's local storage. They never reach our servers and disappear if you clear the site's data.",
+        "As a guest, your progress, favorites, open packs, settings and Léi conversations are saved in this browser's local storage. They stay on this device unless you chat with Léi or turn on reminders, both explained below, and disappear if you clear the site's data.",
       ],
     },
     {
       heading: "With an account",
       paragraphs: ["Signing in lets your progress follow you to other devices. We use Google's Firebase for this:"],
       items: [
-        "Firebase Authentication keeps your email address and, if you sign in with Google, your name. Passwords are handled by Firebase; we never see them. Firebase also sends the verification and password reset emails.",
+        "Firebase Authentication keeps your email address and, if you sign in with Google, your name. Passwords are handled by Firebase; we never see them. Firebase also sends the verification and password reset emails, and logs IP addresses for a limited time to prevent abuse.",
         "Firestore keeps your study state: which cards you are learning or have mastered, your favorites, your open packs and when you last reset your study. It does not store card content or conversations.",
       ],
     },
@@ -69,7 +69,7 @@ const en: PrivacyMessages = {
     {
       heading: "What remains after deletion",
       paragraphs: [
-        "We keep one small record containing only the time of deletion. It stops devices that were still signed in from restoring your data. Copies saved in the browsers of other devices you used stay there until you sign out or clear the site's data.",
+        "We keep two small records under your old account's random identifier, with no name, email or study data: the time of deletion, which stops devices that were still signed in from restoring your data, and, if you used Léi, the count of messages you sent. Copies saved in the browsers of other devices you used stay there until you sign out or clear the site's data.",
       ],
     },
     {
@@ -96,21 +96,21 @@ const es: PrivacyMessages = {
     {
       heading: "Sin cuenta",
       paragraphs: [
-        "Como invitado, tu progreso, favoritas, paquetes abiertos, ajustes y conversaciones con Léi se guardan en el almacenamiento local de este navegador. No llegan a nuestros servidores y desaparecen si borras los datos del sitio.",
+        "Como invitado, tu progreso, favoritas, packs abiertos, ajustes y conversaciones con Léi se guardan en el almacenamiento local de este navegador. Se quedan en este dispositivo salvo que hables con Léi o actives los recordatorios, como explicamos más abajo, y desaparecen si borras los datos del sitio.",
       ],
     },
     {
       heading: "Con una cuenta",
       paragraphs: ["Iniciar sesión permite que tu progreso te siga a otros dispositivos. Para ello usamos Firebase, de Google:"],
       items: [
-        "Firebase Authentication guarda tu correo y, si entras con Google, tu nombre. Firebase gestiona las contraseñas; nosotros nunca las vemos. También envía los correos de verificación y de restablecimiento.",
-        "Firestore guarda tu estado de estudio: qué tarjetas estás aprendiendo o dominas, tus favoritas, tus paquetes abiertos y cuándo restableciste tu estudio por última vez. No guarda el contenido de las tarjetas ni las conversaciones.",
+        "Firebase Authentication guarda tu correo y, si entras con Google, tu nombre. Firebase gestiona las contraseñas; nosotros nunca las vemos. También envía los correos de verificación y de restablecimiento, y registra direcciones IP durante un tiempo limitado para evitar abusos.",
+        "Firestore guarda tu estado de estudio: qué cartas estás aprendiendo o dominas, tus favoritas, tus packs abiertos y cuándo restableciste tu estudio por última vez. No guarda el contenido de las cartas ni las conversaciones.",
       ],
     },
     {
       heading: "Léi, tu compañero de conversación con IA",
       paragraphs: [
-        "Cuando envías un mensaje, la conversación reciente (como máximo los últimos 24 mensajes) y una selección de tus tarjetas de estudio, con su estado de aprendiendo o dominada, se envían a través de un Worker de Cloudflare a un proveedor de IA mediante OpenRouter, que escribe la respuesta de Léi. Haoly no guarda esos mensajes: tu historial se queda en tu navegador. Los proveedores de IA tratan lo que reciben según sus propias políticas.",
+        "Cuando envías un mensaje, la conversación reciente (como máximo los últimos 24 mensajes) y una selección de tus cartas de estudio, con su estado de aprendiendo o dominada, se envían a través de un Worker de Cloudflare a un proveedor de IA mediante OpenRouter, que escribe la respuesta de Léi. Haoly no guarda esos mensajes: tu historial se queda en tu navegador. Los proveedores de IA tratan lo que reciben según sus propias políticas.",
         "Para que el uso sea justo, el Worker lleva contadores de los mensajes enviados hoy y este mes. Si has iniciado sesión, el contador pertenece a tu cuenta. Si eres invitado, pertenece a un identificador aleatorio de tu navegador y a un hash con clave de tu IP, nunca a la dirección misma.",
       ],
     },
@@ -126,7 +126,7 @@ const es: PrivacyMessages = {
       items: [
         "te pide iniciar sesión de nuevo si tu último inicio de sesión fue hace un rato;",
         "elimina tus suscripciones a recordatorios;",
-        "borra de Firestore tu progreso, favoritas y paquetes abiertos;",
+        "borra de Firestore tu progreso, favoritas y packs abiertos;",
         "elimina tu cuenta de Firebase, incluido tu correo;",
         "borra los datos de esta cuenta de este navegador.",
       ],
@@ -134,7 +134,7 @@ const es: PrivacyMessages = {
     {
       heading: "Qué queda después de eliminarla",
       paragraphs: [
-        "Conservamos un pequeño registro con solo la hora de la eliminación. Impide que dispositivos que seguían con la sesión iniciada restauren tus datos. Las copias guardadas en los navegadores de otros dispositivos que usaste se quedan allí hasta que cierres sesión o borres los datos del sitio.",
+        "Conservamos dos pequeños registros con el identificador aleatorio de tu antigua cuenta, sin nombre, correo ni datos de estudio: la hora de la eliminación, que impide que los dispositivos que seguían con la sesión iniciada restauren tus datos, y, si usaste a Léi, cuántos mensajes enviaste. Las copias guardadas en los navegadores de otros dispositivos que usaste se quedan allí hasta que cierres sesión o borres los datos del sitio.",
       ],
     },
     {
