@@ -1,9 +1,12 @@
 import worker, { type Env } from "../worker/src/index";
-import { verifyFirebaseToken } from "../worker/src/auth";
+import { verifyFirebaseIdentity } from "../worker/src/auth";
 import { ChatError, generateTutorReply } from "../worker/src/tutor";
 import catalogVersion from "../worker/generated/catalog-version.json";
 
-vi.mock("../worker/src/auth", () => ({ verifyFirebaseToken: vi.fn() }));
+vi.mock("../worker/src/auth", async (original) => ({
+  ...(await original<typeof import("../worker/src/auth")>()),
+  verifyFirebaseIdentity: vi.fn(),
+}));
 vi.mock("../worker/src/tutor", async (original) => ({
   ...(await original<typeof import("../worker/src/tutor")>()),
   generateTutorReply: vi.fn(),
@@ -53,7 +56,9 @@ function request(body: unknown = data, headers: Record<string, string> = {}) {
 }
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(verifyFirebaseToken).mockResolvedValue("alice");
+  vi.mocked(verifyFirebaseIdentity).mockResolvedValue({
+    uid: "alice", signInProvider: "google.com", emailVerified: true,
+  });
   reserve.mockResolvedValue(Response.json({ remaining: 29 }));
   vi.mocked(generateTutorReply).mockResolvedValue(reply);
 });
@@ -62,7 +67,7 @@ it("exposes only the public catalog fingerprint without authentication, inferenc
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual(catalogVersion);
   expect(response.headers.get("Cache-Control")).toBe("no-store");
-  expect(verifyFirebaseToken).not.toHaveBeenCalled();
+  expect(verifyFirebaseIdentity).not.toHaveBeenCalled();
   expect(reserve).not.toHaveBeenCalled();
   expect(generateTutorReply).not.toHaveBeenCalled();
   expect((await worker.fetch(new Request("https://lei.example/catalog-version", { method: "POST" }), env)).status).toBe(405);
@@ -71,7 +76,7 @@ it("authenticates before reserving allowance or calling inference", async () => 
   expect(
     (await worker.fetch(request(data, { Authorization: "" }), env)).status,
   ).toBe(401);
-  vi.mocked(verifyFirebaseToken).mockRejectedValue(new Error("bad signature"));
+  vi.mocked(verifyFirebaseIdentity).mockRejectedValue(new Error("bad signature"));
   expect((await worker.fetch(request(), env)).status).toBe(401);
   expect(reserve).not.toHaveBeenCalled();
   expect(generateTutorReply).not.toHaveBeenCalled();
@@ -84,7 +89,7 @@ it("accepts a guest only from the app origin with a valid browser identity and e
     "CF-Connecting-IP": "203.0.113.9",
   }), env);
   expect(response.status).toBe(200);
-  expect(verifyFirebaseToken).not.toHaveBeenCalled();
+  expect(verifyFirebaseIdentity).not.toHaveBeenCalled();
   const reservation = reserve.mock.calls[0] as [string, RequestInit];
   expect(reservation[1].body).toBe(guestId);
   expect((reservation[1].headers as Record<string, string>)["X-Lei-Guest-Ip-Key"]).toMatch(/^[a-f0-9]{64}$/);
@@ -101,7 +106,7 @@ it("reserves for the verified UID before inference and returns the selected mode
   const response = await worker.fetch(request(), env);
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ ...reply, remaining: 29 });
-  expect(verifyFirebaseToken).toHaveBeenCalledWith(
+  expect(verifyFirebaseIdentity).toHaveBeenCalledWith(
     "signed-token",
     "yuwenke-a1df9",
   );
@@ -159,7 +164,7 @@ it("handles preflight only for the allowed origin and route", async () => {
   expect(
     (await worker.fetch(new Request("https://lei.example/quota"), env)).status,
   ).toBe(404);
-  expect(verifyFirebaseToken).not.toHaveBeenCalled();
+  expect(verifyFirebaseIdentity).not.toHaveBeenCalled();
 });
 it("fails closed when disabled, unconfigured, or unable to reserve allowance", async () => {
   expect(

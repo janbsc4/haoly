@@ -15,12 +15,21 @@
     "CHAT_GUEST_IP_DAILY_LIMIT": "30",
     "CHAT_GLOBAL_DAILY_LIMIT": "300",
     "CHAT_GLOBAL_MONTHLY_LIMIT": "3000",
+    "REMINDERS_ENABLED": "false",
+    "VAPID_PUBLIC_KEY": "",
+    "VAPID_SUBJECT": "https://haoly.app",
+    "REMINDERS_NETWORK_DAILY_LIMIT": "20",
+    "REMINDERS_MAX_SUBSCRIPTIONS": "1000",
   },
   "durable_objects": {
     "bindings": [
       {
         "name": "CHAT_QUOTA",
         "class_name": "ChatQuota",
+      },
+      {
+        "name": "STUDY_REMINDERS",
+        "class_name": "StudyReminders",
       },
     ],
   },
@@ -29,7 +38,14 @@
       "tag": "v1",
       "new_sqlite_classes": ["ChatQuota"],
     },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["StudyReminders"],
+    },
   ],
+  "triggers": {
+    "crons": ["*/5 * * * *"],
+  },
   "observability": {
     "enabled": false,
   },
