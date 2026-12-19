@@ -111,7 +111,7 @@ jobs:
       - name: Print outputs as base64
         if: always()
         run: |
-          for file in ios-safari/sheets/*.jpg ios-safari/recording.mp4 ios-safari/transitions.json; do
+          for file in ios-safari/sheets/*.jpg ios-safari/recording.mp4 ios-safari/result.json; do
             [ -f "$file" ] || continue
             echo "=====BEGIN $file"
             base64 -i "$file" | fold -w 120
