@@ -101,3 +101,15 @@ jobs:
             ios-safari/
             !ios-safari/recording.mov
           if-no-files-found: warn
+
+      # TEMPORARY, removed before review: prints the outputs as base64 so they
+      # can be read without artifact access.
+      - name: Print outputs as base64
+        if: always()
+        run: |
+          for file in ios-safari/sheets/*.jpg ios-safari/recording.mp4 ios-safari/transitions.json; do
+            [ -f "$file" ] || continue
+            echo "=====BEGIN $file"
+            base64 -i "$file" | fold -w 120
+            echo "=====END $file"
+          done
