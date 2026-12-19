@@ -6,7 +6,7 @@
 // The private key (the raw 32 byte P-256 scalar, base64url) goes only to the file
 // or to stdout when the argument is "-", never to a terminal. The public key is
 // not secret: it is printed to stderr for VAPID_PUBLIC_KEY in worker/wrangler.jsonc
-// and PUBLIC_VAPID_PUBLIC_KEY for the site.
+// and PUBLIC_REMINDERS_VAPID_KEY for the site.
 import { Buffer } from "node:buffer";
 import { generateKeyPairSync } from "node:crypto";
 import { writeFileSync } from "node:fs";

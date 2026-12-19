@@ -36,7 +36,7 @@ export function reminderLimits(env: ReminderEnv) {
 // Friendly and without guilt: no streaks, no "you missed".
 const COPY: Record<"es" | "en", Omit<ReminderPushMessage, "url">> = {
   en: { title: "A few cards?", body: "Your Chinese is ready when you are." },
-  es: { title: "¿Unas tarjetas?", body: "Tu chino está listo cuando tú lo estés." },
+  es: { title: "¿Unas cartas?", body: "Cuando quieras, seguimos con tu chino." },
 };
 
 export function reminderMessage(locale: "es" | "en"): ReminderPushMessage {

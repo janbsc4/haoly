@@ -20,7 +20,7 @@ Learners can opt in to a daily or weekly reminder at 19:00 on their own clock. T
 
 Errors are `{ "error": { "code": ... } }` with `invalid-argument` (400), `unauthenticated` (401), `permission-denied` (403), `resource-exhausted` (429, per-network write limit), or `unavailable` (503, also when the global subscription cap is reached).
 
-`PUT` rejects an endpoint unless it is `https`, on the default port, without credentials, and on a known push service: `fcm.googleapis.com`, `jmt17.google.com`, `*.push.services.mozilla.com`, `*.push.apple.com`, or `*.notify.windows.com`, matched on dot boundaries. Chrome currently hands out `jmt17.google.com` instead of `fcm.googleapis.com`, so that one exact host is allowed; `*.google.com` is not. The time zone must be an IANA name. The keys must be a real P-256 point and a 16 byte secret. The Worker never follows redirects when sending.
+`PUT` rejects an endpoint unless it is `https`, on the default port, without credentials, and on a known push service: `fcm.googleapis.com`, `jmt17.google.com`, `*.push.services.mozilla.com`, `*.push.apple.com`, or `*.notify.windows.com`, matched on dot boundaries. Some Chrome builds hand out `jmt17.google.com` instead of `fcm.googleapis.com`, so that one exact host is allowed; `*.google.com` is not. The time zone must be an IANA name. The keys must be a real P-256 point and a 16 byte secret. The Worker never follows redirects when sending.
 
 ## Schedule
 
@@ -33,7 +33,7 @@ Errors are `{ "error": { "code": ... } }` with `invalid-argument` (400), `unauth
 
 ## Sending
 
-A Cron Trigger runs every five minutes and `scheduled()` hands over to the `StudyReminders` Durable Object. It sends at most 40 due reminders per run, because the free plan allows 50 subrequests per invocation. At that rate one local 19:00 hour fits about 480 reminders inside the three hour grace window, so `REMINDERS_MAX_SUBSCRIPTIONS` defaults to 1000; raise it only on a paid plan.
+A Cron Trigger runs every five minutes and `scheduled()` hands over to the `StudyReminders` Durable Object. It sends at most 40 due reminders per run, because the free plan allows 50 subrequests per invocation. That is 480 an hour, or 1,440 within the three hour grace window, so the default `REMINDERS_MAX_SUBSCRIPTIONS` of 1000 is delivered even if every learner shares one time zone.
 
 * The next send time is stored before the network call. A repeated or overlapping run can therefore skip a reminder but never send one twice.
 * A reminder more than three hours overdue is advanced without sending, so an outage never causes a push in the middle of the night.
@@ -57,7 +57,7 @@ Reminders are off until all of these are true: `REMINDERS_ENABLED` is `"true"`, 
    ```
 
    Or write it to a new file with `node scripts/generate_vapid_keys.mjs <private-key-file>` (it refuses to overwrite and sets mode 0600). Keep it out of the repository.
-2. Put the printed public key in `VAPID_PUBLIC_KEY` in `worker/wrangler.jsonc` and give the same value to the study app so the browser can subscribe with it.
+2. Put the printed public key in `VAPID_PUBLIC_KEY` in `worker/wrangler.jsonc` and set the same value as the GitHub Actions variable `PUBLIC_REMINDERS_VAPID_KEY`, with `PUBLIC_REMINDERS_API_URL` pointing at the Worker's `/reminders` URL. The site hides reminders until both exist.
 3. Set `REMINDERS_ENABLED` to `"true"` and deploy with `npm run deploy:chat`. Rotating the key invalidates every stored subscription; learners are asked again.
 
 To test locally, put `VAPID_PRIVATE_KEY` in the gitignored `worker/.dev.vars`, set the vars above, and run:

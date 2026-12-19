@@ -8,7 +8,7 @@ import { importSubscriptionKey } from "./webPush";
 
 const MAX_BODY_BYTES = 8 * 1024;
 
-// Chrome currently hands out jmt17.google.com instead of fcm.googleapis.com, so
+// Some Chrome builds hand out jmt17.google.com instead of fcm.googleapis.com, so
 // that one exact host is allowed. A wildcard on google.com would be far too wide.
 const EXACT_PUSH_HOSTS = new Set(["fcm.googleapis.com", "jmt17.google.com"]);
 const PUSH_HOST_SUFFIXES = [".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com"];
