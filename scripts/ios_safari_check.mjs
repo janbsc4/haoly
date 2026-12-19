@@ -184,16 +184,19 @@ async function startSafariDriver() {
   }
 }
 
-// Some runners time out "finding or launching a compatible remote Safari"
-// on the first try.
+// On a just-booted simulator, safaridriver often gives up after 30 s
+// "finding or launching a compatible remote Safari". Launching Safari first
+// and asking again gives it the time it needs.
 async function startSafariSession(driver, device) {
+  await run("xcrun", ["simctl", "launch", device.udid, "com.apple.mobilesafari"]);
   const capabilities = { browserName: "safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": device.udid };
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await driver.start(capabilities);
     } catch (error) {
-      if (attempt === 3) throw error;
+      if (attempt === 4) throw error;
       console.log(`Retrying the Safari session after: ${error.message}`);
+      await sleep(10_000);
     }
   }
 }
