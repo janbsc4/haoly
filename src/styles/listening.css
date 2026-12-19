@@ -1,0 +1,464 @@
+/* Listen panel: loads with its lazy component. Reuses the study card, progress and
+   summary styles from global.css; colors and fonts come from brand.css. */
+
+.listening {
+  max-width: 720px;
+  margin: 36px auto 0;
+}
+
+.listening-kinds {
+  display: flex;
+  gap: 3px;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface-warm);
+}
+
+.listening-kinds button {
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.listening-kinds button:hover {
+  color: var(--ink);
+}
+
+.listening-kinds button.is-active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #23201b12;
+}
+
+.listening-description {
+  max-width: 52ch;
+  margin: 12px auto 22px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.listening-notice {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--amber-soft);
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+.listening-notice .text-button {
+  min-height: 32px;
+  padding: 0;
+}
+
+.listening-card {
+  min-height: 0;
+  padding: 32px 28px 28px;
+}
+
+.listening-prompt {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-bottom: 26px;
+}
+
+.listening-prompt .eyebrow {
+  margin-bottom: 8px;
+  color: var(--muted);
+}
+
+.listening-play {
+  display: grid;
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--surface);
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+
+.listening-play:hover {
+  background: var(--primary-dark);
+}
+
+.listening-play:active {
+  transform: scale(0.96);
+}
+
+.listening-play .app-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.listening-slow {
+  min-height: 36px;
+  color: var(--muted);
+}
+
+/* Tones: one slot per syllable above a pad of five tone keys. */
+.tone-slots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.tone-slot {
+  display: grid;
+  min-width: 76px;
+  justify-items: center;
+  padding: 6px 10px 8px;
+  border-bottom: 2px dashed var(--border-dark);
+  color: var(--muted);
+}
+
+.tone-slot__syllable {
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.tone-slot.is-current {
+  border-bottom-color: var(--primary);
+  border-bottom-style: solid;
+}
+
+.tone-slot.is-filled {
+  border-bottom-style: solid;
+  color: var(--ink);
+}
+
+.tone-slot.is-correct {
+  border-bottom-color: var(--jade);
+  border-bottom-style: solid;
+  color: var(--jade-dark);
+}
+
+.tone-slot.is-wrong {
+  border-bottom-color: var(--cinnabar);
+  border-bottom-style: solid;
+  color: var(--cinnabar-dark);
+}
+
+.tone-slot.is-wrong .tone-slot__syllable {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+.tone-slot__fix {
+  color: var(--jade-dark);
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.tone-pad {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 0.7fr);
+  gap: 8px;
+}
+
+.tone-key {
+  display: grid;
+  min-height: 64px;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  transition: transform 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.tone-key:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.tone-key:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.tone-key:disabled {
+  opacity: 0.45;
+}
+
+.tone-key--undo {
+  color: var(--muted);
+  font-size: 1.2rem;
+}
+
+.tone-contour {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.6;
+}
+
+.tone-contour circle {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Pinyin and meaning: four answers, keyed 1 to 4. */
+.listening-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.listening-option {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.listening-options--pinyin .listening-option {
+  font-size: 1.3rem;
+}
+
+.listening-option:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.listening-option:disabled {
+  color: var(--muted);
+}
+
+.listening-option.is-correct {
+  border-color: var(--jade);
+  background: var(--jade-soft);
+  color: var(--jade-dark);
+}
+
+.listening-option.is-wrong {
+  border-color: var(--cinnabar);
+  background: var(--cinnabar-soft);
+  color: var(--cinnabar-dark);
+}
+
+.listening-option kbd {
+  flex: none;
+  border-color: var(--border-dark);
+  background: var(--surface-warm);
+  color: var(--muted);
+}
+
+.listening-answer {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
+.listening-answer p {
+  margin: 0;
+}
+
+.listening-answer__hanzi {
+  font-family: var(--font-hanzi);
+  font-size: clamp(2.2rem, 6vw, 3.2rem);
+  line-height: 1.2;
+}
+
+.listening-answer__pinyin {
+  color: var(--cinnabar-dark);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.listening-answer__meaning {
+  font-size: 1.05rem;
+}
+
+.listening-answer__note {
+  max-width: 46ch;
+  margin-top: 10px !important;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.listening-feedback {
+  justify-content: space-between;
+}
+
+.listening-feedback p {
+  margin: 0;
+  font-weight: 700;
+}
+
+.listening-feedback.is-correct p {
+  color: var(--jade-dark);
+}
+
+.listening-feedback.is-wrong p {
+  color: var(--cinnabar-dark);
+}
+
+.listening-feedback .button {
+  min-width: min(100%, 220px);
+}
+
+.listening-summary h2 {
+  margin-bottom: 8px;
+}
+
+.listening-review-title {
+  margin: 22px 0 10px;
+  color: var(--muted);
+  font-size: 0.73rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.listening-review {
+  display: grid;
+  width: min(100%, 460px);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.listening-review li {
+  display: grid;
+  grid-template-columns: auto auto auto 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 8px;
+  border-radius: 14px;
+  background: var(--surface-warm);
+}
+
+.listening-review .speak-button {
+  width: 34px;
+  height: 34px;
+}
+
+.listening-review .speak-button .app-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.listening-review__hanzi {
+  font-family: var(--font-hanzi);
+  font-size: 1.3rem;
+}
+
+.listening-review__pinyin {
+  color: var(--cinnabar-dark);
+  font-weight: 600;
+}
+
+/* The study panel animates its cards in; the Listen panel lands the same way. */
+.listening > .session-progress,
+.listening > .study-card,
+.listening > .empty-state,
+.listening > .summary-card {
+  animation: reveal 280ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@media (max-width: 959px) {
+  .listening {
+    margin-top: 20px;
+  }
+
+  .listening-description {
+    margin: 8px auto 16px;
+    font-size: 0.8rem;
+  }
+
+  .listening-card {
+    padding: 22px 16px 20px;
+  }
+
+  .listening-prompt {
+    gap: 6px;
+    margin-bottom: 18px;
+  }
+
+  .listening-play {
+    width: 64px;
+    height: 64px;
+  }
+
+  /* Scrolling the answer into view stops above the fixed Next bar and tab bar. */
+  .listening-answer {
+    scroll-margin-bottom: calc(160px + env(safe-area-inset-bottom));
+  }
+
+  .listening-feedback {
+    padding-inline: 16px;
+  }
+}
+
+@media (max-width: 520px) {
+  .listening-options--meaning {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tone-pad {
+    gap: 6px;
+  }
+
+  .tone-key {
+    min-height: 58px;
+    border-radius: 14px;
+    font-size: 0.68rem;
+  }
+
+  .tone-slot {
+    min-width: 62px;
+  }
+
+  .tone-slot__syllable {
+    font-size: 1.5rem;
+  }
+
+  .listening-review li {
+    grid-template-columns: auto auto 1fr;
+  }
+
+  .listening-review li > span:last-child {
+    grid-column: 2 / -1;
+  }
+}

@@ -8,6 +8,7 @@ import type { Flashcard, StudyUnit } from "../src/types";
 
 class FakeUtterance {
   lang = "";
+  rate = 1;
   voice: SpeechSynthesisVoice | null = null;
 
   constructor(public text: string) {}
@@ -129,6 +130,18 @@ describe("speakChinese", () => {
     const utterance = speech.speak.mock.calls[0][0] as FakeUtterance;
     expect(utterance.lang).toBe("zh-CN");
     expect(utterance.voice).toBeNull();
+  });
+
+  it("speaks at the voice's own speed unless a slower rate is asked for", async () => {
+    const speech = stubSpeechApi([fakeVoice("zh-CN")]);
+    const { speakChinese } = await import("../src/lib/speech");
+
+    speakChinese("你好");
+    speakChinese("你好", { rate: 0.6 });
+
+    const [normal, slow] = speech.speak.mock.calls.map(([utterance]) => utterance as FakeUtterance);
+    expect(normal.rate).toBe(1);
+    expect(slow.rate).toBe(0.6);
   });
 
   it("does nothing when speech synthesis is unavailable", async () => {

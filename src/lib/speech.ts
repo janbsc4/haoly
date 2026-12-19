@@ -135,13 +135,19 @@ function resolveVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | nu
   );
 }
 
-export function speakChinese(text: string): void {
+export interface SpeakOptions {
+  /** 1 is the voice's normal speed; listening drills replay below it so tones are easier to hear. */
+  rate?: number;
+}
+
+export function speakChinese(text: string, { rate }: SpeakOptions = {}): void {
   if (typeof speechSynthesis === "undefined" || text.length === 0) return;
   if (isSpeechMuted()) return;
   const voices = allVoices();
   speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "zh-CN";
+  if (rate !== undefined) utterance.rate = rate;
   const voice = resolveVoice(voices);
   if (voice) utterance.voice = voice;
   speechSynthesis.speak(utterance);

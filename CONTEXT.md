@@ -65,3 +65,13 @@ _Avoid_: Clear request, sign-out
 **Pack-State Migration**:
 The one-time inference of Open Packs for learners whose study state predates persisted pack state.
 _Avoid_: Pack reset, forced opening
+
+## Practice
+
+**Listening Drill**:
+A short session in the Listen tab where the learner hears a word or phrase from their Open Packs and names its tones, picks its pinyin among tone variants, or picks its meaning. Drills read progress to prefer material already met in Study but never change it.
+_Avoid_: Listening card, audio quiz, Study Unit
+
+**Spoken Tones**:
+The tones of a word as said aloud, after third-tone sandhi (nǐ hǎo is said ní hǎo). A Listening Drill accepts either the written or the spoken tones.
+_Avoid_: Real tones, corrected tones

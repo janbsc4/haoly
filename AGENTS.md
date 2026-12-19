@@ -16,10 +16,11 @@ Firestore stores learner state (progress, favorites, Open Packs, Reset Boundary)
 
 * Study app shell and tabs: `src/components/FlashcardApp.tsx`; card UI: `src/components/StudyCard.tsx`.
 * Léi chat UI: `src/components/Conversation.tsx` + `src/styles/conversation.css`; client and saved sessions: `src/lib/chatClient.ts`, `src/lib/conversation.ts`; request/reply schemas shared with the Worker: `shared/chat.ts`; backend: `worker/`.
+* Listen tab (tone, pinyin and meaning drills): `src/components/ListeningDrills.tsx` + `src/styles/listening.css`, loaded lazily; rounds: `src/lib/listening.ts`; pinyin syllables, tone marks and sandhi: `src/lib/tones.ts`. It speaks through `src/lib/speech.ts` and stores nothing (ADR 0005).
 * The local preview has no Léi backend. To see chat bubbles, write a saved session (shape in `src/lib/conversation.ts`) to localStorage key `yuwenke:conversation:v1:guest:<locale>` and reload.
 * Styles: color and font tokens in `src/styles/brand.css`; app styles in `src/styles/global.css` (late rules near the end override earlier ones for the same selector).
 * Landing page: `src/components/NoBsLanding.astro`, rendered by `src/pages/index.astro` (`locale="both"`), `src/pages/es/index.astro`, and `src/pages/en/index.astro`; styles only in `src/styles/landing.css`.
-* UI copy per locale: `src/lib/messages.ts`, `src/lib/chatMessages.ts`.
+* UI copy per locale: `src/lib/messages.ts`, `src/lib/chatMessages.ts`, `src/lib/listeningMessages.ts`.
 * Logo: `src/assets/haoly-logo.svg` is the source; `npm run build:icons` renders the PNG icons, `favicon.ico`, and the social preview `og.jpg` (from `src/assets/haoly-og.svg`) in `public/`. Both use macOS fonts (Kaiti SC, Avenir Next), so render on a Mac.
 
 ## Card identity and packs
