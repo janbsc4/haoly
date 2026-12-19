@@ -1,0 +1,6 @@
+PUT /reminders 204 {"frequency":"daily","hour":19,"timeZone":"Europe/Madrid"}
+requests after three picker steps, before Save: 1
+PUT /reminders 204 {"frequency":"daily","hour":8,"timeZone":"Europe/Madrid"}
+saved in the browser: {"frequency":"daily","hour":8}
+stored: daily | Europe/Madrid | hour 8 | next Monday, 21 December 2026 at 08:00
+columns: endpoint, p256dh, auth, frequency, time_zone, locale, weekday, next_send_at, owner, hour
