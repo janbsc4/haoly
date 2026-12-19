@@ -47,7 +47,7 @@ const copy = {
     sub: "No streak to babysit. No hearts to refill. No owl guilt-tripping you at 11 pm. Just flashcards designed to get you speaking, and Léi, an AI partner who makes you write your own sentences.",
     start: "Start learning. Free.",
     chat: "Chat with Léi",
-    reassurance: "No account. No credit card. No notifications.",
+    reassurance: "No account. No credit card. Reminders only if you ask.",
     steps: ["Picture it", "Say it", "Check"],
     tryAgain: "Try again",
     caption: "A real card. No confetti. Try it.",
@@ -62,7 +62,7 @@ const copy = {
       ["A streak you’re scared to break", "Come back whenever. Your progress just waits."],
       ["Hearts, gems, leagues, leaderboards", "Cards. You. Chinese. That’s the whole list."],
       ["Tap the right bubble out of four", "Recall it cold, then write your own sentence."],
-      ["Push notifications with emotional damage", "Zero notifications. We couldn’t nag you if we tried."],
+      ["Push notifications with emotional damage", "Optional reminders you set up yourself: daily, weekly, or never. Never a guilt trip."],
       ["A free trial that turns into a subscription", "Free cards, no subscription, no credit card."],
     ],
     packsTitle: "Words you’ll actually say.",
@@ -86,7 +86,7 @@ const copy = {
     leiIntro: "Order tea. Talk about your family. Say what you like. Léi, your AI conversation partner, asks in Chinese and you answer with your own sentence, built from the words you’re learning. Get it wrong and you find out why.",
     leiFeatures: ["Short conversations, on a topic you pick.", "Pinyin, translation, and a possible answer when you’re stuck.", "Honest corrections, explained in plain English."],
     leiTry: "Try a conversation",
-    leiNote: "Three messages free, no account. Then keep chatting free with Google sign-in, within usage limits. Internet required.",
+    leiNote: "Three messages free, no account. Then keep chatting free with a Google or email account, within usage limits. Internet required.",
     chatPartner: "Conversation partner",
     chatExample: "Example",
     chatHelp: "Pinyin & translation",
@@ -99,10 +99,11 @@ const copy = {
     freeTab: "The small print",
     freeTitle: "Free.",
     freeTitleEm: "Actually free.",
-    freeIntro: "No trial clock, no paywall at lesson six, no “Super” tier. Open the app and start with your first word. Study without an account, star the tricky bits, and come back whenever. Your progress will be waiting. A guilt-trip notification won’t.",
+    freeIntro: "No trial clock, no paywall at lesson six, no “Super” tier. Open the app and start with your first word. Study without an account, star the tricky bits, and come back whenever. Your progress will be waiting. A guilt-trip notification won’t. Reminders are optional and off until you turn them on.",
     faq: [
-      ["Really free?", "Yes. Cards and packs are free, with no subscription. Léi is free too, with usage limits: try three messages without an account, then sign in with Google to continue."],
-      ["Do I need an account?", "Not to study. Your progress, favorites, and open packs are saved on this device. Sign in with Google if you want to sync them across devices."],
+      ["Really free?", "Yes. Cards and packs are free, with no subscription. Léi is free too, with usage limits: try three messages without an account, then continue with a free account (Google or email)."],
+      ["Do I need an account?", "Not to study. Your progress, favorites, and open packs are saved on this device. Create a free account with Google or email if you want to sync them across devices."],
+      ["Will Haoly send me notifications?", "Only if you want them. Reminders are off by default: after you’ve tried a few cards, Haoly asks once whether you’d like a nudge every day, every week, or never. You can change your mind anytime from the account menu. They arrive at 19:00 your time and never guilt-trip you."],
       ["Can I study offline?", "Yes, cards work offline after the app has loaded. Chatting with Léi and signing in need internet."],
       ["Where are my conversations saved?", "The latest twelve exchanges stay in your browser, separated by account and language. During chat, bounded history and vocabulary are sent to the AI service; transcripts aren’t stored in Firestore or Haoly’s backend."],
     ],
@@ -112,6 +113,7 @@ const copy = {
     openHaoly: "Open Haoly",
     createdBy: "Created by",
     backToTop: "Back to top",
+    privacy: "Privacy",
     noscript: "Enable JavaScript to try the card.",
   },
   es: {
@@ -126,7 +128,7 @@ const copy = {
     sub: "Ni rachas que mantener, ni vidas que recargar, ni un búho echándote la bronca a las once de la noche. Solo cartas pensadas para que aprendas a hablar, y Léi, un compañero con IA que te obliga a escribir tus propias frases.",
     start: "Empieza gratis",
     chat: "Habla con Léi",
-    reassurance: "Sin cuenta. Sin carta. Sin notificaciones.",
+    reassurance: "Sin cuenta. Sin tarjeta. Recordatorios solo si los pides.",
     steps: ["Piénsalo", "Dilo", "Comprueba"],
     tryAgain: "Probar otra vez",
     caption: "Una carta de verdad. Sin confeti. Pruébala.",
@@ -165,7 +167,7 @@ const copy = {
     leiIntro: "Pide un té. Habla de tu familia. Cuenta lo que te gusta. Léi, tu compañero de conversación con IA, te pregunta en chino y tú contestas con tus propias frases, usando las palabras que estás aprendiendo. Y si te equivocas, te explica por qué.",
     leiFeatures: ["Conversaciones cortas, sobre el tema que elijas.", "Pinyin, traducción y una posible respuesta cuando te atasques.", "Correcciones sin rodeos, explicadas en español."],
     leiTry: "Prueba una conversación",
-    leiNote: "Tres mensajes gratis sin cuenta. Luego puedes seguir gratis entrando con Google, dentro de los límites de uso. Necesitas conexión a internet.",
+    leiNote: "Tres mensajes gratis sin cuenta. Luego puedes seguir gratis con una cuenta de Google o de correo, dentro de los límites de uso. Necesitas conexión a internet.",
     chatPartner: "Compañero de conversación",
     chatExample: "Ejemplo",
     chatHelp: "Pinyin y traducción",
@@ -178,10 +180,11 @@ const copy = {
     freeTab: "La letra pequeña",
     freeTitle: "Gratis.",
     freeTitleEm: "Gratis de verdad.",
-    freeIntro: "Ni periodo de prueba, ni muro de pago en la lección seis, ni plan «Super». Abre la app y empieza por tu primera palabra. Estudia sin cuenta, marca lo que te cuesta y vuelve cuando quieras. Tu progreso seguirá ahí. Las notificaciones para hacerte sentir mal, no.",
+    freeIntro: "Ni periodo de prueba, ni muro de pago en la lección seis, ni plan «Super». Abre la app y empieza por tu primera palabra. Estudia sin cuenta, marca lo que te cuesta y vuelve cuando quieras. Tu progreso seguirá ahí. Las notificaciones para hacerte sentir mal, no. Los recordatorios son opcionales y están desactivados hasta que tú los actives.",
     faq: [
-      ["¿De verdad es gratis?", "Sí. Las cartas y los packs son gratis y no hay suscripción. Léi también es gratis, con límites de uso: puedes probar tres mensajes sin cuenta y, para seguir, entrar con Google."],
-      ["¿Necesito una cuenta?", "Para estudiar, no. Tu progreso, tus favoritas y tus packs abiertos se guardan en este dispositivo. Si quieres tenerlos en todos tus dispositivos, entra con Google."],
+      ["¿De verdad es gratis?", "Sí. Las cartas y los packs son gratis y no hay suscripción. Léi también es gratis, con límites de uso: puedes probar tres mensajes sin cuenta y, para seguir, crear una cuenta gratis (Google o correo)."],
+      ["¿Necesito una cuenta?", "Para estudiar, no. Tu progreso, tus favoritas y tus packs abiertos se guardan en este dispositivo. Si quieres tenerlos en todos tus dispositivos, crea una cuenta gratis con Google o correo."],
+      ["¿Me enviaréis notificaciones?", "Solo si tú quieres. Los recordatorios están desactivados por defecto: cuando ya hayas probado unas cuantas cartas, Haoly te pregunta una sola vez si quieres un aviso cada día, cada semana o nunca. Puedes cambiar de idea cuando quieras desde el menú de tu cuenta. Llegan a las 19:00, hora local, y nunca te hacen sentir mal."],
       ["¿Puedo estudiar sin conexión?", "Sí: una vez cargada la app, las cartas funcionan sin conexión. Para hablar con Léi o iniciar sesión sí necesitas internet."],
       ["¿Dónde se guardan mis conversaciones?", "Los últimos doce intercambios se quedan en tu navegador, separados por cuenta e idioma. Mientras hablas con Léi, se envía al servicio de IA parte del historial y el vocabulario, pero las conversaciones no se guardan ni en Firestore ni en los servidores de Haoly."],
     ],
@@ -191,6 +194,7 @@ const copy = {
     openHaoly: "Abrir Haoly",
     createdBy: "Creado por",
     backToTop: "Volver arriba",
+    privacy: "Privacidad",
     noscript: "Activa JavaScript para probar la carta.",
   },
 };
@@ -396,7 +400,7 @@ const metaToggle = (key: "description" | "socialDescription" | "ogImageAlt") =>
 
       <section class="lp-closing lp-shell" aria-labelledby="closing-title"><h2 id="closing-title"><T locales={locales} text={pick((c) => c.closingTitle)} /><br /><em><T locales={locales} text={pick((c) => c.closingTitleEm)} /></em></h2><p class="lp-closing-note"><T locales={locales} text={pick((c) => c.closingNote)} /></p>{locales.map((target) => <a class:list={["lp-button lp-button-sun", langClass(target)]} href={localeUrl(target)}>{copy[target].openHaoly} <span aria-hidden="true">→</span></a>)}</section>
     </main>
-    <footer class="lp-footer lp-shell"><a class="lp-brand" href={base}>Haoly <small lang="zh-Hans">好礼</small></a><p><T locales={locales} text={pick((c) => c.createdBy)} /> <a href="https://janbalanya.com/">Jan Balanyà Scholl</a></p><a href="#main"><T locales={locales} text={pick((c) => c.backToTop)} /> ↑</a></footer>
+    <footer class="lp-footer lp-shell"><a class="lp-brand" href={base}>Haoly <small lang="zh-Hans">好礼</small></a><p><T locales={locales} text={pick((c) => c.createdBy)} /> <a href="https://janbalanya.com/">Jan Balanyà Scholl</a></p>{locales.map((target) => <a class:list={["lp-footer-privacy", langClass(target)]} href={`${base}${target}/privacy/`}>{copy[target].privacy}</a>)}<a href="#main"><T locales={locales} text={pick((c) => c.backToTop)} /> ↑</a></footer>
     <noscript><p class="lp-noscript"><T locales={locales} text={pick((c) => c.noscript)} /> {locales.map((target) => <a href={localeUrl(target)} lang={target}>{copy[target].openApp}</a>)}</p></noscript>
   </body>
 </html>

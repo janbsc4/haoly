@@ -12,6 +12,7 @@ import {
 } from "../src/lib/locale";
 import {
   assertAuditsNotDeployed,
+  assertInstallAndServiceWorkerDeployed,
   assertSocialImagesDeployed,
   resolveEntryFromHtml,
   resolveLandingLangFromHtml,
@@ -54,7 +55,7 @@ function routeHtml(locale: "es" | "en") {
 <meta property="og:url" content="${canonical}">
 <script src="${base}_astro/app.js"></script>
 </head>
-<body><aside data-home-screen-hint hidden></aside></body>
+<body></body>
 </html>`;
 }
 
@@ -93,8 +94,8 @@ describe("localized static route validation", () => {
     );
   });
 
-  it("requires the installation hint in the app", () => {
-    const html = routeHtml("en").replace('<aside data-home-screen-hint hidden></aside>', "");
+  it("rejects the old install banner outside the app's own prompt", () => {
+    const html = routeHtml("en").replace("<body></body>", "<body><aside data-home-screen-hint hidden></aside></body>");
     expect(() => validateLocalizedRouteHtml(html, "en")).toThrow("[data-home-screen-hint]");
   });
 });
@@ -390,5 +391,51 @@ describe("privacy policy route validation", () => {
   it("rejects personal email addresses in the policy", () => {
     const html = privacyHtml("en", "<h1>Privacy</h1><p>Write to jan@example.com</p>");
     expect(() => validatePrivacyRouteHtml(html, "en")).toThrow("correo");
+  });
+});
+
+describe("install invitation and service worker deployment guard", () => {
+  let dist = "";
+
+  afterEach(async () => {
+    await rm(dist, { recursive: true, force: true });
+  });
+
+  async function buildOutput({ worker = "self.addEventListener('push', () => {});", captureImports = "homeScreen.abc.js" } = {}) {
+    dist = await mkdtemp(join(tmpdir(), "haoly-install-"));
+    await mkdir(join(dist, "_astro"), { recursive: true });
+    if (worker !== null) await writeFile(join(dist, "sw.js"), worker);
+    await writeFile(join(dist, "_astro", "FlashcardApp.xyz.js"), 'import{n}from"./homeScreen.abc.js";');
+    await writeFile(join(dist, "_astro", "capture.js"), `import{n as e}from"./${captureImports}";e();`);
+    for (const locale of ["es", "en"]) {
+      await mkdir(join(dist, "study", locale), { recursive: true });
+      await writeFile(
+        join(dist, "study", locale, "index.html"),
+        '<html><body><script type="module" src="/_astro/capture.js"></script></body></html>',
+      );
+    }
+    return dist;
+  }
+
+  it("accepts a push-only worker at the root and a capture script sharing the app's module", async () => {
+    await expect(assertInstallAndServiceWorkerDeployed(await buildOutput())).resolves.toBeUndefined();
+  });
+
+  it("rejects a worker that intercepts fetches", async () => {
+    await expect(
+      assertInstallAndServiceWorkerDeployed(await buildOutput({ worker: "self.addEventListener('fetch', () => {});" })),
+    ).rejects.toThrow("sw.js no debe interceptar");
+  });
+
+  it("rejects a worker that is missing from the site root", async () => {
+    dist = await buildOutput();
+    await rm(join(dist, "sw.js"));
+    await expect(assertInstallAndServiceWorkerDeployed(dist)).rejects.toThrow("dist/sw.js debe existir");
+  });
+
+  it("rejects a capture script with its own copy of the install module", async () => {
+    await expect(
+      assertInstallAndServiceWorkerDeployed(await buildOutput({ captureImports: "other.js" })),
+    ).rejects.toThrow("comparta el módulo homeScreen");
   });
 });

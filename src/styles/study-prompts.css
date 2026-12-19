@@ -1,0 +1,249 @@
+/* Install invitation, reminder question and their dialogs. Quiet by design: in flow, never over the card. */
+.study-prompt {
+  margin-bottom: 14px;
+  animation: study-prompt-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.study-prompt:empty {
+  display: none;
+}
+
+.study-prompt__card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 6px 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.study-prompt__card > img {
+  border-radius: 9px;
+}
+
+.study-prompt__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.study-prompt__text strong {
+  font-size: 0.92rem;
+}
+
+.study-prompt__text span {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.study-prompt__card--reminders {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.study-prompt__card--reminders .study-prompt__text {
+  grid-column: 1;
+}
+
+.study-prompt__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+}
+
+.study-prompt__card--reminders .study-prompt__close {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.study-prompt__close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.study-prompt__close:hover {
+  background: var(--surface-warm);
+  color: var(--ink);
+}
+
+.prompt-dialog {
+  width: min(440px, 100%);
+  max-height: calc(100vh - 40px);
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: 0 30px 90px rgba(18, 20, 18, 0.25);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.prompt-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 1.4rem;
+  letter-spacing: -0.02em;
+}
+
+.prompt-dialog p {
+  margin: 0 0 14px;
+  color: var(--muted);
+}
+
+.prompt-dialog .prompt-dialog__note {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-warm);
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+
+.prompt-dialog .prompt-dialog__hint {
+  font-size: 0.85rem;
+}
+
+.prompt-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.prompt-dialog .prompt-dialog__status {
+  min-height: 1.4em;
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+
+.install-steps {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+  counter-reset: install-step;
+}
+
+.install-steps li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  counter-increment: install-step;
+  color: var(--ink);
+}
+
+.install-steps__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+
+.install-steps__icon::before {
+  content: counter(install-step);
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.install-steps__pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--surface);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.reminder-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.reminder-option {
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-dark);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.reminder-option[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-dark);
+}
+
+.reminder-option:disabled {
+  cursor: wait;
+  opacity: 0.62;
+}
+
+@keyframes study-prompt-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .study-prompt {
+    animation: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .study-prompt__card:not(.study-prompt__card--reminders) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  /* The title needs the room more than the logo does. */
+  .study-prompt__card > img {
+    display: none;
+  }
+
+  .study-prompt__card {
+    gap: 10px;
+    padding-left: 14px;
+  }
+
+  .prompt-dialog {
+    padding: 22px;
+  }
+}

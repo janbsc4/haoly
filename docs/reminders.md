@@ -58,7 +58,7 @@ Reminders are off until all of these are true: `REMINDERS_ENABLED` is `"true"`, 
 
    Or write it to a new file with `node scripts/generate_vapid_keys.mjs <private-key-file>` (it refuses to overwrite and sets mode 0600). Keep it out of the repository.
 2. Put the printed public key in `VAPID_PUBLIC_KEY` in `worker/wrangler.jsonc` and set the same value as the GitHub Actions variable `PUBLIC_REMINDERS_VAPID_KEY`, with `PUBLIC_REMINDERS_API_URL` pointing at the Worker's `/reminders` URL. The site hides reminders until both exist.
-3. Set `REMINDERS_ENABLED` to `"true"` and deploy with `npm run deploy:chat`. Rotating the key invalidates every stored subscription; learners are asked again.
+3. Set `REMINDERS_ENABLED` to `"true"` and deploy with `npm run deploy:chat`. Rotating the key invalidates every stored subscription; learners have to turn reminders off and on again.
 
 To test locally, put `VAPID_PRIVATE_KEY` in the gitignored `worker/.dev.vars`, set the vars above, and run:
 
