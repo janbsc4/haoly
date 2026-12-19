@@ -2694,7 +2694,8 @@ html:has(dialog[open]) {
 }
 
 /* Converse morph (morphMainCard): only the card moves; the rest of the page
-   swaps at once. Snapshots keep their natural size so text never stretches. */
+   stays live and swaps at once. Snapshots keep their natural size so text
+   never stretches. */
 /* One of card, summary, or empty state shows at a time, so they share a name. */
 .study-card,
 .summary-card,
@@ -2702,11 +2703,10 @@ html:has(dialog[open]) {
 .conversation {
   view-transition-name: main-card;
 }
-::view-transition-old(root) {
-  display: none;
-}
-::view-transition-new(root) {
-  animation: none;
+/* iOS Safari's root snapshot stops at the status
+   bar, so a scrolled header would be cut off there until the morph ends. */
+:root {
+  view-transition-name: none;
 }
 ::view-transition-group(main-card) {
   overflow: clip;

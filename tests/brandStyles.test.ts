@@ -133,4 +133,9 @@ describe("header layering", () => {
       }
     }
   });
+
+  it("keeps the page out of tab transitions so iOS never cuts off the scrolled header", () => {
+    expect(app).toMatch(/:root \{\s*view-transition-name: none;/);
+    expect(app).not.toMatch(/::view-transition-(?:old|new|group)\(root\)/);
+  });
 });
