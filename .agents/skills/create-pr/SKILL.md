@@ -21,8 +21,9 @@ checking out the branch.
 Look at the proof yourself before posting it: it should clearly show the new
 behavior, from the code in the PR. If you can't capture any, say why in the PR.
 
-The repository is public and uploads can't be undone, so keep real accounts,
-learner data, and secrets out of the proof. Leave merging to the user.
+The repository is public and committed files stay in git history, so keep
+real accounts, learner data, and secrets out of the proof. Leave merging to
+the user.
 
 ## A path that works
 
@@ -34,5 +35,11 @@ This is known to work here. Use something better if you find it.
   outside the repository, since ESLint also checks `tmp/`.
 - Convert the video to MP4 (H.264, `yuv420p`) with `ffmpeg`, and extract a few
   frames to check it.
-- Upload with `gh pr create --attach proof.mp4` (also on `gh pr edit`). Writing
-  `![](./proof.mp4)` alone in its own paragraph of the body places the player there.
+- Commit the proof to the PR branch under `pr-evidence/pr-<number>/` (see
+  `pr-evidence/README.md`); open the PR first if you need its number. GitHub's
+  API can't upload PR attachments, which is why the files go in the repository.
+- Link each file at the commit that added it, so the link survives when the
+  folder is emptied: `https://github.com/janbsc4/haoly/raw/<sha>/pr-evidence/pr-<number>/<file>`.
+  Screenshots and GIFs render inline as `![what it shows](<link>)`; GitHub won't
+  play a committed MP4 inline, so link it as `[Recording](<link>)` and put a GIF
+  or a key frame next to it.
