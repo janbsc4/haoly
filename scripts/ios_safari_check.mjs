@@ -1,11 +1,11 @@
 // Records the study app in Safari on an iPhone simulator while it switches
-// tabs from a slightly scrolled page, then cuts frames around every switch.
+// tabs from a slightly scrolled page, then keeps every recorded frame.
 // Some glitches show only in iOS Safari and only for the length of an
 // animation (issue #6), so unit tests, Chromium and still screenshots miss
 // them. Needs macOS with Xcode, `sudo safaridriver --enable` and ffmpeg; the
 // iPhone Safari check workflow runs it against a built site.
 import { execFile, spawn } from "node:child_process";
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -21,8 +21,6 @@ const SCROLL_PX = 48;
 const MORPH_SECONDS = 0.28;
 // Long enough for a viewer to see each state settle in the recording.
 const SETTLE_SECONDS = 1.2;
-const FRAMES_BEFORE_SECONDS = 0.3;
-const FRAMES_AFTER_SECONDS = 1;
 // Half the simulator's resolution, rounded to even sizes for H.264.
 const HALF_SIZE = "scale=trunc(iw/4)*2:-2";
 
@@ -164,20 +162,25 @@ async function bootSimulator(device) {
   await run("xcrun", ["simctl", "bootstatus", device.udid, "-b"]);
   // A fixed status bar keeps runs comparable frame by frame.
   await run("xcrun", ["simctl", "status_bar", device.udid, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100"]);
+  // Safari's first-run tip would otherwise sit over the tab bar all run.
+  await run("xcrun", ["simctl", "spawn", device.udid, "defaults", "write", "-g", "com.apple.TipKit.HideAllTips", "-bool", "true"]);
 }
 
 async function startSafariDriver() {
   const driverProcess = spawn("safaridriver", ["-p", String(SAFARIDRIVER_PORT)], { stdio: "inherit" });
   const serverUrl = `http://localhost:${SAFARIDRIVER_PORT}`;
-  const deadline = performance.now() + 15_000;
+  // Right after a simulator boots, the runner can take well over 15 s to start it.
+  const deadline = performance.now() + 90_000;
   for (;;) {
     try {
       if ((await fetch(`${serverUrl}/status`)).ok) return { driver: webDriver(serverUrl), stop: () => driverProcess.kill() };
     } catch {
       // Not listening yet.
     }
-    if (performance.now() > deadline) throw new Error("safaridriver did not start. Run `sudo safaridriver --enable` first.");
-    await sleep(250);
+    if (driverProcess.exitCode !== null || performance.now() > deadline) {
+      throw new Error("safaridriver did not start. Run `sudo safaridriver --enable` first.");
+    }
+    await sleep(500);
   }
 }
 
@@ -193,9 +196,7 @@ async function startRecording(device, file) {
     recorder.stderr.on("data", watch);
     recorder.on("exit", (code) => reject(new Error(`recordVideo exited with ${code}: ${output}`)));
   });
-  const startedAt = performance.now();
   return {
-    seconds: () => (performance.now() - startedAt) / 1000,
     stop: () => new Promise((stopped) => {
       recorder.on("exit", stopped);
       // SIGINT lets simctl finish writing the file.
@@ -204,44 +205,49 @@ async function startRecording(device, file) {
   };
 }
 
-function transitionName(transition, index) {
-  const speed = transition.speed === 1 ? "normal" : `slow-x${transition.speed}`;
-  const tab = transition.tab.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  return `${String(index + 1).padStart(2, "0")}-${speed}-${tab}`;
+/**
+ * Counts a recording's frames from their times in seconds, and the frame rate
+ * while the screen was changing: simctl writes a frame only on a change, so
+ * gaps of half a second or more are a still screen, not slow capture.
+ */
+export function recordingStats(frameTimes) {
+  const intervals = frameTimes
+    .slice(1)
+    .map((time, index) => time - frameTimes[index])
+    .filter((interval) => interval > 0 && interval < 0.5)
+    .sort((a, b) => a - b);
+  const median = intervals[Math.floor(intervals.length / 2)];
+  return { frames: frameTimes.length, framesPerSecond: median ? Math.round(1 / median) : 0 };
 }
 
-// Cuts frames around each tap, plus one contact sheet per tap. At normal
-// speed every captured frame is kept, so the count shows the real frame rate;
-// "vfr" drops only frames too close together to get their own timestamp.
-async function cutFrames(video, transitions, outDir) {
+// Keeps every frame, in order, with contact sheets of 48. On the CI
+// simulator the video's clock drifts seconds from the page's, so frames
+// can't be matched to taps by time; since simctl records only changes, the
+// full set stays small and each switch shows up as a run of frames.
+async function cutFrames(video, outDir) {
   const ffmpeg = (...args) => run("ffmpeg", ["-v", "error", "-y", ...args]);
+  await mkdir(join(outDir, "frames"), { recursive: true });
   await mkdir(join(outDir, "sheets"), { recursive: true });
   await ffmpeg("-i", video, "-vf", HALF_SIZE, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", join(outDir, "recording.mp4"));
-  for (const [index, transition] of transitions.entries()) {
-    const name = transitionName(transition, index);
-    const frameDir = join(outDir, "frames", name);
-    await mkdir(frameDir, { recursive: true });
-    const start = Math.max(0, transition.at - FRAMES_BEFORE_SECONDS);
-    const duration = FRAMES_BEFORE_SECONDS + MORPH_SECONDS * transition.speed + FRAMES_AFTER_SECONDS;
-    const rate = transition.speed === 1 ? ["-fps_mode", "vfr", "-vf", HALF_SIZE] : ["-vf", `fps=10,${HALF_SIZE}`];
-    await ffmpeg("-ss", String(start), "-t", String(duration), "-i", video, ...rate, "-q:v", "4", join(frameDir, "%03d.jpg"));
-    transition.frames = (await readdir(frameDir)).length;
-    transition.framesPerSecond = Math.round(transition.frames / duration);
-    const rows = Math.ceil(transition.frames / 8);
-    await ffmpeg("-i", join(frameDir, "%03d.jpg"), "-vf", `scale=180:-2,tile=8x${rows}:padding=4:color=white`, "-frames:v", "1", join(outDir, "sheets", `${name}.jpg`));
-  }
+  // "vfr" drops only frames too close together to get their own timestamp.
+  await ffmpeg("-i", video, "-fps_mode", "vfr", "-vf", HALF_SIZE, "-q:v", "4", join(outDir, "frames", "%04d.jpg"));
+  await ffmpeg("-i", join(outDir, "frames", "%04d.jpg"), "-vf", "scale=180:-2,tile=8x6:padding=4:color=white", join(outDir, "sheets", "%02d.jpg"));
+  const { stdout } = await run("ffprobe", ["-v", "error", "-select_streams", "v", "-show_entries", "frame=pts_time", "-of", "csv=p=0", video]);
+  return recordingStats(stdout.trim().split("\n").map(Number));
 }
 
-function summary({ device, url, transitions, errors, slowed }) {
-  const rows = transitions.map((transition, index) =>
-    `| ${transitionName(transition, index)} | ${transition.at.toFixed(2)} s | ${transition.scrollY} px | ${transition.frames} (${transition.framesPerSecond}/s) |`);
+const speedLabel = (speed) => (speed === 1 ? "normal speed" : `${speed}x slower`);
+
+function summary({ device, url, switches, stats, errors, slowed }) {
+  const rows = switches.map(({ tab, speed, scrollY }, index) => `| ${index + 1} | ${tab} | ${speedLabel(speed)} | ${scrollY} px |`);
   return [
     `Recorded ${url} in Safari on ${device.name}, iOS ${device.ios}.`,
     "",
-    "| Tap | At | Scrolled | Frames kept |",
+    "| Switch | To | Transition speed | Scrolled |",
     "| --- | --- | --- | --- |",
     ...rows,
     "",
+    `The simulator wrote ${stats.frames} frames, about ${stats.framesPerSecond} per second while the screen changed. \`sheets/\` shows every one in order, 48 to a sheet.`,
     `Slowed view-transition animations: ${slowed}.`,
     errors.length ? `Uncaught page errors:\n\n${errors.map((error) => `- ${error}`).join("\n")}` : "No uncaught page errors.",
     "",
@@ -265,7 +271,7 @@ async function main() {
   await bootSimulator(device);
 
   const safari = await startSafariDriver();
-  const transitions = [];
+  const switches = [];
   let errors;
   let slowed;
   const video = join(outDir, "recording.mov");
@@ -278,9 +284,9 @@ async function main() {
       errors = await tapThroughTabs(safari.driver, {
         labels,
         slowdown: Number(values.slowdown),
-        mark: (transition) => {
-          transitions.push({ ...transition, at: recording.seconds() });
-          console.log(`Tap ${transition.tab} at ${transition.speed}x speed, scrolled ${transition.scrollY} px.`);
+        mark: (tabSwitch) => {
+          switches.push(tabSwitch);
+          console.log(`Switch to ${tabSwitch.tab}, transitions at ${speedLabel(tabSwitch.speed)}, scrolled ${tabSwitch.scrollY} px.`);
         },
       });
       slowed = await safari.driver.execute("return window.__iosSafariCheckSlowed ?? 0;");
@@ -292,9 +298,10 @@ async function main() {
     safari.stop();
   }
 
-  await cutFrames(video, transitions, outDir);
-  await writeFile(join(outDir, "transitions.json"), `${JSON.stringify({ device, url: values.url, transitions, errors, slowed }, null, 2)}\n`);
-  const report = summary({ device, url: values.url, transitions, errors, slowed });
+  const stats = await cutFrames(video, outDir);
+  const result = { device, url: values.url, switches, stats, errors, slowed };
+  await writeFile(join(outDir, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
+  const report = summary(result);
   await writeFile(join(outDir, "summary.md"), report);
   console.log(report);
   if (errors.length) process.exitCode = 1;

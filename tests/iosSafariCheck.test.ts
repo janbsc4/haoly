@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { pickIphone } from "../scripts/ios_safari_check.mjs";
+import { pickIphone, recordingStats } from "../scripts/ios_safari_check.mjs";
 
 const device = (name: string, udid = name, isAvailable = true) => ({ name, udid, isAvailable, state: "Shutdown" });
 
@@ -38,5 +38,18 @@ describe("iPhone Safari check simulator choice", () => {
   it("explains when no simulator fits", () => {
     expect(() => pickIphone({ devices: {} })).toThrow("No iPhone simulator is available.");
     expect(() => pickIphone(simctlList, "iPhone 99")).toThrow('No available simulator is named "iPhone 99".');
+  });
+});
+
+describe("iPhone Safari check recording stats", () => {
+  it("measures the frame rate only while the screen changes", () => {
+    // simctl writes frames on change only: two bursts at about 12 fps, a still second between them.
+    const times = [0, 0.083, 0.167, 0.25, 1.25, 1.333, 1.417];
+    expect(recordingStats(times)).toEqual({ frames: 7, framesPerSecond: 12 });
+  });
+
+  it("reports no rate for a recording with no motion", () => {
+    expect(recordingStats([0])).toEqual({ frames: 1, framesPerSecond: 0 });
+    expect(recordingStats([0, 3, 9])).toEqual({ frames: 3, framesPerSecond: 0 });
   });
 });
