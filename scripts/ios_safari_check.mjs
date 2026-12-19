@@ -184,6 +184,20 @@ async function startSafariDriver() {
   }
 }
 
+// Some runners time out "finding or launching a compatible remote Safari"
+// on the first try.
+async function startSafariSession(driver, device) {
+  const capabilities = { browserName: "safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": device.udid };
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await driver.start(capabilities);
+    } catch (error) {
+      if (attempt === 3) throw error;
+      console.log(`Retrying the Safari session after: ${error.message}`);
+    }
+  }
+}
+
 async function startRecording(device, file) {
   const recorder = spawn("xcrun", ["simctl", "io", device.udid, "recordVideo", "--codec=h264", "--force", file]);
   await new Promise((resolveStarted, reject) => {
@@ -228,9 +242,11 @@ async function cutFrames(video, outDir) {
   const ffmpeg = (...args) => run("ffmpeg", ["-v", "error", "-y", ...args]);
   await mkdir(join(outDir, "frames"), { recursive: true });
   await mkdir(join(outDir, "sheets"), { recursive: true });
-  await ffmpeg("-i", video, "-vf", HALF_SIZE, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", join(outDir, "recording.mp4"));
-  // "vfr" drops only frames too close together to get their own timestamp.
-  await ffmpeg("-i", video, "-fps_mode", "vfr", "-vf", HALF_SIZE, "-q:v", "4", join(outDir, "frames", "%04d.jpg"));
+  // Keep the recording's own timestamps: rounded to a guessed frame rate,
+  // frames closer together than one tick would be dropped.
+  const everyFrame = ["-fps_mode", "vfr", "-enc_time_base", "demux", "-vf", HALF_SIZE];
+  await ffmpeg("-i", video, ...everyFrame, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", join(outDir, "recording.mp4"));
+  await ffmpeg("-i", video, ...everyFrame, "-q:v", "4", join(outDir, "frames", "%04d.jpg"));
   await ffmpeg("-i", join(outDir, "frames", "%04d.jpg"), "-vf", "scale=180:-2,tile=8x6:padding=4:color=white", join(outDir, "sheets", "%02d.jpg"));
   const { stdout } = await run("ffprobe", ["-v", "error", "-select_streams", "v", "-show_entries", "frame=pts_time", "-of", "csv=p=0", video]);
   return recordingStats(stdout.trim().split("\n").map(Number));
@@ -276,7 +292,7 @@ async function main() {
   let slowed;
   const video = join(outDir, "recording.mov");
   try {
-    await safari.driver.start({ browserName: "safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": device.udid });
+    await startSafariSession(safari.driver, device);
     // Record only once the app is up: a fresh simulator's first page load is slow.
     const labels = await openStudyApp(safari.driver, values.url);
     const recording = await startRecording(device, video);
