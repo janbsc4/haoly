@@ -51,6 +51,8 @@ import {
   setPreferredVoice,
   setSpeechMuted,
   speakChinese,
+  speechSupported,
+  stopSpeaking,
   subscribeToVoices,
   type ChineseVoiceOption,
 } from "../lib/speech";
@@ -546,6 +548,7 @@ export default function FlashcardApp({
   const changeSpeechMuted = useCallback((muted: boolean) => {
     setSpeechMuted(muted);
     setSpeechMutedState(muted);
+    if (muted) stopSpeaking();
   }, []);
 
   const togglePromptPinyin = useCallback(() => {
@@ -1116,6 +1119,19 @@ export default function FlashcardApp({
             m={m}
           />
           <div className="study-toolbar-actions">
+            {/* Rendered only once loaded: the static page can't know the saved mute choice or speech support. */}
+            {loaded && speechSupported() ? (
+              <button
+                type="button"
+                className="button sound-toggle"
+                aria-label={m.voice.muteToggle}
+                aria-pressed={speechMuted}
+                title={m.voice.muteToggle}
+                onClick={() => changeSpeechMuted(!speechMuted)}
+              >
+                <AppIcon name={speechMuted ? "muted" : "sound"} />
+              </button>
+            ) : null}
             <button
               type="button"
               className={`button search-trigger${searchOpen || filters.query.trim() ? " is-active" : ""}`}

@@ -135,6 +135,11 @@ function resolveVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | nu
   );
 }
 
+/** Cuts off whatever is being read, so muting takes effect mid-word. */
+export function stopSpeaking(): void {
+  if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+}
+
 export function speakChinese(text: string): void {
   if (typeof speechSynthesis === "undefined" || text.length === 0) return;
   if (isSpeechMuted()) return;
