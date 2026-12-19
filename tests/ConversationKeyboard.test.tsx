@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event";
 import Conversation from "../src/components/Conversation";
 import { sendConversation } from "../src/lib/chatClient";
 import { saveConversation } from "../src/lib/conversation";
+import { rubyReadings } from "../src/lib/pinyinRuby";
 import type { ChatResponse } from "../shared/chat";
+
+vi.mock("../src/lib/pinyinRuby", { spy: true });
 
 vi.mock("../src/lib/chatClient", () => ({
   sendConversation: vi.fn(),
@@ -73,4 +76,17 @@ it.each([
   await waitFor(() => expect(sendConversation).toHaveBeenCalledOnce());
   expect(vi.mocked(sendConversation).mock.calls[0][0].messages.at(-1))
     .toEqual({ role: "user", content: "你" });
+});
+
+it("typing a reply leaves earlier turns unrendered, so pinyin is not realigned per keystroke", async () => {
+  const user = userEvent.setup();
+  const input = renderComposer();
+  await user.click(screen.getByRole("button", { name: "Show pinyin" }));
+  const alignmentsBeforeTyping = vi.mocked(rubyReadings).mock.calls.length;
+  expect(alignmentsBeforeTyping).toBeGreaterThan(0);
+
+  await user.type(input, "我很好");
+
+  expect(input).toHaveValue("我很好");
+  expect(vi.mocked(rubyReadings).mock.calls.length).toBe(alignmentsBeforeTyping);
 });

@@ -4,6 +4,11 @@ import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 
 export const FLASHCARD_APP_MAX_GZIP_BYTES = 20 * 1024;
+// Everything a learner downloads before the first card works: React, the app
+// and every module they import statically. Lazy chunks (Léi, Firebase,
+// account dialogs) are excluded because they load on demand.
+export const STUDY_EAGER_MAX_GZIP_BYTES = 100 * 1024;
+export const STUDY_ROUTE = "study/es/index.html";
 
 export async function assertFlashcardAppBundleBudget(
   distDirectory = resolve("dist"),
@@ -33,10 +38,65 @@ export async function assertFlashcardAppBundleBudget(
   return { fileName: chunks[0], gzipBytes, maximumBytes };
 }
 
+// Entry scripts the page itself requests: Astro island components, their
+// renderer, and bundled <script> tags.
+const PAGE_ENTRY = /(?:component-url|renderer-url|src)="\/_astro\/([^"]+\.js)"/g;
+// `import{a}from"./x.js"`, `import"./x.js"` and `export{a}from"./x.js"`, but
+// not `import("./x.js")`, which loads lazily.
+const STATIC_IMPORT = /\b(?:import|export)\s*(?:[\w$*{}\s,]*?\s*from\s*)?["']\.\/([^"']+\.js)["']/g;
+
+export function staticImports(source) {
+  return [...source.matchAll(STATIC_IMPORT)].map((match) => match[1]);
+}
+
+export async function eagerChunks(distDirectory, route) {
+  const html = await readFile(resolve(distDirectory, route), "utf8");
+  const assetsDirectory = resolve(distDirectory, "_astro");
+  const pending = [...html.matchAll(PAGE_ENTRY)].map((match) => match[1]);
+  const chunks = new Map();
+  while (pending.length > 0) {
+    const fileName = pending.pop();
+    if (chunks.has(fileName)) continue;
+    const source = await readFile(resolve(assetsDirectory, fileName));
+    chunks.set(fileName, gzipSync(source).byteLength);
+    pending.push(...staticImports(source.toString("utf8")));
+  }
+  return chunks;
+}
+
+export async function assertStudyEagerBudget(
+  distDirectory = resolve("dist"),
+  maximumBytes = STUDY_EAGER_MAX_GZIP_BYTES,
+  route = STUDY_ROUTE,
+) {
+  const chunks = await eagerChunks(distDirectory, route);
+  if (chunks.size === 0) {
+    throw new Error(`/${route} no carga ningún script de /_astro/; no hay nada que medir.`);
+  }
+  const gzipBytes = [...chunks.values()].reduce((sum, bytes) => sum + bytes, 0);
+  if (gzipBytes > maximumBytes) {
+    const largest = [...chunks]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([fileName, bytes]) => `${fileName} (${bytes})`)
+      .join(", ");
+    throw new Error(
+      `El JavaScript eager de /${route} ocupa ${gzipBytes} bytes gzip; ` +
+        `el máximo permitido es ${maximumBytes}. Mayores: ${largest}.`,
+    );
+  }
+  return { route, chunkCount: chunks.size, gzipBytes, maximumBytes };
+}
+
 const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : "";
 if (import.meta.url === invokedPath) {
-  const result = await assertFlashcardAppBundleBudget();
+  const app = await assertFlashcardAppBundleBudget();
   console.log(
-    `Presupuesto del chunk eager validado: ${result.gzipBytes}/${result.maximumBytes} bytes gzip.`,
+    `Presupuesto del chunk eager validado: ${app.gzipBytes}/${app.maximumBytes} bytes gzip.`,
+  );
+  const study = await assertStudyEagerBudget();
+  console.log(
+    `Presupuesto del JavaScript eager de /${study.route} validado: ` +
+      `${study.gzipBytes}/${study.maximumBytes} bytes gzip en ${study.chunkCount} chunks.`,
   );
 }

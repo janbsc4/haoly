@@ -4,7 +4,11 @@ import { join } from "node:path";
 
 import { afterEach } from "vitest";
 
-import { assertFlashcardAppBundleBudget } from "../scripts/validate_bundle_budget.mjs";
+import {
+  assertFlashcardAppBundleBudget,
+  assertStudyEagerBudget,
+  staticImports,
+} from "../scripts/validate_bundle_budget.mjs";
 
 const tempDirs: string[] = [];
 
@@ -50,5 +54,61 @@ describe("FlashcardApp bundle budget", () => {
     await expect(assertFlashcardAppBundleBudget(root)).rejects.toThrow(
       /exactamente un chunk eager.*encontrados: 2/,
     );
+  });
+});
+
+describe("study route eager JavaScript budget", () => {
+  async function studyRoute(html: string, chunks: Record<string, string>) {
+    const { root, assets } = await tempDist();
+    await mkdir(join(root, "study", "es"), { recursive: true });
+    await writeFile(join(root, "study", "es", "index.html"), html);
+    await Promise.all(
+      Object.entries(chunks).map(([name, source]) => writeFile(join(assets, name), source)),
+    );
+    return root;
+  }
+
+  it("follows static imports and exports but not lazy import() calls", () => {
+    expect(
+      staticImports(
+        'import{a as b}from"./shared.js";import"./side.js";export{c}from"./re.js";' +
+          'const lazy=()=>import("./Conversation.js");',
+      ),
+    ).toEqual(["shared.js", "side.js", "re.js"]);
+  });
+
+  it("counts every chunk the island and page scripts load eagerly, once each", async () => {
+    const root = await studyRoute(
+      '<astro-island component-url="/_astro/App.js" renderer-url="/_astro/client.js"></astro-island>' +
+        '<script type="module" src="/_astro/page.js"></script>',
+      {
+        "App.js": 'import{x}from"./shared.js";const l=()=>import("./Lazy.js");',
+        "client.js": 'import"./shared.js";',
+        "page.js": "export const page = 1;",
+        "shared.js": "export const x = 1;",
+        "Lazy.js": "x".repeat(50_000),
+      },
+    );
+
+    await expect(assertStudyEagerBudget(root, 1024)).resolves.toEqual(
+      expect.objectContaining({ chunkCount: 4, maximumBytes: 1024 }),
+    );
+  });
+
+  it("names the largest chunks when the eager total exceeds the ceiling", async () => {
+    const root = await studyRoute('<astro-island component-url="/_astro/App.js">', {
+      "App.js": 'import"./big.js";',
+      "big.js": "export const answer = 42;",
+    });
+
+    await expect(assertStudyEagerBudget(root, 10)).rejects.toThrow(
+      /bytes gzip; el máximo permitido es 10\. Mayores: .*big\.js/,
+    );
+  });
+
+  it("rejects a study page that loads no app scripts", async () => {
+    const root = await studyRoute("<p>Sin scripts</p>", {});
+
+    await expect(assertStudyEagerBudget(root)).rejects.toThrow(/no carga ningún script/);
   });
 });
