@@ -36,8 +36,12 @@ jobs:
         # morph; the pair shows whether a recording catches that kind of bug.
         ref: ${{ fromJSON(inputs.refs || '["eb3313a7f8cec28a841b70bd2cc24b00155441ee", "7089e1f97e3763b7237cdb2a59c94a559fd9ade4"]') }}
     steps:
+      # Side by side, not nested: the app's build would otherwise find this
+      # checkout's tsconfig.json above its own.
       - name: Check out the check
         uses: actions/checkout@v4
+        with:
+          path: check
 
       - name: Check out the commit to record
         uses: actions/checkout@v4
@@ -75,7 +79,7 @@ jobs:
           command -v ffmpeg || brew install ffmpeg
 
       - name: Record iPhone Safari
-        run: node scripts/ios_safari_check.mjs --url http://localhost:4321/study/en/ --out ios-safari
+        run: node check/scripts/ios_safari_check.mjs --url http://localhost:4321/study/en/ --out ios-safari
 
       - name: Name the upload
         id: name
