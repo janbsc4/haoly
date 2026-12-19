@@ -55,3 +55,6 @@ worker/dist/
 .dev.vars
 .dev.vars.*
 .claude/launch.json
+
+# iPhone Safari check output (scripts/ios_safari_check.mjs)
+ios-safari/

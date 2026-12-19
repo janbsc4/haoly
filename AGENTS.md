@@ -50,6 +50,8 @@ npm run build && npm run preview -- --host 0.0.0.0 --port 4321
 
 `npm run build` ends with `scripts/validate_bundle_budget.mjs`, which caps the gzip size of the `FlashcardApp` chunk and of all JavaScript `/study/es/` loads before the first card (the island, React, and every static import; lazy `import()` chunks are excluded). Keep rarely used features behind `lazy()` or `import()` rather than raising the ceiling.
 
+Glitches that last only an animation in iOS Safari need a recording. The manually triggered "iPhone Safari check" workflow (`.github/workflows/ios-safari.yml`) builds the given commits on a macOS runner, and `scripts/ios_safari_check.mjs` taps through the tabs in Safari on an iPhone simulator from a slightly scrolled page, at normal speed and with view transitions slowed down. Its artifact holds the video, the frames around each tap and a contact sheet per tap. It reports only; nothing fails on what the video shows. It also runs on pull requests that change it.
+
 `npm test` excludes `tests/firestore.rules.test.ts`, which needs Java 21 and the Firestore emulator; run it with `npm run test:rules`, or both suites with `npm run test:all`.
 
 Unless otherwise stated build and ship directly on main.
