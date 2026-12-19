@@ -17,6 +17,7 @@ const putSchema = z.object({
   frequency: z.enum(["daily", "weekly"]),
   timeZone: z.string(),
   locale: z.enum(["es", "en"]),
+  hour: z.number().int().min(0).max(23).nullable(),
   owner: hash.nullable(),
   networkKey: hash,
 });

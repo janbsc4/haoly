@@ -584,6 +584,7 @@ export default function FlashcardApp({
         onClose={prompts.closePrompt}
         onShowInstallSteps={() => setPromptDialog("install")}
         onSignIn={() => setLoginOpen(true)}
+        onOpenReminderSettings={() => setPromptDialog("reminders")}
       />
     </Suspense>
   ) : null;

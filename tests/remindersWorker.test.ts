@@ -164,6 +164,14 @@ describe("PUT /reminders", () => {
     expect((await put(body(), { Authorization: `Bearer ${await token()}` })).status).toBe(204);
   });
 
+  it("accepts a whole local hour, and keeps accepting requests without one from cached apps", async () => {
+    const device = subscription();
+    expect((await put(body({ subscription: device, hour: 8 }))).status).toBe(204);
+    expect((await put(body({ subscription: device }))).status).toBe(204);
+    expect((await put(body({ hour: 0 }))).status).toBe(204);
+    expect((await put(body({ hour: 23 }))).status).toBe(204);
+  });
+
   it("answers the browser's preflight for PUT and DELETE", async () => {
     const response = await mf.dispatchFetch("https://lei.example/reminders", { method: "OPTIONS", headers: { Origin: origin } });
     expect(response.status).toBe(204);
@@ -189,6 +197,10 @@ describe("PUT /reminders", () => {
     ["an unknown frequency", body({ frequency: "hourly" })],
     ["an unknown locale", body({ locale: "fr" })],
     ["an extra field", body({ name: "Ana" })],
+    ["an hour past 23", body({ hour: 24 })],
+    ["a negative hour", body({ hour: -1 })],
+    ["a half hour", body({ hour: 7.5 })],
+    ["an hour as text", body({ hour: "08" })],
     ["a key that is not on the curve", body({ subscription: { ...subscription(), keys: { p256dh: "A".repeat(87), auth } } })],
     ["a wrong-sized auth secret", body({ subscription: { ...subscription(), keys: { p256dh, auth: "A".repeat(30) } } })],
   ])("rejects %s with 400", async (_name, payload) => {

@@ -1,12 +1,14 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 
+import { formatReminderHour } from "../../shared/reminderHour";
 import { requestNativeInstall, type InstallKind } from "../lib/homeScreen";
 import {
+  changeReminderHour,
   disableReminders,
   enableReminders,
   type EnableResult,
 } from "../lib/reminders";
-import { storedReminderFrequency } from "../lib/remindersSupport";
+import { storedReminderFrequency, storedReminderHour } from "../lib/remindersSupport";
 import { studyPromptMessages } from "../lib/studyPromptMessages";
 import type { StudyPrompt } from "../lib/studyPrompts";
 import type { Locale } from "../types";
@@ -23,10 +25,11 @@ interface BannerProps {
   onClose: (prompt: StudyPrompt) => void;
   onShowInstallSteps: () => void;
   onSignIn: () => void;
+  onOpenReminderSettings: () => void;
 }
 
 /** A quiet in-flow invitation above the card. It never takes focus; its live region announces it politely. */
-export function PromptBanner({ prompt, locale, installKind, onClose, onShowInstallSteps, onSignIn }: BannerProps) {
+export function PromptBanner({ prompt, locale, installKind, onClose, onShowInstallSteps, onSignIn, onOpenReminderSettings }: BannerProps) {
   // The live region exists before its text does, so screen readers announce the arrival.
   const [revealed, setRevealed] = useState(false);
   useEffect(() => {
@@ -52,7 +55,12 @@ export function PromptBanner({ prompt, locale, installKind, onClose, onShowInsta
             closeLabel={closeLabel}
           />
         ) : (
-          <ReminderQuestion locale={locale} onClose={() => onClose("reminders")} closeLabel={closeLabel} />
+          <ReminderQuestion
+            locale={locale}
+            onClose={() => onClose("reminders")}
+            onOpenSettings={onOpenReminderSettings}
+            closeLabel={closeLabel}
+          />
         )
       ) : null}
     </div>
@@ -131,10 +139,16 @@ function InstallInvitation({
 
 type ReminderOutcome = "idle" | "saving" | EnableResult | "never";
 
-function ReminderQuestion({ locale, onClose, closeLabel }: { locale: Locale; onClose: () => void; closeLabel: string }) {
+function ReminderQuestion({ locale, onClose, onOpenSettings, closeLabel }: {
+  locale: Locale;
+  onClose: () => void;
+  onOpenSettings: () => void;
+  closeLabel: string;
+}) {
   const copy = studyPromptMessages[locale].reminders;
   const [outcome, setOutcome] = useState<ReminderOutcome>("idle");
   const [chosen, setChosen] = useState<Frequency | null>(null);
+  const time = formatReminderHour(storedReminderHour());
 
   const choose = (frequency: Frequency) => {
     setChosen(frequency);
@@ -147,7 +161,7 @@ function ReminderQuestion({ locale, onClose, closeLabel }: { locale: Locale; onC
   };
 
   const message =
-    outcome === "enabled" && chosen ? copy.enabled(chosen)
+    outcome === "enabled" && chosen ? copy.enabled(chosen, time)
       : outcome === "denied" ? copy.denied
         : outcome === "failed" ? copy.failed
           : outcome === "saving" ? copy.saving
@@ -157,7 +171,18 @@ function ReminderQuestion({ locale, onClose, closeLabel }: { locale: Locale; onC
     <section className="study-prompt__card study-prompt__card--stacked" aria-labelledby="study-prompt-title">
       <div className="study-prompt__text">
         <strong id="study-prompt-title">{copy.title}</strong>
-        <span>{message ?? copy.body}</span>
+        <span>
+          {message ?? copy.body(time)}
+          {/* Inline in the sentence, both while asking and after confirming. */}
+          {outcome === "idle" || outcome === "failed" || outcome === "enabled" ? (
+            <>
+              {" "}
+              <button type="button" className="study-prompt__link" aria-haspopup="dialog" onClick={onOpenSettings}>
+                {copy.changeTime}
+              </button>
+            </>
+          ) : null}
+        </span>
       </div>
       {outcome === "idle" || outcome === "failed" ? (
         <div className="study-prompt__actions">
@@ -274,11 +299,17 @@ function InstallStepsDialog({ locale, installKind, signedIn, guestCardCount, onC
   );
 }
 
+const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+
 function ReminderSettingsDialog({ locale, onClose, onHandled }: { locale: Locale; onClose: () => void; onHandled: () => void }) {
   const copy = studyPromptMessages[locale].reminders;
   const titleId = useId();
+  const timeId = useId();
   const [selected, setSelected] = useState<Frequency | "off">(() => storedReminderFrequency() ?? "off");
-  const [status, setStatus] = useState<"idle" | "saving" | "enabled" | "disabled" | "denied" | "failed">("idle");
+  // The hour the Worker has, and the one in the picker. Only Save or a frequency sends the picker's.
+  const [savedHour, setSavedHour] = useState(storedReminderHour);
+  const [hour, setHour] = useState(savedHour);
+  const [status, setStatus] = useState<"idle" | "saving" | "enabled" | "disabled" | "denied" | "failed" | "time-failed">("idle");
   const blocked = typeof Notification !== "undefined" && Notification.permission === "denied" && selected === "off";
 
   const choose = (choice: Frequency | "off") => {
@@ -293,9 +324,10 @@ function ReminderSettingsDialog({ locale, onClose, onHandled }: { locale: Locale
       return;
     }
     // Asked inside this click, before any await, as browsers require.
-    void enableReminders(choice).then((result) => {
+    void enableReminders(choice, hour).then((result) => {
       if (result === "enabled") {
         setSelected(choice);
+        setSavedHour(hour);
         setStatus("enabled");
       } else {
         setStatus(result === "denied" ? "denied" : result === "dismissed" ? "idle" : "failed");
@@ -303,13 +335,28 @@ function ReminderSettingsDialog({ locale, onClose, onHandled }: { locale: Locale
     });
   };
 
+  // One request per confirmed change: the Worker allows only a few writes per network a day.
+  const saveTime = () => {
+    setStatus("saving");
+    onHandled();
+    void changeReminderHour(hour).then((result) => {
+      if (result === "saved") {
+        setSavedHour(hour);
+        setStatus("enabled");
+      } else {
+        setStatus("time-failed");
+      }
+    });
+  };
+
   const message =
-    status === "enabled" && selected !== "off" ? copy.enabled(selected)
+    status === "enabled" && selected !== "off" ? copy.enabled(selected, formatReminderHour(savedHour))
       : status === "disabled" ? copy.disabled
         : status === "denied" || blocked ? copy.denied
           : status === "failed" ? copy.failed
-            : status === "saving" ? copy.saving
-              : null;
+            : status === "time-failed" ? copy.timeFailed
+              : status === "saving" ? copy.saving
+                : null;
   const options: Array<[Frequency | "off", string]> = [["daily", copy.daily], ["weekly", copy.weekly], ["off", copy.off]];
 
   return (
@@ -329,6 +376,33 @@ function ReminderSettingsDialog({ locale, onClose, onHandled }: { locale: Locale
           </button>
         ))}
       </div>
+      {blocked ? null : (
+        <div className="reminder-time">
+          <label htmlFor={timeId}>{copy.timeLabel}</label>
+          <div className="reminder-time__row">
+            <select
+              id={timeId}
+              value={hour}
+              disabled={status === "saving"}
+              onChange={(event) => setHour(Number(event.target.value))}
+            >
+              {HOURS.map((value) => (
+                <option key={value} value={value}>{formatReminderHour(value)}</option>
+              ))}
+            </select>
+            {selected === "off" ? null : (
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={hour === savedHour || status === "saving"}
+                onClick={saveTime}
+              >
+                {copy.saveTime}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       <p className="prompt-dialog__status" role="status" aria-live="polite">{message}</p>
       <div className="prompt-dialog__actions">
         <button type="button" className="button button-primary" onClick={onClose}>{studyPromptMessages[locale].install.done}</button>

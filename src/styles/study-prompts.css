@@ -42,6 +42,19 @@
   font-size: 0.82rem;
 }
 
+/* A link inside the sentence: inline targets are exempt from the minimum target size. */
+.study-prompt__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cinnabar);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .study-prompt__card--stacked {
   grid-template-columns: minmax(0, 1fr) auto;
 }
@@ -219,6 +232,37 @@
 .reminder-option:disabled {
   cursor: wait;
   opacity: 0.62;
+}
+
+.reminder-time {
+  display: grid;
+  gap: 7px;
+  margin: 16px 0 12px;
+}
+
+.reminder-time label {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.reminder-time__row {
+  display: flex;
+  gap: 8px;
+}
+
+.reminder-time select {
+  flex: 1;
+  min-width: 0;
+}
+
+.reminder-time .button {
+  flex: none;
+}
+
+.reminder-time .button:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 
 @keyframes study-prompt-in {

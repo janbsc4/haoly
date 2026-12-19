@@ -1,3 +1,4 @@
+import { DEFAULT_REMINDER_HOUR, isReminderHour } from "../../shared/reminderHour";
 import type { ReminderFrequency } from "../../shared/reminders";
 import { currentFirebaseUser } from "./firebaseAuth";
 import { REMINDERS_STATE_KEY, pushSupported, remindersConfigured } from "./remindersSupport";
@@ -17,6 +18,8 @@ export type ReminderLocale = "es" | "en";
 export interface StoredReminders {
   /** Null once switched off; kept while a server deletion still has to be retried. */
   frequency: ReminderFrequency | null;
+  /** Local hour, 0 to 23. Settings saved before the hour existed mean the default. */
+  hour: number;
   endpoint: string | null;
   timeZone: string;
   locale: ReminderLocale;
@@ -29,6 +32,7 @@ export interface StoredReminders {
 }
 
 export type EnableResult = "enabled" | "denied" | "dismissed" | "failed";
+export type HourResult = "saved" | "failed";
 
 function apiUrl(): string | undefined {
   return import.meta.env.PUBLIC_REMINDERS_API_URL || undefined;
@@ -48,7 +52,7 @@ export function readStoredReminders(): StoredReminders | null {
     const value = JSON.parse(raw) as Partial<StoredReminders>;
     if (typeof value.timeZone === "string" && typeof value.account === "string" &&
       typeof value.confirmedAt === "number" && Array.isArray(value.pendingDeletions)) {
-      return value as StoredReminders;
+      return { ...value, hour: isReminderHour(value.hour) ? value.hour : DEFAULT_REMINDER_HOUR } as StoredReminders;
     }
   } catch {
     // Fall through to what this visit remembers.
@@ -120,29 +124,17 @@ async function existingSubscription(): Promise<PushSubscription | null> {
   }
 }
 
-function requestBody(subscription: PushSubscription, frequency: ReminderFrequency, timeZone: string, locale: ReminderLocale) {
+function requestBody(subscription: PushSubscription, frequency: ReminderFrequency, hour: number, timeZone: string, locale: ReminderLocale) {
   const { endpoint, keys } = subscription.toJSON();
   if (!endpoint || !keys?.p256dh || !keys.auth) throw new Error("The browser returned an incomplete subscription.");
-  return { subscription: { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, frequency, timeZone, locale };
+  return { subscription: { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, frequency, hour, timeZone, locale };
 }
 
-// ---- turning reminders on --------------------------------------------------------------------
-
 /**
- * Asks for permission, subscribes and tells the Worker. Call it directly from the click that
- * chose the frequency: the permission request must happen inside the user gesture, before any await.
+ * Subscribes if needed, then sends the device with these settings and remembers them. Permission
+ * must already be granted. Returns false, with nothing half-made left behind, when any step fails.
  */
-export async function enableReminders(frequency: ReminderFrequency): Promise<EnableResult> {
-  const permissionRequest = Notification.requestPermission();
-  let permission: NotificationPermission;
-  try {
-    permission = await permissionRequest;
-  } catch {
-    return "failed";
-  }
-  if (permission === "denied") return "denied";
-  if (permission !== "granted") return "dismissed";
-
+async function saveDevice(frequency: ReminderFrequency, hour: number): Promise<boolean> {
   let created: PushSubscription | null = null;
   try {
     const worker = await registration();
@@ -156,10 +148,11 @@ export async function enableReminders(frequency: ReminderFrequency): Promise<Ena
     const timeZone = currentTimeZone();
     const locale = pageLocale();
     const { headers, account } = await currentOwner();
-    await send("PUT", "", requestBody(subscription, frequency, timeZone, locale), headers);
+    await send("PUT", "", requestBody(subscription, frequency, hour, timeZone, locale), headers);
     const previous = readStoredReminders();
     writeStoredReminders({
       frequency,
+      hour,
       endpoint: subscription.endpoint,
       timeZone,
       locale,
@@ -167,12 +160,45 @@ export async function enableReminders(frequency: ReminderFrequency): Promise<Ena
       confirmedAt: Date.now(),
       pendingDeletions: previous?.pendingDeletions ?? [],
     });
-    return "enabled";
+    return true;
   } catch {
-    // Leave nothing half-made: a subscription the server never heard of would only confuse later visits.
+    // A subscription the server never heard of would only confuse later visits.
     await created?.unsubscribe().catch(() => false);
+    return false;
+  }
+}
+
+// ---- turning reminders on --------------------------------------------------------------------
+
+/**
+ * Asks for permission, subscribes and tells the Worker. Call it directly from the click that
+ * chose the frequency: the permission request must happen inside the user gesture, before any await.
+ * Without an hour, keeps the one saved here, or the default.
+ */
+export async function enableReminders(
+  frequency: ReminderFrequency,
+  hour: number = readStoredReminders()?.hour ?? DEFAULT_REMINDER_HOUR,
+): Promise<EnableResult> {
+  const permissionRequest = Notification.requestPermission();
+  let permission: NotificationPermission;
+  try {
+    permission = await permissionRequest;
+  } catch {
     return "failed";
   }
+  if (permission === "denied") return "denied";
+  if (permission !== "granted") return "dismissed";
+  return (await saveDevice(frequency, hour)) ? "enabled" : "failed";
+}
+
+/**
+ * Moves reminders that are already on to another hour, with one request. The Worker counts
+ * every write against a small daily limit, so call this once per confirmed change.
+ */
+export async function changeReminderHour(hour: number): Promise<HourResult> {
+  const frequency = readStoredReminders()?.frequency;
+  if (!frequency || !isReminderHour(hour) || Notification.permission !== "granted") return "failed";
+  return (await saveDevice(frequency, hour)) ? "saved" : "failed";
 }
 
 // ---- turning reminders off -------------------------------------------------------------------
@@ -198,6 +224,7 @@ export async function disableReminders(): Promise<void> {
   await subscription?.unsubscribe().catch(() => false);
   writeStoredReminders({
     frequency: null,
+    hour: stored?.hour ?? DEFAULT_REMINDER_HOUR,
     endpoint: null,
     timeZone: stored?.timeZone ?? currentTimeZone(),
     locale: stored?.locale ?? pageLocale(),
@@ -260,7 +287,7 @@ export async function syncReminders(): Promise<void> {
       locale === state.locale && account === state.account &&
       Date.now() - state.confirmedAt < CONFIRM_EVERY_MS;
     if (unchanged) return;
-    await send("PUT", "", requestBody(active, state.frequency, timeZone, locale), headers);
+    await send("PUT", "", requestBody(active, state.frequency, state.hour, timeZone, locale), headers);
     writeStoredReminders({ ...state, endpoint: active.endpoint, timeZone, locale, account, confirmedAt: Date.now() });
   } catch {
     // Offline or the Worker is down: try again on the next visit.

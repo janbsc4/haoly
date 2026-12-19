@@ -1,5 +1,6 @@
+import { DEFAULT_REMINDER_HOUR } from "../../shared/reminderHour";
 import type { ReminderFrequency } from "../../shared/reminders";
-import { firstReminder, nextReminder } from "./reminderSchedule";
+import { firstReminder, movedReminder, nextReminder } from "./reminderSchedule";
 
 /** The part of the Durable Object SQL API this store uses. */
 export interface Sql {
@@ -16,6 +17,8 @@ export interface StoredReminder {
 }
 
 export interface ReminderWrite extends StoredReminder {
+  /** Local hour, 0 to 23. Null keeps the stored hour, or the default for a new device. */
+  hour: number | null;
   /** HMAC of the Firebase uid, only when a valid token came with the request. */
   owner: string | null;
   /** Keyed hash of the network address; the raw address is never stored. */
@@ -63,7 +66,23 @@ const SCHEMA = [
   )`,
 ];
 
+/**
+ * Columns added after the table went live. CREATE TABLE IF NOT EXISTS leaves an existing
+ * table alone, so each is added here when missing, with a default that keeps old rows as they were.
+ */
+const ADDED_COLUMNS: Array<[name: string, definition: string]> = [
+  ["hour", `INTEGER NOT NULL DEFAULT ${DEFAULT_REMINDER_HOUR}`],
+];
+
+function migrate(sql: Sql): void {
+  for (const statement of SCHEMA) sql.exec(statement);
+  const existing = new Set(sql.exec("PRAGMA table_info(reminders)").toArray().map((column) => column.name));
+  for (const [name, definition] of ADDED_COLUMNS)
+    if (!existing.has(name)) sql.exec(`ALTER TABLE reminders ADD COLUMN ${name} ${definition}`);
+}
+
 interface Row extends StoredReminder {
+  hour: number;
   weekday: number | null;
   nextSendAt: number;
 }
@@ -76,13 +95,14 @@ function toRow(raw: Record<string, unknown>): Row {
     frequency: raw.frequency as ReminderFrequency,
     timeZone: raw.time_zone as string,
     locale: raw.locale as "es" | "en",
+    hour: raw.hour as number,
     weekday: raw.weekday as number | null,
     nextSendAt: raw.next_send_at as number,
   };
 }
 
 const COLUMNS =
-  "endpoint, p256dh, auth, frequency, time_zone, locale, weekday, next_send_at";
+  "endpoint, p256dh, auth, frequency, time_zone, locale, hour, weekday, next_send_at";
 
 export class ReminderStore {
   constructor(
@@ -90,7 +110,7 @@ export class ReminderStore {
     private limits: StoreLimits,
     private now: () => number = Date.now,
   ) {
-    for (const statement of SCHEMA) sql.exec(statement);
+    migrate(sql);
   }
 
   /** Creates or replaces a subscription. Everything here is synchronous, so it is atomic. */
@@ -119,12 +139,19 @@ export class ReminderStore {
       (used ?? 0) + 1,
     );
 
+    // Versions of the app from before the hour existed send none: keep what the learner chose.
+    const hour = write.hour ?? existing?.hour ?? DEFAULT_REMINDER_HOUR;
     let schedule: { nextSendAt: number; weekday: number | null };
     if (!existing || existing.frequency !== write.frequency) {
-      schedule = firstReminder(now, write.frequency, write.timeZone);
+      schedule = firstReminder(now, write.frequency, write.timeZone, hour);
     } else if (existing.timeZone !== write.timeZone) {
       schedule = {
-        nextSendAt: nextReminder(now, write.frequency, existing.weekday, write.timeZone),
+        nextSendAt: nextReminder(now, write.frequency, existing.weekday, write.timeZone, hour),
+        weekday: existing.weekday,
+      };
+    } else if (existing.hour !== hour) {
+      schedule = {
+        nextSendAt: movedReminder(now, existing.nextSendAt, write.frequency, existing.weekday, write.timeZone, hour),
         weekday: existing.weekday,
       };
     } else {
@@ -132,17 +159,18 @@ export class ReminderStore {
       schedule = { nextSendAt: existing.nextSendAt, weekday: existing.weekday };
     }
     this.sql.exec(
-      `INSERT INTO reminders (${COLUMNS}, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO reminders (${COLUMNS}, owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (endpoint) DO UPDATE SET
          p256dh = excluded.p256dh, auth = excluded.auth, frequency = excluded.frequency,
-         time_zone = excluded.time_zone, locale = excluded.locale, weekday = excluded.weekday,
-         next_send_at = excluded.next_send_at, owner = excluded.owner`,
+         time_zone = excluded.time_zone, locale = excluded.locale, hour = excluded.hour,
+         weekday = excluded.weekday, next_send_at = excluded.next_send_at, owner = excluded.owner`,
       write.endpoint,
       write.p256dh,
       write.auth,
       write.frequency,
       write.timeZone,
       write.locale,
+      hour,
       schedule.weekday,
       schedule.nextSendAt,
       write.owner,
@@ -183,7 +211,7 @@ export class ReminderStore {
     for (const row of due) {
       let next: number;
       try {
-        next = nextReminder(now, row.frequency, row.weekday, row.timeZone);
+        next = nextReminder(now, row.frequency, row.weekday, row.timeZone, row.hour);
       } catch {
         this.cancel(row.endpoint);
         summary.removed += 1;

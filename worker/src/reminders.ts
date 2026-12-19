@@ -146,6 +146,7 @@ export async function handleReminders(
       frequency,
       timeZone,
       locale,
+      hour: parsed.data.hour ?? null,
       owner,
       networkKey: await keyedHash(config.privateKey.trim(), NETWORK_LABEL, ip),
     });
