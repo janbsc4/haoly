@@ -8,7 +8,9 @@ import { REMINDERS_STATE_KEY, pushSupported, remindersConfigured } from "./remin
  * Notification.requestPermission is called only inside enableReminders, which the UI calls
  * straight from the learner's click on "Every day" or "Every week".
  */
-export const REMINDER_LOCAL_TIME = "19:00";
+// The server forgets a device when its push service calls it gone, even by mistake, and can't
+// tell the browser. Confirming now and then keeps "on" true; it never moves the next reminder.
+const CONFIRM_EVERY_MS = 3 * 24 * 60 * 60 * 1000;
 
 export type ReminderLocale = "es" | "en";
 
@@ -20,6 +22,8 @@ export interface StoredReminders {
   locale: ReminderLocale;
   /** Who the server was last told this device belongs to: a Firebase uid or "guest". */
   account: string;
+  /** When the server last accepted this device, in milliseconds. */
+  confirmedAt: number;
   /** Endpoints the server may still hold although this browser already unsubscribed. */
   pendingDeletions: string[];
 }
@@ -42,7 +46,8 @@ export function readStoredReminders(): StoredReminders | null {
     const raw = window.localStorage.getItem(REMINDERS_STATE_KEY);
     if (raw === null) return memoryState;
     const value = JSON.parse(raw) as Partial<StoredReminders>;
-    if (typeof value.timeZone === "string" && typeof value.account === "string" && Array.isArray(value.pendingDeletions)) {
+    if (typeof value.timeZone === "string" && typeof value.account === "string" &&
+      typeof value.confirmedAt === "number" && Array.isArray(value.pendingDeletions)) {
       return value as StoredReminders;
     }
   } catch {
@@ -159,6 +164,7 @@ export async function enableReminders(frequency: ReminderFrequency): Promise<Ena
       timeZone,
       locale,
       account,
+      confirmedAt: Date.now(),
       pendingDeletions: previous?.pendingDeletions ?? [],
     });
     return "enabled";
@@ -196,6 +202,7 @@ export async function disableReminders(): Promise<void> {
     timeZone: stored?.timeZone ?? currentTimeZone(),
     locale: stored?.locale ?? pageLocale(),
     account: stored?.account ?? "guest",
+    confirmedAt: 0,
     pendingDeletions: [...pending],
   });
 }
@@ -216,8 +223,8 @@ async function retryPendingDeletions(state: StoredReminders): Promise<StoredRemi
 
 /**
  * Call once the account is known and whenever it or the language changes. Quietly re-sends the
- * device only when the endpoint, time zone, locale or account changed since the last accepted
- * request, and turns reminders off locally when the browser permission was revoked.
+ * device when the endpoint, time zone, locale or account changed since the last accepted request,
+ * or that was a few days ago, and turns reminders off locally when the browser permission was revoked.
  */
 export async function syncReminders(): Promise<void> {
   if (!remindersConfigured() || !pushSupported()) return;
@@ -250,10 +257,11 @@ export async function syncReminders(): Promise<void> {
       applicationServerKey: urlBase64ToBytes(vapidKey() ?? ""),
     }));
     const unchanged = active.endpoint === state.endpoint && timeZone === state.timeZone &&
-      locale === state.locale && account === state.account;
+      locale === state.locale && account === state.account &&
+      Date.now() - state.confirmedAt < CONFIRM_EVERY_MS;
     if (unchanged) return;
     await send("PUT", "", requestBody(active, state.frequency, timeZone, locale), headers);
-    writeStoredReminders({ ...state, endpoint: active.endpoint, timeZone, locale, account });
+    writeStoredReminders({ ...state, endpoint: active.endpoint, timeZone, locale, account, confirmedAt: Date.now() });
   } catch {
     // Offline or the Worker is down: try again on the next visit.
   }

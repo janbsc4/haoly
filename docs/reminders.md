@@ -37,7 +37,7 @@ A Cron Trigger runs every five minutes and `scheduled()` hands over to the `Stud
 
 * The next send time is stored before the network call. A repeated or overlapping run can therefore skip a reminder but never send one twice.
 * A reminder more than three hours overdue is advanced without sending, so an outage never causes a push in the middle of the night.
-* `404` and `410` delete the subscription. Any other failure keeps it for its next occurrence. One failing endpoint does not stop the batch, and each send times out after eight seconds.
+* `404` and `410` delete the subscription. The browser confirms its registration every three days of use, so a device dropped by mistake comes back. Any other failure keeps it for its next occurrence. One failing endpoint does not stop the batch, and each send times out after eight seconds.
 * Messages carry `TTL: 14400`, `Urgency: normal`, and one `Topic`, so an undelivered reminder is replaced by the next. Nothing logs an endpoint.
 
 ## What is stored

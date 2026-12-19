@@ -222,6 +222,19 @@ describe("study reminders client", () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it("confirms the device every few days, in case the server lost it", async () => {
+      await remindersOn();
+      const days = (count: number) => Date.now() + count * 24 * 60 * 60 * 1000;
+      const [soon, later] = [days(2), days(4)];
+      vi.spyOn(Date, "now").mockReturnValue(soon);
+      await syncReminders();
+      expect(fetchMock).not.toHaveBeenCalled();
+      vi.mocked(Date.now).mockReturnValue(later);
+      await syncReminders();
+      await syncReminders();
+      expect(requests(fetchMock)).toEqual([expect.objectContaining({ method: "PUT", body: expect.objectContaining({ frequency: "daily" }) })]);
+    });
+
     it("re-sends quietly when the endpoint changed", async () => {
       const browser = await remindersOn();
       browser.subscribeExisting("https://push.test/device-2");

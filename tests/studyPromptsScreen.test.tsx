@@ -249,7 +249,7 @@ describe("study prompts in the study screen", () => {
     setBrowser({ userAgent: desktopChrome, touch: false, push: true });
     vi.stubGlobal("Notification", Object.assign(function () {}, { permission: "granted" }));
     window.localStorage.setItem("yuwenke:reminders:v1", JSON.stringify({
-      frequency: "weekly", endpoint: "https://push.test/1", timeZone: "UTC", locale: "es", account: "guest", pendingDeletions: [],
+      frequency: "weekly", endpoint: "https://push.test/1", timeZone: "UTC", locale: "es", account: "guest", confirmedAt: Date.now(), pendingDeletions: [],
     }));
     const user = userEvent.setup();
     renderApp();
