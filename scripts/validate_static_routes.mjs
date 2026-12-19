@@ -191,6 +191,28 @@ export function validateLocalizedLandingRouteHtml(html, locale) {
   }
 }
 
+/** The privacy policy is public and linked from sign-up, so it must be indexable, canonical and bilingual-linked. */
+export function validatePrivacyRouteHtml(html, locale) {
+  const { site, base } = siteAndBase();
+  const route = `${base}${locale}/privacy/`;
+  const document = new JSDOM(html).window.document;
+  if (document.documentElement.lang !== locale) {
+    throw new Error(`${route} tiene html[lang] = ${document.documentElement.lang}; se esperaba ${locale}.`);
+  }
+  requireAttribute(document, 'link[rel="canonical"]', "href", `${site}${route}`, route);
+  requireAttribute(document, 'link[rel="alternate"][hreflang="x-default"]', "href", `${site}${base}`, route);
+  for (const alternate of Object.keys(expectedMetadata)) {
+    requireAttribute(document, `link[rel="alternate"][hreflang="${alternate}"]`, "href", `${site}${base}${alternate}/privacy/`, route);
+  }
+  singleElement(document, "h1", route);
+  if (document.querySelector('meta[name="robots"][content*="noindex"]')) {
+    throw new Error(`${route} no debe llevar noindex.`);
+  }
+  if (/@[\w-]+\.[a-z]{2,}/i.test(document.body.textContent ?? "")) {
+    throw new Error(`${route} no debe mostrar direcciones de correo personales.`);
+  }
+}
+
 export function validateAppEntryRouteHtml(html, segment = APP_SEGMENT) {
   const { site, base } = siteAndBase();
   const route = `${base}${segment}/`;
@@ -293,6 +315,12 @@ export async function validateStaticRoutes(distDirectory = resolve("dist")) {
     Object.keys(expectedMetadata).map(async (locale) => {
       const html = await readFile(resolve(distDirectory, locale, "index.html"), "utf8");
       validateLocalizedLandingRouteHtml(html, locale);
+    }),
+  );
+  await Promise.all(
+    Object.keys(expectedMetadata).map(async (locale) => {
+      const html = await readFile(resolve(distDirectory, locale, "privacy", "index.html"), "utf8");
+      validatePrivacyRouteHtml(html, locale);
     }),
   );
   const appEntryHtml = await readFile(resolve(distDirectory, APP_SEGMENT, "index.html"), "utf8");
