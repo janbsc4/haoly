@@ -1,0 +1,322 @@
+import { useEffect, useId, useState, type ReactNode } from "react";
+
+import { requestNativeInstall, type InstallKind } from "../lib/homeScreen";
+import {
+  disableReminders,
+  enableReminders,
+  type EnableResult,
+} from "../lib/reminders";
+import { storedReminderFrequency } from "../lib/remindersSupport";
+import { studyPromptMessages } from "../lib/studyPromptMessages";
+import type { StudyPrompt } from "../lib/studyPrompts";
+import type { Locale } from "../types";
+import { AppIcon } from "./AppIcon";
+import { Modal } from "./Modal";
+import "../styles/study-prompts.css";
+
+type Frequency = "daily" | "weekly";
+
+interface BannerProps {
+  prompt: StudyPrompt;
+  locale: Locale;
+  installKind: InstallKind;
+  onClose: (prompt: StudyPrompt) => void;
+  onShowInstallSteps: () => void;
+}
+
+/** A quiet in-flow invitation above the card. It never takes focus; its live region announces it politely. */
+export function PromptBanner({ prompt, locale, installKind, onClose, onShowInstallSteps }: BannerProps) {
+  // The live region exists before its text does, so screen readers announce the arrival.
+  const [revealed, setRevealed] = useState(false);
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => setRevealed(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+  const closeLabel = studyPromptMessages[locale][prompt === "install" ? "install" : "reminders"].close;
+
+  return (
+    <div className="study-prompt" role="status" aria-live="polite" data-study-prompt={prompt}>
+      {revealed ? (
+        prompt === "install" ? (
+          <InstallInvitation
+            locale={locale}
+            installKind={installKind}
+            onClose={() => onClose("install")}
+            onShowSteps={() => {
+              onShowInstallSteps();
+              onClose("install");
+            }}
+            closeLabel={closeLabel}
+          />
+        ) : (
+          <ReminderQuestion locale={locale} onClose={() => onClose("reminders")} closeLabel={closeLabel} />
+        )
+      ) : null}
+    </div>
+  );
+}
+
+function CloseButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="study-prompt__close" aria-label={label} onClick={onClick}>
+      <AppIcon name="close" />
+    </button>
+  );
+}
+
+function InstallInvitation({
+  locale, installKind, onClose, onShowSteps, closeLabel,
+}: {
+  locale: Locale;
+  installKind: InstallKind;
+  onClose: () => void;
+  onShowSteps: () => void;
+  closeLabel: string;
+}) {
+  const copy = studyPromptMessages[locale].install;
+  const native = installKind === "native";
+  return (
+    <section className="study-prompt__card" aria-labelledby="study-prompt-title">
+      <img src={`${import.meta.env.BASE_URL}haoly-mark.png`} alt="" width="36" height="36" />
+      <div className="study-prompt__text">
+        <strong id="study-prompt-title">{copy.title}</strong>
+        <span>{copy.body}</span>
+      </div>
+      <button
+        type="button"
+        className="button button-small button-primary"
+        aria-haspopup={native ? undefined : "dialog"}
+        onClick={() => {
+          if (!native) {
+            onShowSteps();
+            return;
+          }
+          // The browser only opens its window from a tap, so this call stays inside the click.
+          void requestNativeInstall().then(onClose);
+        }}
+      >
+        {native ? copy.nativeButton : copy.stepsButton}
+      </button>
+      <CloseButton label={closeLabel} onClick={onClose} />
+    </section>
+  );
+}
+
+type ReminderOutcome = "idle" | "saving" | EnableResult | "never";
+
+function ReminderQuestion({ locale, onClose, closeLabel }: { locale: Locale; onClose: () => void; closeLabel: string }) {
+  const copy = studyPromptMessages[locale].reminders;
+  const [outcome, setOutcome] = useState<ReminderOutcome>("idle");
+  const [chosen, setChosen] = useState<Frequency | null>(null);
+
+  const choose = (frequency: Frequency) => {
+    setChosen(frequency);
+    setOutcome("saving");
+    // enableReminders asks for permission before its first await, so it runs inside this click.
+    void enableReminders(frequency).then((result) => {
+      if (result === "dismissed") onClose();
+      else setOutcome(result);
+    });
+  };
+
+  const message =
+    outcome === "enabled" && chosen ? copy.enabled(chosen)
+      : outcome === "denied" ? copy.denied
+        : outcome === "failed" ? copy.failed
+          : outcome === "saving" ? copy.saving
+            : null;
+
+  return (
+    <section className="study-prompt__card study-prompt__card--reminders" aria-labelledby="study-prompt-title">
+      <div className="study-prompt__text">
+        <strong id="study-prompt-title">{copy.title}</strong>
+        <span>{message ?? copy.body}</span>
+      </div>
+      {outcome === "idle" || outcome === "failed" ? (
+        <div className="study-prompt__actions">
+          <button type="button" className="button button-small button-primary" onClick={() => choose("daily")}>
+            {outcome === "failed" && chosen === "daily" ? copy.retry : copy.daily}
+          </button>
+          <button type="button" className="button button-small button-secondary" onClick={() => choose("weekly")}>
+            {outcome === "failed" && chosen === "weekly" ? copy.retry : copy.weekly}
+          </button>
+          <button type="button" className="text-button" onClick={onClose}>{copy.never}</button>
+        </div>
+      ) : null}
+      <CloseButton label={closeLabel} onClick={onClose} />
+    </section>
+  );
+}
+
+// ---- dialogs ---------------------------------------------------------------------------------
+
+export type PromptDialogKind = "install" | "reminders";
+
+interface DialogsProps {
+  dialog: PromptDialogKind | null;
+  locale: Locale;
+  installKind: InstallKind;
+  signedIn: boolean;
+  onClose: () => void;
+  onSignIn: () => void;
+  /** The learner chose from the account menu, so the study-screen question is no longer needed. */
+  onRemindersHandled: () => void;
+}
+
+export function PromptDialogs({ dialog, locale, installKind, signedIn, onClose, onSignIn, onRemindersHandled }: DialogsProps) {
+  if (dialog === "install") {
+    return <InstallStepsDialog locale={locale} installKind={installKind} signedIn={signedIn} onClose={onClose} onSignIn={onSignIn} />;
+  }
+  if (dialog === "reminders") {
+    return <ReminderSettingsDialog locale={locale} onClose={onClose} onHandled={onRemindersHandled} />;
+  }
+  return null;
+}
+
+function DialogShell({ className, title, titleId, onClose, children }: {
+  className: string;
+  title: string;
+  titleId: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Modal className={`prompt-dialog ${className}`} labelledBy={titleId} onDismiss={onClose}>
+      <h2 id={titleId}>{title}</h2>
+      {children}
+    </Modal>
+  );
+}
+
+function InstallStepsDialog({ locale, installKind, signedIn, onClose, onSignIn }: {
+  locale: Locale;
+  installKind: InstallKind;
+  signedIn: boolean;
+  onClose: () => void;
+  onSignIn: () => void;
+}) {
+  const copy = studyPromptMessages[locale].install;
+  const titleId = useId();
+  const ios = installKind === "ios";
+  // Installed iPhone and iPad apps keep their own storage, so progress must be safe in an account first.
+  const [warned, setWarned] = useState(ios && !signedIn);
+
+  if (warned) {
+    return (
+      <DialogShell className="install-dialog" title={copy.ios.guestTitle} titleId={titleId} onClose={onClose}>
+        <p>{copy.ios.guestBody}</p>
+        <div className="prompt-dialog__actions">
+          <button type="button" className="button button-primary" onClick={() => { onClose(); onSignIn(); }}>
+            {copy.ios.signInFirst}
+          </button>
+          <button type="button" className="text-button" onClick={() => setWarned(false)}>{copy.ios.continueAnyway}</button>
+        </div>
+      </DialogShell>
+    );
+  }
+
+  const steps = ios ? copy.ios.steps : copy.android.steps;
+  const icons = ios ? [<ShareIcon key="s" />, <AddToHomeIcon key="a" />, <AddPill key="p" label={locale === "es" ? "Añadir" : "Add"} />]
+    : [<MenuDotsIcon key="m" />, <AddToHomeIcon key="a" />, <CheckIcon key="c" />];
+  return (
+    <DialogShell className="install-dialog" title={copy.dialogTitle} titleId={titleId} onClose={onClose}>
+      {ios && signedIn ? <p className="prompt-dialog__note">{copy.ios.signedInBody}</p> : null}
+      <ol className="install-steps">
+        {steps.map((step, index) => (
+          <li key={step}>
+            <span className="install-steps__icon" aria-hidden="true">{icons[index]}</span>
+            <span>{step}</span>
+          </li>
+        ))}
+      </ol>
+      {ios ? <p className="prompt-dialog__hint">{copy.ios.shareNote}</p> : null}
+      <div className="prompt-dialog__actions">
+        <button type="button" className="button button-primary" onClick={onClose}>{copy.done}</button>
+      </div>
+    </DialogShell>
+  );
+}
+
+function ReminderSettingsDialog({ locale, onClose, onHandled }: { locale: Locale; onClose: () => void; onHandled: () => void }) {
+  const copy = studyPromptMessages[locale].reminders;
+  const titleId = useId();
+  const [selected, setSelected] = useState<Frequency | "off">(() => storedReminderFrequency() ?? "off");
+  const [status, setStatus] = useState<"idle" | "saving" | "enabled" | "disabled" | "denied" | "failed">("idle");
+  const blocked = typeof Notification !== "undefined" && Notification.permission === "denied" && selected === "off";
+
+  const choose = (choice: Frequency | "off") => {
+    if (choice === selected && status !== "failed") return;
+    setStatus("saving");
+    onHandled();
+    if (choice === "off") {
+      void disableReminders().then(() => {
+        setSelected("off");
+        setStatus("disabled");
+      });
+      return;
+    }
+    // Asked inside this click, before any await, as browsers require.
+    void enableReminders(choice).then((result) => {
+      if (result === "enabled") {
+        setSelected(choice);
+        setStatus("enabled");
+      } else {
+        setStatus(result === "denied" ? "denied" : result === "dismissed" ? "idle" : "failed");
+      }
+    });
+  };
+
+  const message =
+    status === "enabled" && selected !== "off" ? copy.enabled(selected)
+      : status === "disabled" ? copy.disabled
+        : status === "denied" || blocked ? copy.denied
+          : status === "failed" ? copy.failed
+            : status === "saving" ? copy.saving
+              : null;
+  const options: Array<[Frequency | "off", string]> = [["daily", copy.daily], ["weekly", copy.weekly], ["off", copy.off]];
+
+  return (
+    <DialogShell className="reminders-dialog" title={copy.dialogTitle} titleId={titleId} onClose={onClose}>
+      <p>{copy.dialogBody}</p>
+      <div className="reminder-options" role="radiogroup" aria-label={copy.dialogTitle}>
+        {options.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={selected === value}
+            disabled={status === "saving"}
+            className="reminder-option"
+            onClick={() => choose(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="prompt-dialog__status" role="status" aria-live="polite">{message}</p>
+      <div className="prompt-dialog__actions">
+        <button type="button" className="button button-primary" onClick={onClose}>{studyPromptMessages[locale].install.done}</button>
+      </div>
+    </DialogShell>
+  );
+}
+
+// ---- small illustrations ---------------------------------------------------------------------
+
+const icon = { width: 28, height: 28, viewBox: "0 0 28 28", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+
+function ShareIcon() {
+  return <svg {...icon}><path d="M14 18V4M9.5 8.5 14 4l4.5 4.5" /><path d="M9 12H7a1.5 1.5 0 0 0-1.5 1.5v9A1.5 1.5 0 0 0 7 24h14a1.5 1.5 0 0 0 1.5-1.5v-9A1.5 1.5 0 0 0 21 12h-2" /></svg>;
+}
+function AddToHomeIcon() {
+  return <svg {...icon}><rect x="4.5" y="4.5" width="19" height="19" rx="4.5" /><path d="M14 9.5v9M9.5 14h9" /></svg>;
+}
+function MenuDotsIcon() {
+  return <svg {...icon}><circle cx="14" cy="7" r="1.4" fill="currentColor" /><circle cx="14" cy="14" r="1.4" fill="currentColor" /><circle cx="14" cy="21" r="1.4" fill="currentColor" /></svg>;
+}
+function CheckIcon() {
+  return <svg {...icon}><circle cx="14" cy="14" r="10" /><path d="m9.5 14.2 3.2 3.2 5.8-6.4" /></svg>;
+}
+function AddPill({ label }: { label: string }) {
+  return <span className="install-steps__pill">{label}</span>;
+}

@@ -1,93 +1,172 @@
 export const HOME_SCREEN_HINT_DISMISSED_KEY = "yuwenke:home-screen-hint-dismissed:v1";
 
+/**
+ * How this browser can add Haoly to the home screen.
+ * - installed: already running as an installed app
+ * - native: the browser handed us its own install window (feature detection, no browser names)
+ * - ios: iPhone or iPad browsers, which only offer the Share menu
+ * - android-menu: Firefox on Android, which installs from its own menu
+ * - none: in-app browsers, webviews and everything else
+ */
+export type InstallKind = "installed" | "native" | "ios" | "android-menu" | "none";
+
+export interface InstallState {
+  kind: InstallKind;
+  /** The learner closed the invitation or declined the native window before. */
+  dismissed: boolean;
+}
+
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-/** Promote installation only where the browser and installed app share sign-in storage. */
-export function initHomeScreenHint(element: HTMLElement): (() => void) | undefined {
-  const isAndroidChrome = /Android/.test(navigator.userAgent) && /Chrome\//.test(navigator.userAgent) &&
-    !/EdgA|OPR|SamsungBrowser|; wv\)/.test(navigator.userAgent);
-  // iOS Home Screen apps isolate the localStorage used by Firebase sign-in.
-  if (!isAndroidChrome || window.matchMedia?.("(display-mode: standalone)").matches) return;
+export interface InstallEnvironment {
+  userAgent: string;
+  maxTouchPoints: number;
+  displayModeStandalone: boolean;
+  navigatorStandalone: boolean;
+  nativePromptCaptured: boolean;
+  installedDuringVisit: boolean;
+}
 
+// Facebook, Instagram, Line, TikTok, WeChat and similar embedded browsers cannot add apps to the home screen.
+const IN_APP_BROWSER = /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|TikTok|musical_ly|Snapchat|Twitter|GSA\/|; wv\)|LinkedInApp|Pinterest/;
+
+/** Pure decision: which installation route this browser offers. */
+export function detectInstallKind(env: InstallEnvironment): InstallKind {
+  const { userAgent: ua } = env;
+  if (env.installedDuringVisit || env.displayModeStandalone || env.navigatorStandalone) return "installed";
+  if (IN_APP_BROWSER.test(ua)) return "none";
+  if (env.nativePromptCaptured) return "native";
+  // iPadOS 13+ reports a Mac; only touch hardware tells it apart.
+  const appleTouch = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && env.maxTouchPoints > 1);
+  // Webviews omit the Safari token; Firefox and Edge on iOS cannot add to the Home Screen.
+  if (appleTouch && /Safari\//.test(ua) && !/FxiOS|EdgiOS|OPiOS/.test(ua)) return "ios";
+  if (/Android/.test(ua) && /Firefox\//.test(ua)) return "android-menu";
+  return "none";
+}
+
+let captured: BeforeInstallPromptEvent | null = null;
+let installedDuringVisit = false;
+let listening = false;
+const listeners = new Set<() => void>();
+// Used when the browser blocks localStorage, so a dismissal still lasts for the visit.
+let memoryDismissed = false;
+let snapshot: InstallState = { kind: "none", dismissed: false };
+
+function readDismissed(): boolean {
   try {
-    if (window.localStorage.getItem(HOME_SCREEN_HINT_DISMISSED_KEY) === "1") return;
+    return window.localStorage.getItem(HOME_SCREEN_HINT_DISMISSED_KEY) === "1" || memoryDismissed;
   } catch {
-    // Installation help still works when the browser blocks storage.
+    return memoryDismissed;
   }
+}
 
-  const dismissButton = element.querySelector<HTMLButtonElement>("[data-home-screen-dismiss]");
-  const installButtons = element.querySelectorAll<HTMLButtonElement>("[data-home-screen-install]");
-  const syncLanguage = () => {
-    const locale = document.documentElement.lang === "es" ? "es" : "en";
-    for (const copy of element.querySelectorAll<HTMLElement>("[data-home-screen-lang]")) {
-      copy.hidden = copy.dataset.homeScreenLang !== locale;
-    }
-    dismissButton?.setAttribute(
-      "aria-label",
-      locale === "es" ? "Cerrar sugerencia" : "Dismiss suggestion",
-    );
+function currentEnvironment(): InstallEnvironment {
+  return {
+    userAgent: navigator.userAgent,
+    maxTouchPoints: navigator.maxTouchPoints ?? 0,
+    displayModeStandalone: window.matchMedia?.("(display-mode: standalone)").matches ?? false,
+    navigatorStandalone: (navigator as Navigator & { standalone?: boolean }).standalone === true,
+    nativePromptCaptured: captured !== null,
+    installedDuringVisit,
   };
-  syncLanguage();
-  const observer = new MutationObserver(syncLanguage);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
-  element.hidden = true;
+}
 
-  let deferredPrompt: BeforeInstallPromptEvent | null = null;
-  let dismissed = false;
-  let installed = false;
-  let installing = false;
-  const dismiss = () => {
-    dismissed = true;
-    deferredPrompt = null;
-    element.hidden = true;
-    try {
-      window.localStorage.setItem(HOME_SCREEN_HINT_DISMISSED_KEY, "1");
-    } catch {
-      // Dismiss for this page even when the preference cannot be saved.
-    }
-  };
-  const installReady = (event: Event) => {
+function refresh() {
+  const next: InstallState = { kind: detectInstallKind(currentEnvironment()), dismissed: readDismissed() };
+  if (next.kind === snapshot.kind && next.dismissed === snapshot.dismissed) return;
+  snapshot = next;
+  for (const listener of listeners) listener();
+}
+
+/**
+ * Chrome-family browsers can fire `beforeinstallprompt` before React hydrates, so the study page
+ * calls this from a tiny script. Safe to call more than once.
+ */
+export function captureInstallEvents(): void {
+  if (listening || typeof window === "undefined") return;
+  listening = true;
+  window.addEventListener("beforeinstallprompt", (event) => {
+    // Keep the event for the learner's tap; the browser would otherwise show its own mini-bar.
     event.preventDefault();
-    if (dismissed || installed || installing) return;
-    deferredPrompt = event as BeforeInstallPromptEvent;
-    element.hidden = false;
-  };
-  const appInstalled = () => {
-    installed = true;
-    deferredPrompt = null;
-    element.hidden = true;
-  };
-  const install = async () => {
-    const prompt = deferredPrompt;
-    if (!prompt) return;
-    // Chrome's event can be used once, and the dialog must follow a user click.
-    deferredPrompt = null;
-    installing = true;
-    element.hidden = true;
-    try {
-      await prompt.prompt();
-      const choice = await prompt.userChoice;
-      if (choice.outcome === "dismissed") dismiss();
-      else appInstalled();
-    } catch {
-      // Wait for a new readiness event if Chrome cannot open this dialog.
-    } finally {
-      installing = false;
+    captured = event as BeforeInstallPromptEvent;
+    refresh();
+  });
+  window.addEventListener("appinstalled", () => {
+    captured = null;
+    installedDuringVisit = true;
+    refresh();
+  });
+  refresh();
+}
+
+export function subscribeToInstallState(listener: () => void): () => void {
+  captureInstallEvents();
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function getInstallState(): InstallState {
+  // Idempotent; makes the first read accurate even before anything subscribed.
+  captureInstallEvents();
+  return snapshot;
+}
+
+export const SERVER_INSTALL_STATE: InstallState = { kind: "none", dismissed: false };
+
+/** Remember that the learner closed the invitation or declined the native window. */
+export function rememberInstallDismissed(): void {
+  memoryDismissed = true;
+  try {
+    window.localStorage.setItem(HOME_SCREEN_HINT_DISMISSED_KEY, "1");
+  } catch {
+    // The dismissal still holds for this visit.
+  }
+  refresh();
+}
+
+/** Phones and tablets, where an installed app is most useful; computers use the account menu. */
+export function isPhoneOrTablet(): boolean {
+  return window.matchMedia?.("(pointer: coarse)").matches ?? false;
+}
+
+export type NativeInstallResult = "accepted" | "dismissed" | "unavailable";
+
+/** Opens the browser's own install window. Must be called from a tap. */
+export async function requestNativeInstall(): Promise<NativeInstallResult> {
+  const event = captured;
+  if (!event) return "unavailable";
+  try {
+    await event.prompt();
+    const { outcome } = await event.userChoice;
+    if (outcome === "accepted") {
+      captured = null;
+      installedDuringVisit = true;
+      refresh();
+      return "accepted";
     }
-  };
-  const requestInstall = () => { void install(); };
-  dismissButton?.addEventListener("click", dismiss);
-  window.addEventListener("beforeinstallprompt", installReady);
-  window.addEventListener("appinstalled", appInstalled);
-  for (const button of installButtons) button.addEventListener("click", requestInstall);
-  return () => {
-    observer.disconnect();
-    dismissButton?.removeEventListener("click", dismiss);
-    window.removeEventListener("beforeinstallprompt", installReady);
-    window.removeEventListener("appinstalled", appInstalled);
-    for (const button of installButtons) button.removeEventListener("click", requestInstall);
-  };
+    rememberInstallDismissed();
+    return "dismissed";
+  } catch {
+    // A used or revoked event cannot open the window again; wait for a fresh one.
+    captured = null;
+    refresh();
+    return "unavailable";
+  }
+}
+
+/** Test hook: forget everything captured in this module instance. */
+export function resetInstallStateForTests(): void {
+  captured = null;
+  installedDuringVisit = false;
+  memoryDismissed = false;
+  snapshot = { kind: "none", dismissed: false };
+  listeners.clear();
+}
+
+/** Test hook: recompute after changing the simulated browser. */
+export function refreshInstallStateForTests(): void {
+  refresh();
 }

@@ -57,6 +57,10 @@ import {
 import { useProgressSync } from "../hooks/useProgressSync";
 import { AppIcon } from "./AppIcon";
 import { Modal } from "./Modal";
+import { requestNativeInstall } from "../lib/homeScreen";
+import { remindersMenuAvailable } from "../lib/remindersSupport";
+import { studyPromptMenu } from "../lib/studyPromptMenu";
+import { useStudyPrompts } from "../lib/useStudyPrompts";
 import { StudyCard } from "./StudyCard";
 import { CardPackDialogs } from "./CardPackDialogs";
 import { CardPackBooster } from "./CardPackBooster";
@@ -70,6 +74,9 @@ interface FlashcardAppProps {
 
 const loadConversation = () => import("./Conversation");
 const Conversation = lazy(loadConversation);
+const loadStudyPrompts = () => import("./StudyPrompts");
+const PromptBanner = lazy(() => loadStudyPrompts().then((module) => ({ default: module.PromptBanner })));
+const PromptDialogs = lazy(() => loadStudyPrompts().then((module) => ({ default: module.PromptDialogs })));
 
 const PACK_OPENING_DURATION_MS = 1050;
 const PACK_TRIGGER_OPENING_DURATION_MS = 160;
@@ -234,6 +241,7 @@ export default function FlashcardApp({
   const [packOpening, setPackOpening] = useState(false);
   const [openedOutsideStudy, setOpenedOutsideStudy] = useState<CardPack | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [promptDialog, setPromptDialog] = useState<"install" | "reminders" | null>(null);
   const [queue, setQueue] = useState<StudyUnit[]>([]);
   const [queueIndex, setQueueIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -534,6 +542,26 @@ export default function FlashcardApp({
     [locale, chatOpen],
   );
 
+  const prompts = useStudyPrompts({
+    transitionKey: `${activeView}:${sessionNonce}:${queueIndex}:${completed}`,
+    ready: loaded && queueReady,
+    blocked: chatOpen || filterSheetOpen || helpOpen || loginOpen || voiceOpen || accountOpen ||
+      packsOpen || Boolean(packToConfirm) || resetConfirmOpen || promptDialog !== null,
+  });
+  const { recordMark } = prompts;
+  const promptBanner = prompts.prompt ? (
+    <Suspense fallback={null}>
+      <PromptBanner
+        prompt={prompts.prompt}
+        locale={locale}
+        installKind={prompts.install.kind}
+        onClose={prompts.closePrompt}
+        onShowInstallSteps={() => setPromptDialog("install")}
+      />
+    </Suspense>
+  ) : null;
+  const installMenuAvailable = ["native", "ios", "android-menu"].includes(prompts.install.kind);
+
   const advance = useCallback(() => {
     let nextIndex = queueIndex + 1;
     while (
@@ -596,8 +624,9 @@ export default function FlashcardApp({
         : "learning";
     setStatus(current.cardId, current.direction, status);
     setTally((value) => ({ ...value, primary: value.primary + 1 }));
+    recordMark();
     advance();
-  }, [activeView, advance, current, currentStatus, revealed, setStatus]);
+  }, [activeView, advance, current, currentStatus, recordMark, revealed, setStatus]);
 
   const chooseSecondary = useCallback(() => {
     if (!current || !revealed) return;
@@ -608,8 +637,9 @@ export default function FlashcardApp({
         : "known";
     setStatus(current.cardId, current.direction, status);
     setTally((value) => ({ ...value, secondary: value.secondary + 1 }));
+    recordMark();
     advance();
-  }, [activeView, advance, current, currentStatus, revealed, setStatus]);
+  }, [activeView, advance, current, currentStatus, recordMark, revealed, setStatus]);
 
   const skip = useCallback(() => {
     if (!current || activeView !== "study") return;
@@ -902,6 +932,32 @@ export default function FlashcardApp({
                       {m.account.promptPinyin}
                       <i className="menu-switch" aria-hidden="true" />
                     </button>
+                    {installMenuAvailable ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          if (prompts.install.kind === "native") void requestNativeInstall();
+                          else setPromptDialog("install");
+                        }}
+                      >
+                        {studyPromptMenu[locale].install}
+                      </button>
+                    ) : null}
+                    {remindersMenuAvailable() ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        aria-haspopup="dialog"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          setPromptDialog("reminders");
+                        }}
+                      >
+                        {studyPromptMenu[locale].reminders}
+                      </button>
+                    ) : null}
                     {SUPPORTED_LOCALES.length > 1 ? (
                       <div className="account-menu-locale" role="group" aria-label={m.localeSwitcher.aria}>
                         <span aria-hidden="true">{m.localeSwitcher.aria}</span>
@@ -1082,6 +1138,7 @@ export default function FlashcardApp({
             </div>
           ) : current && !completed ? (
             <>
+              {promptBanner}
               <div className="session-progress" aria-live="polite">
                 <div>
                   <span>
@@ -1145,6 +1202,8 @@ export default function FlashcardApp({
               </div>
             </>
           ) : completed ? (
+            <>
+            {promptBanner}
             <SessionSummary
               view={activeView}
               tally={tally}
@@ -1166,6 +1225,7 @@ export default function FlashcardApp({
               m={m}
               locale={locale}
             />
+            </>
           ) : (
             <EmptyState
               view={activeView}
@@ -1292,6 +1352,20 @@ export default function FlashcardApp({
             <p>{m.help.detailsAccount}</p>
           </div>
         </Modal>
+      ) : null}
+
+      {promptDialog ? (
+        <Suspense fallback={null}>
+          <PromptDialogs
+            dialog={promptDialog}
+            locale={locale}
+            installKind={prompts.install.kind}
+            signedIn={user !== null}
+            onClose={() => setPromptDialog(null)}
+            onSignIn={() => setLoginOpen(true)}
+            onRemindersHandled={() => prompts.closePrompt("reminders")}
+          />
+        </Suspense>
       ) : null}
 
       {loginOpen ? (
