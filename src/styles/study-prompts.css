@@ -229,9 +229,18 @@
 }
 
 @media (max-width: 480px) {
+  .study-prompt__card:not(.study-prompt__card--reminders) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  /* The title needs the room more than the logo does. */
+  .study-prompt__card > img {
+    display: none;
+  }
+
   .study-prompt__card {
     gap: 10px;
-    padding-left: 12px;
+    padding-left: 14px;
   }
 
   .prompt-dialog {
