@@ -457,7 +457,7 @@ export const englishById = new Map([
   ["FC443", ["to give / for (someone)", "As a verb it means “to give”; before a person and another verb it marks the recipient: 给妈妈打电话.", "Please give me a glass of water.", "verb;preposition;hsk2"]],
   ["FC444", ["to let / to make (someone do)", "让 + person + verb: to let or make someone do something.", "My mother doesn’t let me watch TV.", "verb;causative;hsk2"]],
   ["FC445", ["to want / to need / will", "To want or ask for something; before a verb it expresses need or a future action.", "I’d like a coffee.", "modal_verb;wish;hsk2"]],
-  ["FC446", ["because", "Introduces the cause; it often pairs with 所以: 因为…所以….", "Because it’s raining, I’m not going anymore.", "connector;cause;hsk2"]],
+  ["FC446", ["because", "Introduces the cause; it often pairs with 所以: 因为…所以…", "Because it’s raining, I’m not going anymore.", "connector;cause;hsk2"]],
   ["FC447", ["so / therefore", "Introduces the result; it can appear alone or after 因为.", "I was sick, so I didn’t go to class.", "connector;result;hsk2"]],
   ["FC448", ["but", "Introduces a contrast; in speech 可是 is also used.", "These clothes are very pretty, but too expensive.", "connector;contrast;hsk2"]],
   ["FC449", ["just / right away / then", "Stresses something specific or immediate: 就在旁边 “right next door”, 我就来 “coming!”.", "My home is right next door.", "adverb;emphasis;hsk2"]],

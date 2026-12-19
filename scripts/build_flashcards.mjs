@@ -478,7 +478,7 @@ const rows = [
   ["FC444", "palabra", "gramatica", "让", "ràng", "dejar / hacer que", "让 + persona + verbo: «dejar» o «hacer que» alguien haga algo.", "妈妈不让我看电视。", "Māma bú ràng wǒ kàn diànshì.", "Mi madre no me deja ver la tele.", "—", "verbo;causativo;hsk2"],
   ["FC445", "palabra", "gramatica", "要", "yào", "querer (algo) / necesitar / ir a", "Querer o pedir algo; delante de un verbo expresa necesidad o una acción futura.", "我要一杯咖啡。", "Wǒ yào yì bēi kāfēi.", "Quiero un café.", "—", "verbo_modal;deseo;hsk2"],
 
-  ["FC446", "palabra", "gramatica", "因为", "yīnwèi", "porque", "Introduce la causa; suele combinarse con 所以: 因为…所以….", "因为下雨，所以我不去了。", "Yīnwèi xià yǔ, suǒyǐ wǒ bú qù le.", "Como llueve, ya no voy.", "—", "conector;causa;hsk2"],
+  ["FC446", "palabra", "gramatica", "因为", "yīnwèi", "porque", "Introduce la causa; suele combinarse con 所以: 因为…所以…", "因为下雨，所以我不去了。", "Yīnwèi xià yǔ, suǒyǐ wǒ bú qù le.", "Como llueve, ya no voy.", "—", "conector;causa;hsk2"],
   ["FC447", "palabra", "gramatica", "所以", "suǒyǐ", "por eso / así que", "Introduce la consecuencia; puede ir solo o después de 因为.", "我生病了，所以没去上课。", "Wǒ shēngbìng le, suǒyǐ méi qù shàngkè.", "Me puse enfermo, así que no fui a clase.", "—", "conector;consecuencia;hsk2"],
   ["FC448", "palabra", "gramatica", "但是", "dànshì", "pero", "Introduce un contraste; en el habla también se usa 可是.", "这件衣服很漂亮，但是太贵了。", "Zhè jiàn yīfu hěn piàoliang, dànshì tài guì le.", "Esta ropa es muy bonita, pero es demasiado cara.", "—", "conector;contraste;hsk2"],
   ["FC449", "palabra", "gramatica", "就", "jiù", "justo / enseguida / entonces", "Recalca algo concreto o inmediato: 就在旁边 «justo al lado», 我就来 «ya voy».", "我家就在旁边。", "Wǒ jiā jiù zài pángbiān.", "Mi casa está justo al lado.", "—", "adverbio;enfasis;hsk2"],
