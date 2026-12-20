@@ -151,6 +151,7 @@ export interface Messages {
     label: string;
     defaultOption: string;
     muteToggle: string;
+    unmuteToggle: string;
     empty: string;
     instructionsToggle: string;
     instructionsTitle: string;
@@ -379,6 +380,7 @@ const es: Messages = {
     label: "Voz china",
     defaultOption: "Voz del sistema",
     muteToggle: "Silenciar pronunciación",
+    unmuteToggle: "Activar pronunciación",
     empty: "Este dispositivo todavía no tiene voces chinas instaladas.",
     instructionsToggle: "¿Cómo consigo más voces?",
     instructionsTitle: "Conseguir voces chinas",
@@ -700,6 +702,7 @@ const en: Messages = {
     label: "Chinese voice",
     defaultOption: "System voice",
     muteToggle: "Mute pronunciation",
+    unmuteToggle: "Unmute pronunciation",
     empty: "This device has no Chinese voices installed yet.",
     instructionsToggle: "How do I get more voices?",
     instructionsTitle: "Getting Chinese voices",

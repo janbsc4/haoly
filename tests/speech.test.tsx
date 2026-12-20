@@ -468,3 +468,137 @@ describe("voice settings dialog", () => {
     expect(trigger).toHaveFocus();
   });
 });
+
+describe("study toolbar mute button", () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  afterEach(removeSpeechApi);
+
+  const muteName = "Silenciar pronunciación";
+
+  async function renderStudy() {
+    const { default: App } = await import("../src/components/FlashcardApp");
+    render(
+      <App
+        cards={[card]}
+        packs={[{
+          id: "CP001",
+          title: { es: "Cartas", en: "Cards" },
+          description: { es: "Para practicar.", en: "For practice." },
+          mark: "文",
+          theme: "cinnabar",
+        }]}
+        packIdByCardId={{ [card.id]: "CP001" }}
+      />,
+    );
+    return screen.findByRole("button", { name: /Mostrar respuesta/ });
+  }
+
+  async function openVoiceDialog() {
+    await userEvent.click(screen.getByRole("button", { name: "Abrir menú de cuenta" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Elegir voz de pronunciación" }));
+    return screen.getByRole("dialog");
+  }
+
+  it("reads the revealed card aloud while sound is on", async () => {
+    const speech = stubSpeechApi([fakeVoice("zh-CN")]);
+    const reveal = await renderStudy();
+
+    expect(screen.getByRole("button", { name: muteName })).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(reveal);
+
+    expect(speech.speak).toHaveBeenCalledTimes(1);
+    expect(speech.speak.mock.calls[0][0].text).toBe("你好");
+  });
+
+  it("keeps a flip silent once muted before revealing, and unmuting does not replay it", async () => {
+    const speech = stubSpeechApi([fakeVoice("zh-CN")]);
+    const reveal = await renderStudy();
+
+    const toggle = screen.getByRole("button", { name: muteName });
+    expect(toggle).toHaveAttribute("title", muteName);
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).toHaveAttribute("title", "Activar pronunciación");
+    expect(window.localStorage.getItem("yuwenke:tts-muted:v1")).toBe("1");
+
+    await userEvent.click(reveal);
+    expect(speech.speak).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Escuchar pronunciación" })).not.toBeInTheDocument();
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(window.localStorage.getItem("yuwenke:tts-muted:v1")).toBeNull();
+    expect(speech.speak).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Escuchar pronunciación" })).toBeInTheDocument();
+  });
+
+  it("cuts off a word that is still being read when muted", async () => {
+    const speech = stubSpeechApi([fakeVoice("zh-CN")]);
+    await userEvent.click(await renderStudy());
+    const cancelsWhileSpeaking = speech.cancel.mock.calls.length;
+
+    await userEvent.click(screen.getByRole("button", { name: muteName }));
+
+    expect(speech.cancel).toHaveBeenCalledTimes(cancelsWhileSpeaking + 1);
+  });
+
+  it("stays in step with the voice dialog checkbox both ways", async () => {
+    stubSpeechApi([fakeVoice("zh-CN")]);
+    await renderStudy();
+    const toggle = screen.getByRole("button", { name: muteName });
+
+    await userEvent.click(toggle);
+    const dialog = await openVoiceDialog();
+    const checkbox = within(dialog).getByRole("checkbox", { name: muteName });
+    expect(checkbox).toBeChecked();
+
+    await userEvent.click(checkbox);
+    await userEvent.keyboard("{Escape}");
+
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("starts muted when muting was saved on an earlier visit", async () => {
+    const speech = stubSpeechApi([fakeVoice("zh-CN")]);
+    window.localStorage.setItem("yuwenke:tts-muted:v1", "1");
+    const reveal = await renderStudy();
+
+    expect(screen.getByRole("button", { name: muteName })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(reveal);
+    expect(speech.speak).not.toHaveBeenCalled();
+  });
+
+  it("is left out of the static page, which cannot know the saved choice", async () => {
+    stubSpeechApi([fakeVoice("zh-CN")]);
+    window.localStorage.setItem("yuwenke:tts-muted:v1", "1");
+    const { renderToString } = await import("react-dom/server");
+    const { default: App } = await import("../src/components/FlashcardApp");
+
+    const html = renderToString(
+      <App
+        cards={[card]}
+        packs={[{
+          id: "CP001",
+          title: { es: "Cartas", en: "Cards" },
+          description: { es: "Para practicar.", en: "For practice." },
+          mark: "文",
+          theme: "cinnabar",
+        }]}
+        packIdByCardId={{ [card.id]: "CP001" }}
+      />,
+    );
+
+    expect(html).not.toContain("sound-toggle");
+  });
+
+  it("is absent when the browser cannot read text aloud", async () => {
+    removeSpeechApi();
+    await renderStudy();
+
+    expect(screen.getByRole("button", { name: "Buscar" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: muteName })).not.toBeInTheDocument();
+  });
+});
