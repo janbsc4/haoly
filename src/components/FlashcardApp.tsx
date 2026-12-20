@@ -1,6 +1,7 @@
 import {
   lazy,
   Suspense,
+  type ComponentType,
   useCallback,
   useEffect,
   useMemo,
@@ -78,10 +79,23 @@ interface FlashcardAppProps {
   initialLocale?: Locale;
 }
 
-const loadConversation = () => import("./Conversation");
-const Conversation = lazy(loadConversation);
-const loadListening = () => import("./ListeningDrills");
-const ListeningDrills = lazy(loadListening);
+// A lazy component that renders at once after `load()` has finished, instead
+// of suspending for one more tick, so a view transition can show it in its
+// update callback without waiting (issue #16). React's lazy calls `then` on
+// what the factory returns, and this one answers synchronously once loaded.
+function preloadableLazy<Props>(importComponent: () => Promise<{ default: ComponentType<Props> }>) {
+  type Module = { default: ComponentType<Props> };
+  let loaded: Module | undefined;
+  const load = () => importComponent().then((module) => (loaded = module));
+  const Component = lazy(() => {
+    const module = loaded;
+    return module ? ({ then: (resolve: (value: Module) => void) => resolve(module) } as Promise<Module>) : load();
+  });
+  return [Component, load] as const;
+}
+
+const [Conversation, loadConversation] = preloadableLazy(() => import("./Conversation"));
+const [ListeningDrills, loadListening] = preloadableLazy(() => import("./ListeningDrills"));
 // Email forms and account management are big and rarely opened.
 const SignInDialog = lazy(() => import("./SignInDialog"));
 const AccountSettingsDialog = lazy(() => import("./AccountSettingsDialog"));
@@ -111,38 +125,34 @@ function reducedMotionRequested(): boolean {
   );
 }
 
-const MORPH_TARGET_WAIT_MS = 1000;
-
-// Resolves once `selector` matches, or after `timeoutMs` so a slow load never
-// freezes the page.
-function waitForElement(selector: string, timeoutMs: number): Promise<void> {
-  return new Promise((resolve) => {
-    const startedAt = Date.now();
-    const check = () => {
-      if (document.querySelector(selector) || Date.now() - startedAt >= timeoutMs) resolve();
-      else window.setTimeout(check, 16);
-    };
-    check();
-  });
-}
+const MORPH_LOAD_WAIT_MS = 1000;
+let latestMorph = 0;
 
 // Cards, empty states, and the chat panel differ in size; morph one into the
-// other so switching views resizes the card instead of jumping. The new
-// snapshot waits for `target` when given: the chat panel loads lazily, and
-// snapshotting its loading placeholder would fade the card out instead.
-function morphMainCard(update: () => void, target?: string) {
+// other so switching views resizes the card instead of jumping. When the new
+// view loads lazily, the morph waits for `ready` (at most a second, so a slow
+// load never freezes the tab) before it starts: snapshotting the loading
+// placeholder would fade the card out instead, and waiting inside the update
+// callback leaves iOS Safari showing a snapshot cut off at the status bar
+// (issue #16).
+async function morphMainCard(update: () => void, ready?: Promise<unknown>) {
   if (typeof document.startViewTransition !== "function" || reducedMotionRequested()) {
     update();
     return;
   }
-  document.startViewTransition(async () => {
+  const morph = ++latestMorph;
+  if (ready) {
+    await Promise.race([ready, new Promise((resolve) => window.setTimeout(resolve, MORPH_LOAD_WAIT_MS))]);
+    // Another tab was chosen while this one loaded.
+    if (morph !== latestMorph) return;
+  }
+  document.startViewTransition(() => {
     flushSync(update);
     // The study panel fades its content in on every view; the morph already
     // blends old into new, so skip to the end instead of fading twice.
     for (const element of document.querySelectorAll(".session-panel > *")) {
       for (const animation of element.getAnimations()) animation.finish();
     }
-    if (target) await waitForElement(target, MORPH_TARGET_WAIT_MS);
   });
 }
 
@@ -860,7 +870,7 @@ export default function FlashcardApp({
     if (window.location.hash === "#conversation") {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
     }
-    if (panelOpen || view !== activeView) morphMainCard(update);
+    if (panelOpen || view !== activeView) void morphMainCard(update);
     else update();
   };
 
@@ -871,10 +881,10 @@ export default function FlashcardApp({
     if (window.location.hash === "#conversation") {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
     }
-    morphMainCard(() => {
+    void morphMainCard(() => {
       setPanel("listen");
       setAccountOpen(false);
-    }, ".listening");
+    }, loadListening());
   };
 
   const requestOpenPack = (pack: CardPack) => {
@@ -995,7 +1005,7 @@ export default function FlashcardApp({
             aria-current={loaded && chatOpen ? "page" : undefined}
             // Fetch the chat on touch, not on click, so it is usually ready by the time the tab opens.
             onPointerDown={() => void loadConversation()}
-            onClick={() => { if (!chatOpen) morphMainCard(() => setPanel("chat"), ".conversation"); }}
+            onClick={() => { if (!chatOpen) void morphMainCard(() => setPanel("chat"), loadConversation()); }}
           >
             <AppIcon name="chat" />
             <span>{locale === "es" ? "Conversa" : "Converse"}</span>

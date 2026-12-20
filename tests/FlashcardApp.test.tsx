@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 
@@ -1540,4 +1540,45 @@ it("opens conversation without letting study shortcuts change the hidden flashca
   await userEvent.click(screen.getByRole("button", { name: /Estudiar/ }));
   expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(before);
   expect(screen.getByRole("button", { name: /Mostrar respuesta/ })).toBeVisible();
+});
+
+// iOS Safari shows a snapshot cut off at the status bar while a view
+// transition's update callback is pending (issue #16), so lazily loaded tabs
+// load first and then morph in a synchronous update.
+describe("FlashcardApp morphing into a lazily loaded tab", () => {
+  beforeEach(() => {
+    // jsdom has no Web Animations; the morph finishes the study panel's fade.
+    Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(document, "startViewTransition");
+    Reflect.deleteProperty(Element.prototype, "getAnimations");
+  });
+
+  it.each([
+    ["Conversa", "main.conversation"],
+    ["Escucha", "section.listening"],
+  ])("loads %s before the morph and renders it inside a synchronous update", async (tab, panel) => {
+    const updates: Array<() => unknown> = [];
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: (update: () => unknown) => {
+        updates.push(update);
+        return { finished: Promise.resolve(), ready: Promise.resolve(), updateCallbackDone: Promise.resolve() };
+      },
+    });
+    renderApp([card]);
+    await waitFor(() => expect(appLoaded()).toBe(true));
+
+    await userEvent.click(screen.getByRole("button", { name: tab }));
+    await waitFor(() => expect(updates).toHaveLength(1));
+
+    expect(document.querySelector(panel)).toBeNull();
+    let returned: unknown;
+    act(() => {
+      returned = updates[0]();
+    });
+    expect(returned).toBeUndefined();
+    expect(document.querySelector(panel)).not.toBeNull();
+  });
 });
