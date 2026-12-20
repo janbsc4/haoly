@@ -6,10 +6,10 @@ const header =
 describe("flashcard CSV", () => {
   it("loads and validates all class-note and HSK cards", () => {
     const cards = loadFlashcards();
-    expect(cards).toHaveLength(464);
-    expect(new Set(cards.map((card) => card.id)).size).toBe(464);
+    expect(cards).toHaveLength(638);
+    expect(new Set(cards.map((card) => card.id)).size).toBe(638);
     expect(cards.map((card) => card.id)).toEqual(
-      Array.from({ length: 464 }, (_, index) => `FC${String(index + 1).padStart(3, "0")}`),
+      Array.from({ length: 638 }, (_, index) => `FC${String(index + 1).padStart(3, "0")}`),
     );
     expect(cards.every((card) => card.hanzi && card.pinyin && card.espanol)).toBe(true);
     expect(cards.every((card) => card.ingles && card.explicacion_ingles && card.ejemplo_ingles && card.etiquetas_ingles)).toBe(true);
@@ -187,11 +187,14 @@ describe("flashcard CSV", () => {
       "四十八",
       "六十七",
       "九十九",
-      "岁",
+      "两",
       "百",
       "千",
-      "两",
+      "半",
+      "一半",
       "第一",
+      "岁",
+      "万",
     ]);
     expect(numberCards.find((card) => card.hanzi === "二")?.explicacion).toContain(
       "两 (liǎng)",
@@ -309,8 +312,10 @@ describe("flashcard CSV", () => {
     expect(reversePrompts).toEqual([]);
   });
 
-  it("does not include expressions that have not been introduced", () => {
+  it("keeps class-note cards to expressions the classes introduced", () => {
+    // The HSK cards from FC247 on follow the HSK word lists instead, which do teach 请问.
     const content = loadFlashcards()
+      .slice(0, 246)
       .flatMap((card) => Object.values(card))
       .join("\n");
 

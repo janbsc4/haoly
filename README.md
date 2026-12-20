@@ -2,7 +2,7 @@
 
 Haoly is a personal experiment with notes from my Chinese class. It explores how class material can become structured study data and a small, useful flashcard app.
 
-The content combines Mandarin characters, pinyin, Spanish meanings, explanations, examples, grammar ideas, and cultural notes. It is based on personal class notes, completed with the HSK 1–2 words the notes don't cover ([sources](docs/hsk-vocabulary.md)), and is not intended to be an authoritative Mandarin reference.
+The content combines Mandarin characters, pinyin, Spanish meanings, explanations, examples, grammar ideas, and cultural notes. It is based on personal class notes, completed with the HSK 3.0 level 1–2 words (2026 syllabus) the notes don't cover ([sources](docs/hsk-vocabulary.md)), and is not intended to be an authoritative Mandarin reference.
 
 ## The app
 
@@ -12,7 +12,7 @@ The site is a static Astro app with one React study interface. It can be hosted 
 
 It includes:
 
-- 464 source cards and 900 study units: 246 from class notes and 218 that complete the HSK 1–2 word lists;
+- 638 source cards and 1,248 study units: 246 from class notes, 376 that complete the HSK 1–2 word lists, and 16 older HSK 2.0 words kept as extras;
 - a combined `Estudiar` queue for new and learning cards, plus `Dominadas` and `Favoritas` modes;
 - Mandarin → Spanish and Spanish → Mandarin prompts, with pinyin under Mandarin prompts unless turned off in the profile menu;
 - Spanish question-and-answer prompts for concept rules;
@@ -21,7 +21,7 @@ It includes:
 - shuffled sessions without repetition;
 - lilac highlighting for proper names across Hanzi, pinyin, and Spanish;
 - an in-app guide explaining the study flow and visual conventions;
-- twenty-one editable card packs for progressive discovery, ten of them for HSK 1–2;
+- twenty-eight editable card packs for progressive discovery: sixteen for HSK 1–2 and one of extras;
 - guest progress, favorites, and open packs in local storage;
 - optional Google or email sign-in, account settings, account deletion and Firestore synchronization for study state;
 - a privacy policy in Spanish and English at `/es/privacy/` and `/en/privacy/`.
