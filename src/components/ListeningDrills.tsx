@@ -12,7 +12,7 @@ import {
 } from "../lib/listening";
 import { listeningMessages, type ListeningMessages } from "../lib/listeningMessages";
 import { localizedCardContent } from "../lib/locale";
-import { speakChinese, speechSupported } from "../lib/speech";
+import { speakChinese, speechSupported, stopSpeaking } from "../lib/speech";
 import { markTone, TONES, writePinyin, type Tone } from "../lib/tones";
 import { AppIcon } from "./AppIcon";
 import "../styles/listening.css";
@@ -119,9 +119,7 @@ export default function ListeningDrills({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result, round]);
   // Leaving the tab stops a word mid-sentence.
-  useEffect(() => () => {
-    if (speechSupported()) speechSynthesis.cancel();
-  }, []);
+  useEffect(() => stopSpeaking, []);
 
   const start = useCallback((kind: DrillKind) => setSession(newSession(kind)), [newSession]);
 

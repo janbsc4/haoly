@@ -135,6 +135,11 @@ function resolveVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | nu
   );
 }
 
+/** Cuts off whatever is being read, so muting takes effect mid-word. */
+export function stopSpeaking(): void {
+  if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
+}
+
 export interface SpeakOptions {
   /** 1 is the voice's normal speed; listening drills replay below it so tones are easier to hear. */
   rate?: number;
