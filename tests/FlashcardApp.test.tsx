@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 
 import FlashcardApp from "../src/components/FlashcardApp";
+import { appLoaded, clickTab, tabLabels, touchTab } from "../scripts/ios_safari_check.mjs";
 import { unitKey } from "../src/lib/study";
 import type {
   FavoriteEntry,
@@ -183,7 +184,7 @@ describe("FlashcardApp", () => {
     const user = userEvent.setup();
     const { container } = renderApp([card, secondCard]);
     await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
-    await user.click(screen.getByRole("button", { name: /Continuar/ }));
+    await user.click(screen.getByRole("button", { name: /La sabía/ }));
     await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
     const answer = container.querySelector(".card-answer");
     const trigger = screen.getByRole("button", { name: "Buscar" });
@@ -303,7 +304,7 @@ describe("FlashcardApp", () => {
     const reveal = await screen.findByRole("button", { name: /Mostrar respuesta/ });
     await user.click(reveal);
     expect(screen.getByText("Un saludo básico.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Continuar/ }));
+    await user.click(screen.getByRole("button", { name: /La sabía/ }));
 
     await waitFor(() => {
       expect(window.localStorage.getItem("yuwenke:guest-progress:v1")).toContain("learning");
@@ -412,7 +413,7 @@ describe("FlashcardApp", () => {
     renderApp([card]);
     for (let index = 0; index < 2; index += 1) {
       await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
-      await user.click(screen.getByRole("button", { name: /Continuar/ }));
+      await user.click(screen.getByRole("button", { name: /La sabía/ }));
     }
     expect(await screen.findByText("Sesión completada")).toBeVisible();
     expect(screen.getByText("siguen en Estudiar")).toBeVisible();
@@ -498,7 +499,8 @@ describe("FlashcardApp", () => {
     window.localStorage.setItem("yuwenke:last-view:v1", view);
     renderApp([card]);
     await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
-    const primary = screen.getByRole("button", { name: /Continuar/ });
+    const primaryName = view === "study" ? /La sabía/ : /Continuar/;
+    const primary = screen.getByRole("button", { name: primaryName });
     expect(primary).toHaveTextContent("Espacio");
     const secondaryLabel = status === "known" ? /Pasar a Estudiar/ : /Pasar a Dominadas/;
     expect(screen.getByRole("button", { name: secondaryLabel })).toHaveTextContent("2");
@@ -512,7 +514,7 @@ describe("FlashcardApp", () => {
       }
     });
     await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
-    expect(screen.getByRole("button", { name: /Continuar/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: primaryName })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: secondaryLabel }));
     const tabs = within(screen.getByRole("navigation", { name: "Modos de estudio" }));
     await waitFor(() => {
@@ -594,8 +596,9 @@ describe("FlashcardApp", () => {
       JSON.stringify({
         schemaVersion: 1,
         entries: {
-          [unitKey(card.id, "hanzi-es")]: savedProgress("hanzi-es", "known"),
-          [unitKey(card.id, "es-hanzi")]: savedProgress("es-hanzi", "known"),
+          // Mastered just now, so no spaced review is due yet.
+          [unitKey(card.id, "hanzi-es")]: { ...savedProgress("hanzi-es", "known"), clientUpdatedAt: Date.now() },
+          [unitKey(card.id, "es-hanzi")]: { ...savedProgress("es-hanzi", "known"), clientUpdatedAt: Date.now() },
         },
       }),
     );
@@ -613,6 +616,142 @@ describe("FlashcardApp", () => {
     expect(
       within(emptyState!).queryByRole("button", { name: "Ver todos los packs" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("sprinkles a mastered card that is due for review into Study", async () => {
+    const user = userEvent.setup();
+    const key = unitKey(card.id, "hanzi-meaning");
+    const masteredLongAgo = { ...savedProgress("hanzi-meaning", "known"), clientUpdatedAt: 123 };
+    const masteredNow = { ...savedProgress("meaning-hanzi", "known"), clientUpdatedAt: Date.now() };
+    window.localStorage.setItem(
+      "yuwenke:guest-progress:v1",
+      JSON.stringify({
+        schemaVersion: 1,
+        entries: { [key]: masteredLongAgo, [unitKey(card.id, "meaning-hanzi")]: masteredNow },
+      }),
+    );
+
+    renderApp([card]);
+    expect(await screen.findByText("Repaso · ya dominada")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Mostrar respuesta/ }));
+    expect(screen.getByRole("button", { name: /Pasar a Estudiar/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Aún la sé/ }));
+
+    const stored = JSON.parse(window.localStorage.getItem("yuwenke:guest-progress:v1")!);
+    expect(stored.entries[key]).toMatchObject({ status: "known", reviewStage: 1 });
+    expect(await screen.findByText("repasada, sigue dominada")).toBeVisible();
+  });
+
+  it("sends a forgotten review back to Study as an ordinary Study card", async () => {
+    const user = userEvent.setup();
+    const key = unitKey(card.id, "hanzi-meaning");
+    window.localStorage.setItem(
+      "yuwenke:guest-progress:v1",
+      JSON.stringify({
+        schemaVersion: 1,
+        entries: {
+          [key]: { ...savedProgress("hanzi-meaning", "known"), clientUpdatedAt: 123, reviewStage: 3, resetAt: 0, schemaVersion: 2 },
+          [unitKey(card.id, "meaning-hanzi")]: { ...savedProgress("meaning-hanzi", "known"), clientUpdatedAt: Date.now() },
+        },
+      }),
+    );
+
+    const others = ["FC002", "FC003", "FC004"].map((id) => ({ ...secondCard, id }));
+    renderApp([card, ...others]);
+    // Six regular units, so the review comes after the fourth with two left.
+    for (let position = 1; position <= 4; position += 1) {
+      await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
+      await user.click(screen.getByRole("button", { name: /La sabía/ }));
+    }
+    expect(await screen.findByText("Repaso · ya dominada")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Mostrar respuesta/ }));
+    await user.click(screen.getByRole("button", { name: /Pasar a Estudiar/ }));
+    const stored = JSON.parse(window.localStorage.getItem("yuwenke:guest-progress:v1")!);
+    expect(stored.entries[key]).toMatchObject({ status: "learning", lapses: 1 });
+    expect(stored.entries[key].reviewStage).toBeUndefined();
+
+    for (let position = 1; position <= 2; position += 1) {
+      await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
+      await user.click(screen.getByRole("button", { name: /La sabía/ }));
+    }
+    // The requeued copy asks the ordinary Study question, so Space means Got it.
+    expect(screen.getByText("Carta 8 de 8", { selector: ".session-progress span" })).toBeInTheDocument();
+    expect(screen.queryByText("Repaso · ya dominada")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Mostrar respuesta/ }));
+    expect(screen.getByText("FC001 · Cartas")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /No la sabía/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /La sabía/ }));
+    const after = JSON.parse(window.localStorage.getItem("yuwenke:guest-progress:v1")!);
+    expect(after.entries[key]).toMatchObject({ status: "learning", lapses: 1, streak: 1 });
+  });
+
+  it("counts kept and returned cards correctly in the Mastered summary", async () => {
+    const user = userEvent.setup();
+    const entries = Object.fromEntries((["hanzi-meaning", "meaning-hanzi"] as const).map((direction) => [
+      unitKey(card.id, direction), savedProgress(direction, "known"),
+    ]));
+    window.localStorage.setItem("yuwenke:guest-progress:v1", JSON.stringify({ schemaVersion: 1, entries }));
+    window.localStorage.setItem("yuwenke:last-view:v1", "mastered");
+    renderApp([card]);
+    await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
+    await user.click(screen.getByRole("button", { name: /Continuar/ }));
+    await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
+    await user.click(screen.getByRole("button", { name: /Continuar/ }));
+
+    const summary = (await screen.findByText(/siguen dominadas/)).closest("p")!;
+    expect(summary).toHaveTextContent("2siguen dominadas");
+  });
+
+  it("counts confirmed reviews separately in the Study summary", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(
+      "yuwenke:guest-progress:v1",
+      JSON.stringify({
+        schemaVersion: 1,
+        entries: {
+          [unitKey(card.id, "hanzi-meaning")]: { ...savedProgress("hanzi-meaning", "known"), clientUpdatedAt: 123 },
+          [unitKey(card.id, "meaning-hanzi")]: { ...savedProgress("meaning-hanzi", "known"), clientUpdatedAt: Date.now() },
+        },
+      }),
+    );
+    renderApp([card]);
+    await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
+    await user.click(screen.getByRole("button", { name: /Aún la sé/ }));
+    expect((await screen.findByText("repasada, sigue dominada")).closest("p")).toHaveTextContent("1");
+    expect(screen.getByText("pasaron a Dominadas").closest("p")).toHaveTextContent("0");
+  });
+
+  it("asks whether the card was known and brings a missed card back later in the session", async () => {
+    const user = userEvent.setup();
+    renderApp([card, secondCard]);
+    await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
+    const missedKey = [...document.querySelectorAll(".card-reference")][0]?.textContent;
+    expect(missedKey).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /No la sabía/ }));
+
+    expect(await screen.findByText("Carta 2 de 5", { selector: ".session-progress span" })).toBeInTheDocument();
+    const stored: { entries: Record<string, ProgressEntry> } = JSON.parse(
+      window.localStorage.getItem("yuwenke:guest-progress:v1")!,
+    );
+    const [missed] = Object.values(stored.entries);
+    expect(missed).toMatchObject({ status: "learning", lapses: 1 });
+    expect(missed.streak).toBeUndefined();
+
+    for (let position = 2; position <= 4; position += 1) {
+      await user.click(screen.getByRole("button", { name: /Mostrar respuesta/ }));
+      await user.click(screen.getByRole("button", { name: /La sabía/ }));
+    }
+    await user.click(screen.getByRole("button", { name: /Mostrar respuesta/ }));
+    expect(screen.getByText("Carta 5 de 5", { selector: ".session-progress span" })).toBeInTheDocument();
+    expect(document.querySelector(".card-reference")?.textContent).toBe(missedKey);
+    await user.click(screen.getByRole("button", { name: /La sabía/ }));
+
+    const after: { entries: Record<string, ProgressEntry> } = JSON.parse(
+      window.localStorage.getItem("yuwenke:guest-progress:v1")!,
+    );
+    expect(Object.values(after.entries).filter((entry) => entry.lapses === 1)).toEqual([
+      expect.objectContaining({ streak: 1 }),
+    ]);
   });
 
   it("makes skipped Study cards available in the next session", async () => {
@@ -658,7 +797,7 @@ describe("FlashcardApp", () => {
         await screen.findByRole("button", { name: /Mostrar respuesta/ }),
       );
       await user.click(
-        screen.getByRole("button", { name: /Continuar/ }),
+        screen.getByRole("button", { name: /La sabía/ }),
       );
     }
 
@@ -683,10 +822,10 @@ describe("FlashcardApp", () => {
     expect(reveal).toHaveAttribute("aria-keyshortcuts", "Space");
 
     fireEvent.keyDown(window, { code: "Space", key: " " });
-    const continueButton = await screen.findByRole("button", { name: /Continuar/ });
+    const continueButton = await screen.findByRole("button", { name: /La sabía/ });
     expect(continueButton).toHaveTextContent("Espacio");
     expect(continueButton).toHaveAttribute("aria-keyshortcuts", "Space");
-    fireEvent.keyDown(window, { key: "1" });
+    fireEvent.keyDown(window, { key: "9" });
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
 
     fireEvent.keyDown(window, { code: "Space", key: " " });
@@ -743,7 +882,7 @@ describe("FlashcardApp", () => {
     await user.keyboard(" ");
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
     expect(container.querySelector(".card-answer")).toBeInTheDocument();
-    const primary = screen.getByRole("button", { name: /Continuar/ });
+    const primary = screen.getByRole("button", { name: /La sabía/ });
     primary.focus();
     await user.keyboard(" ");
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "2");
@@ -829,7 +968,9 @@ describe("FlashcardApp", () => {
     expect(within(decisions as HTMLElement).queryByRole("button", { name: /Saltar/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Mostrar respuesta/ }));
     expect(skip).toBeInTheDocument();
-    expect(within(decisions as HTMLElement).getAllByRole("button")).toHaveLength(2);
+    expect(within(decisions as HTMLElement).getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "No la sabía1", "La sabíaEspacio", "Pasar a Dominadas2",
+    ]);
     await user.click(skip);
     expect(await screen.findByText("Carta 2 de 4", { selector: ".session-progress span" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Respuesta" })).not.toBeInTheDocument();
@@ -1144,7 +1285,7 @@ describe("FlashcardApp", () => {
       />,
     );
     await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
-    await user.click(screen.getByRole("button", { name: /Continuar/ }));
+    await user.click(screen.getByRole("button", { name: /La sabía/ }));
     expect(window.localStorage.getItem("yuwenke:guest-progress:v1")).toContain("learning");
 
     await user.click(screen.getByRole("button", { name: "Packs" }));
@@ -1160,6 +1301,32 @@ describe("FlashcardApp", () => {
     expect(window.localStorage.getItem("yuwenke:guest-card-packs:v1")).toContain(
       '"openPackIds":["CP001"]',
     );
+  });
+});
+
+describe("FlashcardApp as the iPhone Safari check drives it", () => {
+  it("keeps the tab bar inert until progress loads, so the check waits for it", () => {
+    const page = document.createElement("div");
+    page.innerHTML = renderToString(
+      <FlashcardApp cards={[card, secondCard]} packs={packs} packIdByCardId={packIdByCardId} />,
+    );
+    document.body.append(page);
+    try {
+      expect(appLoaded()).toBe(false);
+    } finally {
+      page.remove();
+    }
+  });
+
+  it("reads every tab's label and switches tabs with a touch, then a click", async () => {
+    renderApp([card]);
+    await waitFor(() => expect(appLoaded()).toBe(true));
+    expect(tabLabels()).toEqual(["Estudiar", "Dominadas", "Favoritas", "Conversa"]);
+
+    touchTab(1);
+    clickTab(1);
+    const tabs = screen.getByRole("navigation", { name: "Modos de estudio" });
+    await waitFor(() => expect(within(tabs).getByRole("button", { name: /Dominadas/ })).toHaveAttribute("aria-current", "page"));
   });
 });
 
@@ -1206,7 +1373,7 @@ describe("FlashcardApp localization", () => {
     expect(screen.getByText("Hello!")).toBeInTheDocument();
     expect(screen.getByText("Explanation")).toBeInTheDocument();
     expect(screen.getByText("FC001 · Cards")).toBeInTheDocument();
-    const primary = screen.getByRole("button", { name: /Continue/ });
+    const primary = screen.getByRole("button", { name: /Got it/ });
     expect(primary).toHaveTextContent("Space");
     expect(primary).toHaveAttribute("aria-keyshortcuts", "Space");
     expect(screen.getByRole("button", { name: /Move to Mastered/ })).toHaveTextContent("2");

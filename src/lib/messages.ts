@@ -133,9 +133,13 @@ export interface Messages {
     continue: string;
     moveToStudy: string;
     moveToMastered: string;
+    stillKnown: string;
+    missed: string;
+    recalled: string;
   };
   card: {
     promptEyebrow: string;
+    reviewEyebrow: string;
     answerTitle: string;
     pinyin: string;
     explanation: string;
@@ -151,6 +155,7 @@ export interface Messages {
     label: string;
     defaultOption: string;
     muteToggle: string;
+    unmuteToggle: string;
     empty: string;
     instructionsToggle: string;
     instructionsTitle: string;
@@ -170,6 +175,7 @@ export interface Messages {
     title: (view: StudyView) => string;
     studyPrimary: (count: number) => string;
     studySecondary: (count: number) => string;
+    reviewed: (count: number) => string;
     skipped: (count: number) => string;
     favoritesPracticed: (count: number) => string;
     masteredPrimary: (count: number) => string;
@@ -307,6 +313,18 @@ const es: Messages = {
     radicales: "Radicales",
     saludos: "Saludos",
     tiempo: "Tiempo",
+    animales: "Animales",
+    clima: "Clima",
+    colores: "Colores",
+    compras: "Compras",
+    cortesia: "Cortesía",
+    estudio: "Estudio",
+    objetos: "Objetos",
+    ocio: "Ocio",
+    posicion: "Posición",
+    salud: "Salud y cuerpo",
+    trabajo: "Trabajo",
+    transporte: "Transporte",
   },
   nav: {
     goToStudy: "Ir a Estudiar",
@@ -361,9 +379,13 @@ const es: Messages = {
     continue: "Continuar",
     moveToStudy: "Pasar a Estudiar",
     moveToMastered: "Pasar a Dominadas",
+    stillKnown: "Aún la sé",
+    missed: "No la sabía",
+    recalled: "La sabía",
   },
   card: {
     promptEyebrow: "Tu pregunta",
+    reviewEyebrow: "Repaso · ya dominada",
     answerTitle: "Respuesta",
     pinyin: "Pinyin",
     explanation: "Explicación",
@@ -379,6 +401,7 @@ const es: Messages = {
     label: "Voz china",
     defaultOption: "Voz del sistema",
     muteToggle: "Silenciar pronunciación",
+    unmuteToggle: "Activar pronunciación",
     empty: "Este dispositivo todavía no tiene voces chinas instaladas.",
     instructionsToggle: "¿Cómo consigo más voces?",
     instructionsTitle: "Conseguir voces chinas",
@@ -427,6 +450,7 @@ const es: Messages = {
     studySecondary: (count) =>
       count === 1 ? "pasó a Dominadas" : "pasaron a Dominadas",
     skipped: (count) => (count === 1 ? "saltada" : "saltadas"),
+    reviewed: (count) => (count === 1 ? "repasada, sigue dominada" : "repasadas, siguen dominadas"),
     favoritesPracticed: (count) =>
       count === 1 ? "carta favorita practicada" : "cartas favoritas practicadas",
     masteredPrimary: (count) =>
@@ -452,7 +476,7 @@ const es: Messages = {
       study: {
         title: "Estudiar",
         body:
-          "Practica cartas nuevas de tus packs abiertos junto con las que estás aprendiendo. Revela la respuesta y pulsa Continuar para seguir practicando o Pasar a Dominadas si ya la sabes. También puedes saltarla por ahora. Con teclado: Espacio revela y continúa, 2 pasa la carta, 3 la salta y / abre la búsqueda.",
+          "Practica cartas nuevas de tus packs abiertos junto con las que estás aprendiendo. Revela la respuesta y di si la sabías: las que fallas vuelven unas cartas después y salen antes en las próximas sesiones. Pulsa Pasar a Dominadas si ya la dominas; de vez en cuando volverá para un repaso. También puedes saltarla por ahora. Con teclado: Espacio revela y marca La sabía, 1 marca No la sabía, 2 pasa la carta, 3 la salta y / abre la búsqueda.",
       },
       mastered: {
         title: "Dominadas",
@@ -628,6 +652,18 @@ const en: Messages = {
     radicales: "Radicals",
     saludos: "Greetings",
     tiempo: "Time",
+    animales: "Animals",
+    clima: "Weather",
+    colores: "Colors",
+    compras: "Shopping",
+    cortesia: "Politeness",
+    estudio: "Studying",
+    objetos: "Objects",
+    ocio: "Leisure",
+    posicion: "Position",
+    salud: "Health and body",
+    trabajo: "Work",
+    transporte: "Transport",
   },
   nav: {
     goToStudy: "Go to Study",
@@ -682,9 +718,13 @@ const en: Messages = {
     continue: "Continue",
     moveToStudy: "Move to Study",
     moveToMastered: "Move to Mastered",
+    stillKnown: "Still know it",
+    missed: "Missed it",
+    recalled: "Got it",
   },
   card: {
     promptEyebrow: "Your question",
+    reviewEyebrow: "Review · already mastered",
     answerTitle: "Answer",
     pinyin: "Pinyin",
     explanation: "Explanation",
@@ -700,6 +740,7 @@ const en: Messages = {
     label: "Chinese voice",
     defaultOption: "System voice",
     muteToggle: "Mute pronunciation",
+    unmuteToggle: "Unmute pronunciation",
     empty: "This device has no Chinese voices installed yet.",
     instructionsToggle: "How do I get more voices?",
     instructionsTitle: "Getting Chinese voices",
@@ -746,6 +787,7 @@ const en: Messages = {
     studyPrimary: () => "kept in Study",
     studySecondary: () => "moved to Mastered",
     skipped: () => "skipped",
+    reviewed: () => "reviewed, still mastered",
     favoritesPracticed: (count) =>
       count === 1 ? "favorite card practiced" : "favorite cards practiced",
     masteredPrimary: () => "stayed mastered",
@@ -769,7 +811,7 @@ const en: Messages = {
       study: {
         title: "Study",
         body:
-          "Practice new cards from your open packs alongside cards you are learning. Reveal the answer, then choose Continue to keep practicing or Move to Mastered if you know it. You can also skip it for now. On a keyboard: Space reveals and continues, 2 moves the card, 3 skips it, and / opens search.",
+          "Practice new cards from your open packs alongside cards you are learning. Reveal the answer and say whether you got it: cards you miss come back a few cards later and sooner in future sessions. Choose Move to Mastered once you know it well; it will come back now and then for a review. You can also skip it for now. On a keyboard: Space reveals and marks Got it, 1 marks Missed it, 2 moves the card, 3 skips it, and / opens search.",
       },
       mastered: {
         title: "Mastered",

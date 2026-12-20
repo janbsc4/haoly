@@ -47,6 +47,23 @@ service cloud.firestore {
       return legacy || resetAware;
     }
 
+    // Optional: successful spaced reviews of a mastered unit. Stage 0 is
+    // written by leaving the field out, so only known units carry it.
+    function validReviewStage(data) {
+      return !data.keys().hasAny(['reviewStage'])
+        || (data.reviewStage is int
+          && data.reviewStage >= 1
+          && data.reviewStage <= 20
+          && data.status == 'known');
+    }
+
+    // Optional: misses and recalls in a row from the learner's "did you get
+    // it?" answers. A count of 0 is written by leaving the field out.
+    function optionalCount(data, field) {
+      return !data.keys().hasAny([field])
+        || (data[field] is int && data[field] >= 1 && data[field] <= 999);
+    }
+
     function validProgress(progressId) {
       let data = request.resource.data;
       let commonFields = [
@@ -68,7 +85,10 @@ service cloud.firestore {
         && data.serverUpdatedAt is timestamp
         && data.serverUpdatedAt == request.time
         && data.schemaVersion is int
-        && validStudyVersion(data, commonFields)
+        && validReviewStage(data)
+        && optionalCount(data, 'lapses')
+        && optionalCount(data, 'streak')
+        && validStudyVersion(data, commonFields.concat(['reviewStage', 'lapses', 'streak']))
         && progressId == data.cardId + '_' + data.direction;
     }
 

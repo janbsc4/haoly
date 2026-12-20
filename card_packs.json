@@ -108,5 +108,175 @@
     },
     "mark": "历",
     "theme": "lilac"
+  },
+  {
+    "id": "CP012",
+    "title": { "es": "HSK 1 · Personas y cortesía", "en": "HSK 1 · People and politeness" },
+    "description": {
+      "es": "Profesores, familia y pronombres, cómo dar las gracias, pedir perdón y preguntar con educación.",
+      "en": "Teachers, family, and pronouns, how to say thanks and sorry, and how to ask politely."
+    },
+    "mark": "谢",
+    "theme": "amber"
+  },
+  {
+    "id": "CP013",
+    "title": { "es": "HSK 1 · Escuela y estudio", "en": "HSK 1 · School and studying" },
+    "description": {
+      "es": "Del colegio a la universidad: ir a clase, aprender, preguntar, leer, escribir y escuchar.",
+      "en": "From primary school to university: going to class, learning, asking, reading, writing, and listening."
+    },
+    "mark": "学",
+    "theme": "jade"
+  },
+  {
+    "id": "CP014",
+    "title": { "es": "HSK 1 · Cosas y compras", "en": "HSK 1 · Things and shopping" },
+    "description": {
+      "es": "Comprar y vender, dinero, cantidades, clasificadores y los objetos de casa y de clase.",
+      "en": "Buying and selling, money, amounts, measure words, and everyday objects at home and in class."
+    },
+    "mark": "买",
+    "theme": "cinnabar"
+  },
+  {
+    "id": "CP015",
+    "title": { "es": "HSK 1 · Comida, casa y ocio", "en": "HSK 1 · Food, home, and fun" },
+    "description": {
+      "es": "Las comidas del día, cocinar, mascotas, cine, canciones, el teléfono y las tiendas del barrio.",
+      "en": "Meals of the day, cooking, pets, movies, songs, the phone, and the shops around the corner."
+    },
+    "mark": "饭",
+    "theme": "lilac"
+  },
+  {
+    "id": "CP016",
+    "title": { "es": "HSK 1 · Horas y rutina", "en": "HSK 1 · Time and routine" },
+    "description": {
+      "es": "Decir la hora, días, semanas y años, temprano y tarde, y la jornada de trabajo.",
+      "en": "Telling the time, days, weeks, and years, early and late, and the working day."
+    },
+    "mark": "天",
+    "theme": "amber"
+  },
+  {
+    "id": "CP017",
+    "title": { "es": "HSK 1 · Lugares y transporte", "en": "HSK 1 · Places and transport" },
+    "description": {
+      "es": "Aquí y allí, dentro y fuera, delante y detrás, y cómo moverse en coche, tren, taxi o avión.",
+      "en": "Here and there, inside and outside, in front and behind, and getting around by car, train, taxi, or plane."
+    },
+    "mark": "车",
+    "theme": "jade"
+  },
+  {
+    "id": "CP018",
+    "title": { "es": "HSK 1 · Clima, salud y verbos", "en": "HSK 1 · Weather and key verbs" },
+    "description": {
+      "es": "El tiempo que hace, ponerse enfermo e ir al médico, y los verbos que más se usan.",
+      "en": "The weather, getting sick and seeing a doctor, and the verbs you use most."
+    },
+    "mark": "雨",
+    "theme": "cinnabar"
+  },
+  {
+    "id": "CP019",
+    "title": { "es": "HSK 1 · Palabras clave", "en": "HSK 1 · Key words" },
+    "description": {
+      "es": "Negaciones, cantidades, grados y partículas que aparecen en casi cada frase.",
+      "en": "Negation, amounts, degree words, and particles that show up in almost every sentence."
+    },
+    "mark": "都",
+    "theme": "lilac"
+  },
+  {
+    "id": "CP020",
+    "title": { "es": "HSK 2 · Personas y cuerpo", "en": "HSK 2 · People and body" },
+    "description": {
+      "es": "Chicos y chicas, el cuerpo, presentarse, ayudar y disculparse.",
+      "en": "Boys and girls, the body, introductions, helping out, and apologizing."
+    },
+    "mark": "手",
+    "theme": "amber"
+  },
+  {
+    "id": "CP021",
+    "title": { "es": "HSK 2 · Rutina, casa y clima", "en": "HSK 2 · Routine, home, weather" },
+    "description": {
+      "es": "Tareas de cada día, la casa, cuánto y cada cuánto, la infancia y el cielo despejado o nublado.",
+      "en": "Daily chores, the home, how long and how often, childhood, and clear or cloudy skies."
+    },
+    "mark": "床",
+    "theme": "jade"
+  },
+  {
+    "id": "CP022",
+    "title": { "es": "HSK 2 · Ocio y salud", "en": "HSK 2 · Leisure and health" },
+    "description": {
+      "es": "Aficiones, deportes, internet, lo que es divertido o aburrido, y cuando algo duele.",
+      "en": "Hobbies, sports, the internet, what is fun or boring, and when something hurts."
+    },
+    "mark": "球",
+    "theme": "cinnabar"
+  },
+  {
+    "id": "CP023",
+    "title": { "es": "HSK 2 · Comida, compras y colores", "en": "HSK 2 · Food, shops, and colors" },
+    "description": {
+      "es": "Carne, pescado y tés, colores, ropa, billetes y entradas, y el hotel.",
+      "en": "Meat, fish, and teas, colors, clothes, tickets, and the hotel."
+    },
+    "mark": "红",
+    "theme": "lilac"
+  },
+  {
+    "id": "CP024",
+    "title": { "es": "HSK 2 · Moverse por la ciudad", "en": "HSK 2 · Getting around town" },
+    "description": {
+      "es": "Metro, autobús y aeropuerto, a la izquierda o a la derecha, encima o debajo, cerca o lejos.",
+      "en": "Subway, bus, and airport, left or right, above or below, near or far."
+    },
+    "mark": "路",
+    "theme": "amber"
+  },
+  {
+    "id": "CP025",
+    "title": { "es": "HSK 2 · Ir y venir", "en": "HSK 2 · Coming and going" },
+    "description": {
+      "es": "Entrar, salir, subir, bajar y volver, hacia aquí o hacia allá, deprisa o despacio.",
+      "en": "Going in, out, up, down, and back, toward the speaker or away, fast or slow."
+    },
+    "mark": "进",
+    "theme": "jade"
+  },
+  {
+    "id": "CP026",
+    "title": { "es": "HSK 2 · Estudiar y opinar", "en": "HSK 2 · Studying and opinions" },
+    "description": {
+      "es": "El aula, los exámenes, palabras y significados, acertar o fallar, y decir lo que opinas.",
+      "en": "The classroom, exams, words and meanings, getting things right or wrong, and saying what you think."
+    },
+    "mark": "懂",
+    "theme": "cinnabar"
+  },
+  {
+    "id": "CP027",
+    "title": { "es": "HSK 2 · Conectores y matices", "en": "HSK 2 · Connectors and nuance" },
+    "description": {
+      "es": "Porque, aunque y así que, comparaciones, acciones en curso y palabras para matizar.",
+      "en": "Because, although, and so, comparisons, ongoing actions, and words that add nuance."
+    },
+    "mark": "因",
+    "theme": "lilac"
+  },
+  {
+    "id": "CP028",
+    "title": { "es": "Extra · Más palabras útiles", "en": "Extra · More useful words" },
+    "description": {
+      "es": "Palabras de las listas HSK 2.0 que las de 2026 ya no piden en los niveles 1 y 2, pero que se usan a diario.",
+      "en": "Words from the HSK 2.0 lists that the 2026 lists no longer require at levels 1 and 2, but that people use every day."
+    },
+    "mark": "多",
+    "theme": "jade"
   }
 ]

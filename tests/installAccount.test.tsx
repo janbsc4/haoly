@@ -108,7 +108,7 @@ describe("bringing progress into the installed iPhone app", () => {
   it("notes beside the install steps how to keep progress, and returns to them after the sign-in dialog", async () => {
     const user = openApp({ standalone: false });
     await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
-    await user.click(screen.getByRole("button", { name: /^Continuar/ }));
+    await user.click(screen.getByRole("button", { name: /^La sabía/ }));
     await user.click(screen.getByRole("button", { name: /cuenta/i }));
     await user.click(await screen.findByRole("menuitem", { name: "Instalar Haoly" }));
     expect(await screen.findAllByRole("listitem")).toHaveLength(4);
