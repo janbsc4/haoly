@@ -180,7 +180,7 @@ async function startChrome(appUrl) {
   }
 }
 
-async function deviceName() {
+async function emulatorDetails() {
   const { stdout: release } = await adb("shell", "getprop", "ro.build.version.release");
   const { stdout: size } = await adb("shell", "wm", "size");
   return { android: release.trim(), screen: /(\d+x\d+)/.exec(size.trim().split("\n").at(-1))[1] };
@@ -223,7 +223,7 @@ async function main() {
   const outDir = resolve(values.out);
   await mkdir(outDir, { recursive: true });
   await prepareDevice(values.url);
-  const device = await deviceName();
+  const device = await emulatorDetails();
   const { driver, chrome } = await startChrome(values.url);
   console.log(`Recording in ${chrome} on Android ${device.android}.`);
 
