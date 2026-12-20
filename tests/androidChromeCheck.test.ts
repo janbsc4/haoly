@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { pickPage, recordingSize } from "../scripts/android_chrome_check.mjs";
+import { defaultNetworkValidated, pickPage, recordingSize } from "../scripts/android_chrome_check.mjs";
 
 describe("Android Chrome check recording size", () => {
   it("keeps the screen's shape at a long side of 1600 pixels", () => {
@@ -33,5 +33,27 @@ describe("Android Chrome check tab choice", () => {
 
   it("explains when Chrome has no tab", () => {
     expect(() => pickPage([], "http://localhost:4321/study/en/")).toThrow("Chrome has no open tab to drive.");
+  });
+});
+
+describe("Android Chrome check network wait", () => {
+  const dump = (defaultNetwork: string, capabilities: string) => [
+    `Active default network: ${defaultNetwork}`,
+    "Current Networks:",
+    `  NetworkAgentInfo{network{100}  ni{WIFI CONNECTED extra: }  nc{[ Transports: WIFI Capabilities: ${capabilities} ]}}`,
+    "Network Requests:",
+    "  uid/pid:10114/2345 activeRequest: null callbackRequest: 12 [NetworkRequest [ LISTEN id=12, [ Capabilities: INTERNET&VALIDATED ] ]]",
+  ].join("\n");
+
+  it("waits for the default network to pass Android's internet check", () => {
+    expect(defaultNetworkValidated(dump("100", "INTERNET&NOT_RESTRICTED&TRUSTED&VALIDATED&NOT_ROAMING"))).toBe(true);
+  });
+
+  it("ignores VALIDATED in network requests while the default network is unchecked", () => {
+    expect(defaultNetworkValidated(dump("100", "INTERNET&NOT_RESTRICTED&TRUSTED&NOT_ROAMING"))).toBe(false);
+  });
+
+  it("keeps waiting while there is no default network", () => {
+    expect(defaultNetworkValidated(dump("none", "INTERNET&VALIDATED"))).toBe(false);
   });
 });

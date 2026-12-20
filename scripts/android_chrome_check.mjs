@@ -106,13 +106,28 @@ async function devTools(webSocketUrl) {
   };
 }
 
+/**
+ * Whether `adb shell dumpsys connectivity` shows a default network that has
+ * passed Android's internet check. Network requests in the same dump can
+ * list VALIDATED too, so only the default network's own line counts.
+ */
+export function defaultNetworkValidated(dumpsysOutput) {
+  const network = /Active default network: (\d+)/.exec(dumpsysOutput)?.[1];
+  if (!network) return false;
+  const line = dumpsysOutput.split("\n").find((candidate) => candidate.includes(`NetworkAgentInfo{network{${network}}`));
+  return /\bVALIDATED\b/.test(line ?? "");
+}
+
 // Chrome shows a "No internet connection" bar, then "Back online", over the
 // top of the page until the emulator's network passes Android's check.
 async function waitForNetwork() {
-  const deadline = performance.now() + 60_000;
-  while (performance.now() < deadline) {
+  const started = performance.now();
+  while (performance.now() - started < 60_000) {
     const { stdout } = await adb("shell", "dumpsys", "connectivity");
-    if (/Capabilities: [^\n]*\bVALIDATED\b/.test(stdout)) return;
+    if (defaultNetworkValidated(stdout)) {
+      console.log(`The emulator's network was up after ${Math.round((performance.now() - started) / 1000)} s.`);
+      return;
+    }
     await sleep(1000);
   }
   console.log("The emulator's network never passed Android's check; Chrome may show its offline bar.");
