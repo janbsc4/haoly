@@ -5,6 +5,7 @@ import type {
 } from "@cloudflare/workers-types";
 import { z } from "zod";
 import { DEFAULT_CHAT_MODEL, type ChatCard } from "../../shared/chat";
+import { REMINDERS_CONTRACT_VERSION } from "../../shared/reminders";
 import catalog from "../generated/catalog.json";
 import catalogVersion from "../generated/catalog-version.json";
 import { mayUseChat, verifyFirebaseIdentity } from "./auth";
@@ -138,6 +139,11 @@ export default {
     if (path === "/catalog-version") {
       if (request.method !== "GET") return error(405, "invalid-argument");
       return Response.json(catalogVersion, { headers });
+    }
+    // Pages checks this before deploying, so a site never goes live ahead of the Worker it needs.
+    if (path === "/reminders/contract") {
+      if (request.method !== "GET") return error(405, "invalid-argument");
+      return Response.json({ version: REMINDERS_CONTRACT_VERSION }, { headers });
     }
     if (path.startsWith("/reminders"))
       return handleReminders(request, env, headers, path);

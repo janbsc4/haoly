@@ -1,4 +1,4 @@
-import { REMINDER_LOCAL_HOUR, type ReminderFrequency } from "../../shared/reminders";
+import type { ReminderFrequency } from "../../shared/reminders";
 
 // Pure schedule arithmetic on the learner's own clock. Intl is the only source
 // of time zone rules, so daylight saving changes need no tables of our own.
@@ -71,8 +71,8 @@ function weekdayOf(date: CivilDate): number {
 }
 
 /** The instant the wall clock in `timeZone` shows `hour`:00 on `date`. */
-function reminderInstant(date: CivilDate, timeZone: string): number {
-  const wall = Date.UTC(date.year, date.month - 1, date.day, REMINDER_LOCAL_HOUR);
+function reminderInstant(date: CivilDate, timeZone: string, hour: number): number {
+  const wall = Date.UTC(date.year, date.month - 1, date.day, hour);
   // The right offset is the one in force just before or just after any change near that day.
   const guesses = new Set([offsetAt(wall - DAY_MS, timeZone), offsetAt(wall + DAY_MS, timeZone)]);
   const candidates = [...guesses].map((offset) => wall - offset);
@@ -80,7 +80,7 @@ function reminderInstant(date: CivilDate, timeZone: string): number {
     const local = wallClock(instant, timeZone);
     return (
       local.year === date.year && local.month === date.month && local.day === date.day &&
-      local.hour === REMINDER_LOCAL_HOUR && local.minute === 0
+      local.hour === hour && local.minute === 0
     );
   });
   // A skipped hour (spring forward) has no exact match: use the first instant after it.
@@ -94,11 +94,16 @@ export interface Schedule {
 }
 
 /** A fresh opt-in never gets a reminder on the day it happens. */
-export function firstReminder(now: number, frequency: ReminderFrequency, timeZone: string): Schedule {
+export function firstReminder(
+  now: number,
+  frequency: ReminderFrequency,
+  timeZone: string,
+  hour: number,
+): Schedule {
   const today = localDate(now, timeZone);
   if (frequency === "daily")
-    return { nextSendAt: reminderInstant(addDays(today, 1), timeZone), weekday: null };
-  return { nextSendAt: reminderInstant(addDays(today, 7), timeZone), weekday: weekdayOf(today) };
+    return { nextSendAt: reminderInstant(addDays(today, 1), timeZone, hour), weekday: null };
+  return { nextSendAt: reminderInstant(addDays(today, 7), timeZone, hour), weekday: weekdayOf(today) };
 }
 
 /** The first reminder time strictly after `now`; weekly keeps its weekday. */
@@ -107,13 +112,32 @@ export function nextReminder(
   frequency: ReminderFrequency,
   weekday: number | null,
   timeZone: string,
+  hour: number,
 ): number {
   const today = localDate(now, timeZone);
   for (let ahead = 0; ahead <= 8; ahead += 1) {
     const date = addDays(today, ahead);
     if (frequency === "weekly" && weekdayOf(date) !== weekday) continue;
-    const instant = reminderInstant(date, timeZone);
+    const instant = reminderInstant(date, timeZone, hour);
     if (instant > now) return instant;
   }
   throw new Error("No reminder time found.");
+}
+
+/**
+ * The scheduled reminder moved to another hour, perhaps in a new zone: the new hour on the date it
+ * was scheduled for when that is still ahead, otherwise its next occurrence. Never an earlier date,
+ * so changing the time cannot add a reminder: none on the day of opting in, and never two in one day.
+ * The date is read where it was scheduled, which keeps a weekly reminder on its weekday.
+ */
+export function movedReminder(
+  now: number,
+  scheduled: { at: number; timeZone: string },
+  frequency: ReminderFrequency,
+  weekday: number | null,
+  timeZone: string,
+  hour: number,
+): number {
+  const sameDate = reminderInstant(localDate(scheduled.at, scheduled.timeZone), timeZone, hour);
+  return sameDate > now ? sameDate : nextReminder(now, frequency, weekday, timeZone, hour);
 }

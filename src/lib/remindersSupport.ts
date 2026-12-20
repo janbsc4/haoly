@@ -1,3 +1,5 @@
+import { DEFAULT_REMINDER_HOUR, isReminderHour } from "../../shared/reminderHour";
+
 // The small, eager half of study reminders: is the feature offered here, and did the learner opt in?
 // The rest lives in reminders.ts, which loads only when a reminder prompt or dialog opens.
 export const REMINDERS_STATE_KEY = "yuwenke:reminders:v1";
@@ -10,14 +12,24 @@ export function pushSupported(): boolean {
   return typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 }
 
-/** "daily" or "weekly" when reminders are on in this browser; null otherwise. */
-export function storedReminderFrequency(): "daily" | "weekly" | null {
+function storedSettings(): { frequency?: unknown; hour?: unknown } | null {
   try {
-    const value = JSON.parse(window.localStorage.getItem(REMINDERS_STATE_KEY) ?? "null") as { frequency?: unknown } | null;
-    return value?.frequency === "daily" || value?.frequency === "weekly" ? value.frequency : null;
+    return JSON.parse(window.localStorage.getItem(REMINDERS_STATE_KEY) ?? "null") as { frequency?: unknown; hour?: unknown } | null;
   } catch {
     return null;
   }
+}
+
+/** "daily" or "weekly" when reminders are on in this browser; null otherwise. */
+export function storedReminderFrequency(): "daily" | "weekly" | null {
+  const frequency = storedSettings()?.frequency;
+  return frequency === "daily" || frequency === "weekly" ? frequency : null;
+}
+
+/** The hour reminders arrive at, or would arrive at if turned on now. */
+export function storedReminderHour(): number {
+  const hour = storedSettings()?.hour;
+  return isReminderHour(hour) ? hour : DEFAULT_REMINDER_HOUR;
 }
 
 /** Whether the question can still be asked: configured, supported, not blocked, not answered. */

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  changeReminderHour,
   disableReminders,
   enableReminders,
   readStoredReminders,
@@ -8,7 +9,13 @@ import {
   resetRemindersForTests,
   syncReminders,
 } from "../src/lib/reminders";
-import { REMINDERS_STATE_KEY, remindersAskable, remindersConfigured, remindersMenuAvailable } from "../src/lib/remindersSupport";
+import {
+  REMINDERS_STATE_KEY,
+  remindersAskable,
+  remindersConfigured,
+  remindersMenuAvailable,
+  storedReminderHour,
+} from "../src/lib/remindersSupport";
 
 const auth = vi.hoisted(() => ({
   user: null as null | { uid: string; isAnonymous: boolean; getIdToken: () => Promise<string> },
@@ -178,6 +185,82 @@ describe("study reminders client", () => {
       await expect(enableReminders("weekly")).resolves.toBe("failed");
       expect(browser.subscription).not.toBeNull();
       expect(readStoredReminders()?.frequency).toBe("daily");
+    });
+  });
+
+  describe("the reminder time", () => {
+    it("sends 19:00 unless the learner chose another hour", async () => {
+      installPushBrowser("granted");
+      await enableReminders("daily");
+      expect(requests(fetchMock)[0].body.hour).toBe(19);
+      expect(readStoredReminders()?.hour).toBe(19);
+    });
+
+    it("sends and remembers the hour chosen when turning reminders on", async () => {
+      installPushBrowser("granted");
+      await enableReminders("weekly", 8);
+      expect(requests(fetchMock)[0].body).toMatchObject({ frequency: "weekly", hour: 8 });
+      expect(storedReminderHour()).toBe(8);
+    });
+
+    it("keeps the saved hour when only the frequency changes", async () => {
+      installPushBrowser("granted");
+      await enableReminders("daily", 8);
+      await enableReminders("weekly");
+      expect(requests(fetchMock)[1].body).toMatchObject({ frequency: "weekly", hour: 8 });
+    });
+
+    it("changes the hour with exactly one request and keeps the frequency", async () => {
+      installPushBrowser("granted");
+      await enableReminders("weekly");
+      fetchMock.mockClear();
+      await expect(changeReminderHour(7)).resolves.toBe("saved");
+      expect(requests(fetchMock)).toEqual([
+        expect.objectContaining({ method: "PUT", body: expect.objectContaining({ frequency: "weekly", hour: 7 }) }),
+      ]);
+      expect(readStoredReminders()).toMatchObject({ frequency: "weekly", hour: 7 });
+    });
+
+    it("keeps the previous hour when the change cannot be sent", async () => {
+      installPushBrowser("granted");
+      await enableReminders("daily", 8);
+      fetchMock.mockRejectedValue(new TypeError("offline"));
+      await expect(changeReminderHour(9)).resolves.toBe("failed");
+      expect(storedReminderHour()).toBe(8);
+    });
+
+    it("says the browser blocked notifications when permission was revoked since turning reminders on", async () => {
+      const browser = installPushBrowser("granted");
+      await enableReminders("daily");
+      fetchMock.mockClear();
+      browser.setPermission("denied");
+      await expect(changeReminderHour(8)).resolves.toBe("denied");
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("sends nothing when reminders are off", async () => {
+      installPushBrowser("granted");
+      await expect(changeReminderHour(8)).resolves.toBe("failed");
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("re-sends the saved hour when a visit refreshes the device", async () => {
+      installPushBrowser("granted");
+      await enableReminders("daily", 6);
+      fetchMock.mockClear();
+      document.documentElement.lang = "en";
+      await syncReminders();
+      expect(requests(fetchMock)[0].body).toMatchObject({ hour: 6, locale: "en" });
+    });
+
+    it("treats settings saved before the hour existed as 19:00", async () => {
+      installPushBrowser("granted").subscribeExisting();
+      window.localStorage.setItem(REMINDERS_STATE_KEY, JSON.stringify({
+        frequency: "daily", endpoint: subscriptionJson.endpoint, timeZone: "UTC", locale: "es", account: "guest", confirmedAt: 0, pendingDeletions: [],
+      }));
+      expect(storedReminderHour()).toBe(19);
+      await syncReminders();
+      expect(requests(fetchMock)[0].body).toMatchObject({ frequency: "daily", hour: 19 });
     });
   });
 

@@ -7,7 +7,7 @@ function sqlite(): { sql: Sql; db: DatabaseSync } {
   const sql: Sql = {
     exec(query, ...bindings) {
       const statement = db.prepare(query);
-      const reads = /^\s*select/i.test(query) || /returning/i.test(query);
+      const reads = /^\s*(select|pragma)/i.test(query) || /returning/i.test(query);
       const rows = reads ? (statement.all(...(bindings as never[])) as Record<string, unknown>[]) : [];
       if (!reads) statement.run(...(bindings as never[]));
       return { toArray: () => rows };
@@ -32,6 +32,7 @@ function write(name: string, overrides: Partial<ReminderWrite> = {}): ReminderWr
     frequency: "daily",
     timeZone: "America/New_York",
     locale: "en",
+    hour: null,
     owner: null,
     networkKey: network,
     ...overrides,
@@ -89,8 +90,105 @@ describe("storing subscriptions", () => {
     store.put(write("a"));
     const columns = (db.prepare("PRAGMA table_info(reminders)").all() as { name: string }[]).map((c) => c.name);
     expect(columns).toEqual([
-      "endpoint", "p256dh", "auth", "frequency", "time_zone", "locale", "weekday", "next_send_at", "owner",
+      "endpoint", "p256dh", "auth", "frequency", "time_zone", "locale", "weekday", "next_send_at", "owner", "hour",
     ]);
+  });
+});
+
+const hourOf = (name: string) =>
+  (db.prepare("SELECT hour FROM reminders WHERE endpoint LIKE ?").get(`%${name}`) as { hour: number }).hour;
+
+describe("the chosen hour", () => {
+  it("schedules a new opt-in at the chosen hour the next local day", () => {
+    store.put(write("a", { hour: 8 }));
+    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-14T12:00:00.000Z"); // Thu 08:00 New York
+    expect(hourOf("a")).toBe(8);
+  });
+
+  it("uses 19:00 for a new device that sends no hour", () => {
+    store.put(write("a"));
+    expect(hourOf("a")).toBe(19);
+  });
+
+  it("keeps the stored hour and schedule when a cached app sends none", () => {
+    store.put(write("a", { hour: 8 }));
+    const before = nextSend("a")!.t;
+    clock += 3 * HOUR;
+    store.put(write("a", { p256dh: "renewed" }));
+    expect(hourOf("a")).toBe(8);
+    expect(nextSend("a")!.t).toBe(before);
+  });
+
+  it("moves only the time of the scheduled reminder when the hour changes", () => {
+    store.put(write("a")); // Wednesday 09:00, first reminder Thursday 19:00
+    clock += 10 * 60_000;
+    store.put(write("a", { hour: 20 }));
+    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-15T00:00:00.000Z"); // Thu 20:00, not tonight
+    expect(hourOf("a")).toBe(20);
+  });
+
+  it("never moves to the day of opting in when a new zone comes with the new hour", () => {
+    store.put(write("a")); // Wednesday 09:00 New York, first reminder Thursday 19:00
+    clock += 10 * 60_000;
+    store.put(write("a", { hour: 20, timeZone: "Europe/Madrid" }));
+    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-14T18:00:00.000Z"); // Thu 20:00 Madrid
+  });
+
+  it("keeps a weekly reminder on its weekday when the hour changes", () => {
+    store.put(write("a", { frequency: "weekly" })); // Wednesday
+    clock += 24 * HOUR;
+    store.put(write("a", { frequency: "weekly", hour: 8 }));
+    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-20T12:00:00.000Z"); // Wed 08:00
+    expect(db.prepare("SELECT weekday FROM reminders").get()).toEqual({ weekday: 3 });
+  });
+
+  it("keeps the hour when the frequency or time zone changes", () => {
+    store.put(write("a", { hour: 8 }));
+    store.put(write("a", { frequency: "weekly" }));
+    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-20T12:00:00.000Z"); // Wed 08:00 New York
+    store.put(write("a", { frequency: "weekly", timeZone: "Asia/Tokyo" }));
+    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-19T23:00:00.000Z"); // Wed 08:00 Tokyo
+  });
+
+  it("sends each reminder at its own hour", async () => {
+    store.put(write("a", { hour: 8 }));
+    clock = nextSend("a")!.t + 60_000;
+    expect((await store.processDue(async () => 201)).sent).toBe(1);
+    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-15T12:00:00.000Z"); // Fri 08:00
+  });
+});
+
+describe("rows stored before the hour existed", () => {
+  function legacyDatabase() {
+    const made = sqlite();
+    made.db.exec(`CREATE TABLE reminders (
+      endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL, frequency TEXT NOT NULL,
+      time_zone TEXT NOT NULL, locale TEXT NOT NULL, weekday INTEGER, next_send_at INTEGER NOT NULL, owner TEXT
+    )`);
+    made.db.prepare("INSERT INTO reminders VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
+      "https://fcm.googleapis.com/fcm/send/old", "p", "a", "daily", "America/New_York", "en", null,
+      Date.parse("2026-05-14T23:00:00Z"), null,
+    );
+    return made;
+  }
+
+  it("gain the hour column at 19:00 and keep their schedule", async () => {
+    const made = legacyDatabase();
+    db = made.db;
+    store = new ReminderStore(made.sql, { networkDailyLimit: 100, maxSubscriptions: 1000 }, () => clock);
+    expect(hourOf("old")).toBe(19);
+    clock = Date.parse("2026-05-14T23:01:00Z");
+    expect((await store.processDue(async () => 201)).sent).toBe(1);
+    expect(new Date(nextSend("old")!.t).toISOString()).toBe("2026-05-15T23:00:00.000Z"); // Fri 19:00
+  });
+
+  it("migrate once: starting again changes nothing", () => {
+    const made = legacyDatabase();
+    db = made.db;
+    new ReminderStore(made.sql, { networkDailyLimit: 100, maxSubscriptions: 1000 }, () => clock);
+    store = new ReminderStore(made.sql, { networkDailyLimit: 100, maxSubscriptions: 1000 }, () => clock);
+    expect(hourOf("old")).toBe(19);
+    expect(rows()).toBe(1);
   });
 });
 

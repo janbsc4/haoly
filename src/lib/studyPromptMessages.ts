@@ -30,7 +30,10 @@ export interface StudyPromptMessages {
   };
   reminders: {
     title: string;
-    body: string;
+    /** `time` is the chosen hour, formatted like "19:00". */
+    body: (time: string) => string;
+    /** Opens the reminder settings from the study-screen question. */
+    changeTime: string;
     daily: string;
     weekly: string;
     never: string;
@@ -38,11 +41,14 @@ export interface StudyPromptMessages {
     dialogTitle: string;
     dialogBody: string;
     off: string;
+    timeLabel: string;
+    saveTime: string;
     saving: string;
-    enabled: (frequency: "daily" | "weekly") => string;
+    enabled: (frequency: "daily" | "weekly", time: string) => string;
     disabled: string;
     denied: string;
     failed: string;
+    timeFailed: string;
     retry: string;
   };
 }
@@ -92,21 +98,25 @@ export const studyPromptMessages: Record<Locale, StudyPromptMessages> = {
     },
     reminders: {
       title: "¿Quieres un recordatorio para estudiar?",
-      body: "Un aviso a las 19:00, tú eliges cada cuánto. Sin culpas.",
+      body: (time) => `Un aviso a las ${time}, tú eliges cada cuánto. Sin culpas.`,
+      changeTime: "Cambiar la hora",
       daily: "Cada día",
       weekly: "Cada semana",
       never: "No avisarme",
       close: "Ahora no",
       dialogTitle: "Recordatorios de estudio",
-      dialogBody: "Un aviso a las 19:00, hora de tu dispositivo. Puedes cambiarlo o apagarlo cuando quieras.",
+      dialogBody: "Elige cada cuánto y a qué hora, según el reloj de tu dispositivo. Puedes cambiarlo o apagarlo cuando quieras.",
       off: "Apagados",
+      timeLabel: "Hora",
+      saveTime: "Guardar hora",
       saving: "Guardando…",
-      enabled: (frequency) =>
-        `Listo. Te avisaremos ${frequency === "daily" ? "cada día" : "cada semana"} a las 19:00.`,
+      enabled: (frequency, time) =>
+        `Listo. Te avisaremos ${frequency === "daily" ? "cada día" : "cada semana"} a las ${time}.`,
       disabled: "Recordatorios apagados. No recibirás más avisos.",
       denied:
         "Tu navegador ha bloqueado las notificaciones. Para recibir recordatorios, permítelas para Haoly en los ajustes del sitio y vuelve a intentarlo.",
       failed: "No hemos podido activar los recordatorios. Revisa tu conexión y vuelve a intentarlo.",
+      timeFailed: "No hemos podido cambiar la hora. Revisa tu conexión y vuelve a intentarlo.",
       retry: "Reintentar",
     },
   },
@@ -152,20 +162,24 @@ export const studyPromptMessages: Record<Locale, StudyPromptMessages> = {
     },
     reminders: {
       title: "Want a reminder to study?",
-      body: "One nudge at 19:00, as often as you choose. No guilt trips.",
+      body: (time) => `One nudge at ${time}, as often as you choose. No guilt trips.`,
+      changeTime: "Change the time",
       daily: "Every day",
       weekly: "Every week",
       never: "Don’t remind me",
       close: "Not now",
       dialogTitle: "Study reminders",
-      dialogBody: "One nudge at 19:00 on your device’s clock. Change it or turn it off whenever you like.",
+      dialogBody: "Choose how often and at what time, on your device’s clock. Change it or turn it off whenever you like.",
       off: "Off",
+      timeLabel: "Time",
+      saveTime: "Save time",
       saving: "Saving…",
-      enabled: (frequency) => `Done. We’ll remind you ${frequency === "daily" ? "every day" : "every week"} at 19:00.`,
+      enabled: (frequency, time) => `Done. We’ll remind you ${frequency === "daily" ? "every day" : "every week"} at ${time}.`,
       disabled: "Reminders are off. You won’t get any more nudges.",
       denied:
         "Your browser has blocked notifications. To get reminders, allow notifications for Haoly in the site settings, then try again.",
       failed: "We couldn’t turn on reminders. Check your connection and try again.",
+      timeFailed: "We couldn’t change the time. Check your connection and try again.",
       retry: "Try again",
     },
   },

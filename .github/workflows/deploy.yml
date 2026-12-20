@@ -62,6 +62,10 @@ jobs:
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: npm run check:chat:deployment
 
+      - name: Verify the deployed Worker accepts the site's reminder requests
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: npm run check:reminders:deployment
+
       - name: Configure GitHub Pages
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
