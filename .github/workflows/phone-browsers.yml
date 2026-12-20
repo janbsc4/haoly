@@ -1,9 +1,10 @@
-name: iPhone Safari check
+name: Phone browser check
 
-# Records the study app in Safari on an iPhone simulator while it switches
-# tabs from a slightly scrolled page, once per commit, and uploads the video
-# with every recorded frame (issue #6). It reports only: nothing
-# fails on what the recording shows, and deploys never wait for it.
+# Records the study app in Safari on an iPhone simulator and in Chrome on an
+# Android emulator while it switches tabs from a slightly scrolled page, once
+# per commit, and uploads each video with every recorded frame (issue #6).
+# It reports only: nothing fails on what the recordings show, and deploys
+# never wait for it.
 on:
   workflow_dispatch:
     inputs:
@@ -13,8 +14,10 @@ on:
         default: ""
   pull_request:
     paths:
-      - .github/workflows/ios-safari.yml
+      - .github/workflows/phone-browsers.yml
+      - scripts/phone_check.mjs
       - scripts/ios_safari_check.mjs
+      - scripts/android_chrome_check.mjs
 
 permissions:
   contents: read
@@ -27,16 +30,26 @@ concurrency:
 
 jobs:
   record:
-    name: Record ${{ matrix.ref }}
-    # Simulators need macOS, and macOS runners are free for public repositories.
-    runs-on: macos-26
+    name: ${{ matrix.browser }}, ${{ matrix.ref }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         # 7089e1f fixed a header cut off at the status bar during the tab
-        # morph; the pair shows whether a recording catches that kind of bug.
+        # morph in iOS Safari; the pair shows whether a recording catches
+        # that kind of bug.
         ref: ${{ fromJSON(inputs.refs || '["eb3313a7f8cec28a841b70bd2cc24b00155441ee", "7089e1f97e3763b7237cdb2a59c94a559fd9ade4"]') }}
+        browser: [iPhone Safari, Android Chrome]
+        include:
+          # Simulators need macOS, and macOS runners are free for public repositories.
+          - browser: iPhone Safari
+            runner: macos-26
+            out: ios-safari
+          # Linux runners can run the emulator with hardware acceleration (KVM).
+          - browser: Android Chrome
+            runner: ubuntu-latest
+            out: android-chrome
     steps:
       # Side by side, not nested: the app's build would otherwise find this
       # checkout's tsconfig.json above its own.
@@ -68,7 +81,8 @@ jobs:
         working-directory: app
         run: npm run build
 
-      # localhost, not an IP: the app needs a secure context.
+      # localhost, not an IP: the app needs a secure context. The Android
+      # check maps the emulator's localhost to this port.
       - name: Serve the site
         working-directory: app
         run: |
@@ -76,12 +90,36 @@ jobs:
           curl --silent --fail --output /dev/null --retry 30 --retry-connrefused --retry-delay 1 http://localhost:4321/study/en/
 
       - name: Enable Safari automation and ffmpeg
+        if: matrix.browser == 'iPhone Safari'
         run: |
           sudo safaridriver --enable
           command -v ffmpeg || brew install ffmpeg
 
       - name: Record iPhone Safari
+        if: matrix.browser == 'iPhone Safari'
         run: node check/scripts/ios_safari_check.mjs --url http://localhost:4321/study/en/ --out ios-safari
+
+      - name: Enable KVM and ffmpeg
+        if: matrix.browser == 'Android Chrome'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          command -v ffmpeg || { sudo apt-get update && sudo apt-get install --yes ffmpeg; }
+
+      # Google APIs images ship Chrome; plain AOSP images don't. Animations
+      # stay on: with them off, Chrome reports prefers-reduced-motion and the
+      # app skips the view transitions under test.
+      - name: Record Android Chrome
+        if: matrix.browser == 'Android Chrome'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: false
+          script: node check/scripts/android_chrome_check.mjs --url http://localhost:4321/study/en/ --out android-chrome
 
       - name: Name the upload
         id: name
@@ -92,18 +130,22 @@ jobs:
         if: always()
         env:
           REF: ${{ matrix.ref }}
+          BROWSER: ${{ matrix.browser }}
+          OUT: ${{ matrix.out }}
         run: |
           {
-            echo "### $REF"
-            cat ios-safari/summary.md 2>/dev/null || echo "No summary: the recording did not finish."
+            echo "### $BROWSER, $REF"
+            cat "$OUT/summary.md" 2>/dev/null || echo "No summary: the recording did not finish."
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Without the recorders' full-size originals: the halved recording.mp4 is enough.
       - name: Upload recording and frames
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ios-safari-${{ steps.name.outputs.short }}
+          name: ${{ matrix.out }}-${{ steps.name.outputs.short }}
           path: |
-            ios-safari/
-            !ios-safari/recording.mov
+            ${{ matrix.out }}/
+            !${{ matrix.out }}/recording.mov
+            !${{ matrix.out }}/screenrecord.mp4
           if-no-files-found: warn

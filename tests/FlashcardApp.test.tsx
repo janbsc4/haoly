@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 
 import FlashcardApp from "../src/components/FlashcardApp";
-import { appLoaded, clickTab, tabLabels, touchTab } from "../scripts/ios_safari_check.mjs";
+import { appLoaded, clickTab, tabLabels, touchTab } from "../scripts/phone_check.mjs";
 import { unitKey } from "../src/lib/study";
 import type {
   FavoriteEntry,
@@ -1304,7 +1304,7 @@ describe("FlashcardApp", () => {
   });
 });
 
-describe("FlashcardApp as the iPhone Safari check drives it", () => {
+describe("FlashcardApp as the phone browser checks drive it", () => {
   it("keeps the tab bar inert until progress loads, so the check waits for it", () => {
     const page = document.createElement("div");
     page.innerHTML = renderToString(
