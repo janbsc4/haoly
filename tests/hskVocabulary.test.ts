@@ -33,14 +33,20 @@ describe("HSK 1–2 vocabulary", () => {
     expect(untaught).toEqual([]);
   });
 
-  it("adds the HSK words after the class notes, without repeating a word or phrase card they already have", () => {
-    const classNoteHanzi = new Set(
-      cards.slice(0, 246).filter((card) => card.tipo !== "concepto").flatMap((card) => hanziForms(card.hanzi)),
-    );
+  it("keeps the HSK cards in one block right after the original class notes, FC247–FC464", () => {
+    // Later class-note cards append after this block, so only the block itself is pinned.
+    expect(hskCards.map((card) => card.id)).toEqual(cards.slice(246, 464).map((card) => card.id));
+  });
 
-    expect(hskCards.map((card) => card.id)).toEqual(cards.slice(246).map((card) => card.id));
-    expect(hskCards.filter((card) => classNoteHanzi.has(card.hanzi)).map((card) => card.hanzi)).toEqual([]);
-    expect(new Set(hskCards.map((card) => card.hanzi)).size).toBe(hskCards.length);
+  it("never gives two word or phrase cards the same Hanzi", () => {
+    const idsByForm = new Map<string, string[]>();
+    for (const card of cards.filter((candidate) => candidate.tipo !== "concepto")) {
+      for (const form of hanziForms(card.hanzi)) {
+        idsByForm.set(form, [...(idsByForm.get(form) ?? []), card.id]);
+      }
+    }
+
+    expect([...idsByForm].filter(([, ids]) => ids.length > 1)).toEqual([]);
   });
 
   it("files each HSK card in a pack titled with its level", () => {

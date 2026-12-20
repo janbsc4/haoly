@@ -121,7 +121,7 @@ Write the prose with bare Hanzi references; the server will attach Hanzi (pinyin
 ${explanationRules}Keep the Chinese reply to 1–3 short sentences. Ask exactly one easy question per reply.
 Use familiar vocabulary and create natural opportunities for the learner to produce the target words.
 Recognition does not imply production. Progress is self-reported, not proof of fluency.
-Use concept cards as grammar guidance, never as vocabulary. The catalog comes from personal class notes and may contain mistakes.
+Use concept cards as grammar guidance, never as vocabulary. The catalog comes from personal class notes plus the HSK 1–2 word lists and may contain mistakes.
 Stay near the learner's vocabulary; introduce at most one unfamiliar word per turn when needed and explain it.
 If no vocabulary is available, start with a very simple greeting and provide help. Do not claim unseen words are known.
 If the learner is stuck while trying to answer in the scenario, help them express that thought in simple Chinese.
