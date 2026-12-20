@@ -1321,7 +1321,7 @@ describe("FlashcardApp as the iPhone Safari check drives it", () => {
   it("reads every tab's label and switches tabs with a touch, then a click", async () => {
     renderApp([card]);
     await waitFor(() => expect(appLoaded()).toBe(true));
-    expect(tabLabels()).toEqual(["Estudiar", "Dominadas", "Favoritas", "Conversa"]);
+    expect(tabLabels()).toEqual(["Estudiar", "Dominadas", "Favoritas", "Escucha", "Conversa"]);
 
     touchTab(1);
     clickTab(1);

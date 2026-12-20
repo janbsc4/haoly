@@ -80,6 +80,8 @@ interface FlashcardAppProps {
 
 const loadConversation = () => import("./Conversation");
 const Conversation = lazy(loadConversation);
+const loadListening = () => import("./ListeningDrills");
+const ListeningDrills = lazy(loadListening);
 // Email forms and account management are big and rarely opened.
 const SignInDialog = lazy(() => import("./SignInDialog"));
 const AccountSettingsDialog = lazy(() => import("./AccountSettingsDialog"));
@@ -234,7 +236,11 @@ export default function FlashcardApp({
   } = useProgressSync({ cards, orderedPackIds, packIdByCardId, beforeAccountDeleted });
   const openPackIdSet = useMemo(() => new Set(openPackIds), [openPackIds]);
 
-  const [chatOpen, setChatOpen] = useState(false);
+  // Converse and Listen each replace the study workspace; at most one is open.
+  const [panel, setPanel] = useState<"chat" | "listen" | null>(null);
+  const chatOpen = panel === "chat";
+  const listenOpen = panel === "listen";
+  const panelOpen = panel !== null;
   const [activeView, setActiveView] = useState<StudyView>("study");
   const [initializedOwner, setInitializedOwner] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
@@ -404,7 +410,10 @@ export default function FlashcardApp({
   useEffect(() => subscribeToVoices(() => setVoiceOptions(chineseVoiceOptions())), []);
 
   useEffect(() => {
-    const syncConversationLink = () => setChatOpen(window.location.hash === "#conversation");
+    const syncConversationLink = () => {
+      const linked = window.location.hash === "#conversation";
+      setPanel((current) => (linked ? "chat" : current === "chat" ? null : current));
+    };
     // Read the landing link after hydration; the static page has no URL fragment.
     syncConversationLink();
     window.addEventListener("hashchange", syncConversationLink);
@@ -589,7 +598,7 @@ export default function FlashcardApp({
   const prompts = useStudyPrompts({
     transitionKey: `${activeView}:${sessionNonce}:${queueIndex}:${completed}`,
     ready: loaded && queueReady,
-    blocked: chatOpen || filterSheetOpen || helpOpen || loginOpen || accountSettingsOpen ||
+    blocked: panelOpen || filterSheetOpen || helpOpen || loginOpen || accountSettingsOpen ||
       voiceOpen || accountOpen ||
       packsOpen || Boolean(packToConfirm) || resetConfirmOpen || promptDialog !== null,
     signedOut: firebaseConfigured && user === null,
@@ -749,8 +758,8 @@ export default function FlashcardApp({
   }, []);
 
   useEffect(() => {
-    if (searchOpen && !chatOpen) searchRef.current?.focus();
-  }, [searchOpen, chatOpen]);
+    if (searchOpen && !panelOpen) searchRef.current?.focus();
+  }, [searchOpen, panelOpen]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -766,6 +775,7 @@ export default function FlashcardApp({
       }
       if (
         chatOpen ||
+        listenOpen ||
         filterSheetOpen ||
         helpOpen ||
         loginOpen ||
@@ -815,6 +825,7 @@ export default function FlashcardApp({
     current,
     filterSheetOpen,
     helpOpen,
+    listenOpen,
     loaded,
     loginOpen,
     accountSettingsOpen,
@@ -841,18 +852,29 @@ export default function FlashcardApp({
 
   const changeView = (view: StudyView) => {
     const update = () => {
-      setChatOpen(false);
+      setPanel(null);
       setActiveView(view);
       setAccountOpen(false);
     };
     if (window.location.hash === "#conversation") {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
     }
-    if (chatOpen || view !== activeView) morphMainCard(update);
+    if (panelOpen || view !== activeView) morphMainCard(update);
     else update();
   };
 
   const startNewSession = () => setSessionNonce((value) => value + 1);
+
+  const openListening = () => {
+    if (listenOpen) return;
+    if (window.location.hash === "#conversation") {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+    morphMainCard(() => {
+      setPanel("listen");
+      setAccountOpen(false);
+    }, ".listening");
+  };
 
   const requestOpenPack = (pack: CardPack) => {
     setPacksOpen(false);
@@ -941,8 +963,8 @@ export default function FlashcardApp({
             <button
               type="button"
               key={view}
-              className={loaded && !chatOpen && view === activeView ? "is-active" : ""}
-              aria-current={loaded && !chatOpen && view === activeView ? "page" : undefined}
+              className={loaded && !panelOpen && view === activeView ? "is-active" : ""}
+              aria-current={loaded && !panelOpen && view === activeView ? "page" : undefined}
               onClick={() => changeView(view)}
             >
               <AppIcon name={view} />
@@ -958,11 +980,21 @@ export default function FlashcardApp({
           ))}
           <button
             type="button"
+            className={loaded && listenOpen ? "is-active" : ""}
+            aria-current={loaded && listenOpen ? "page" : undefined}
+            onPointerDown={() => void loadListening()}
+            onClick={openListening}
+          >
+            <AppIcon name="listen" />
+            <span>{locale === "es" ? "Escucha" : "Listen"}</span>
+          </button>
+          <button
+            type="button"
             className={loaded && chatOpen ? "is-active" : ""}
             aria-current={loaded && chatOpen ? "page" : undefined}
             // Fetch the chat on touch, not on click, so it is usually ready by the time the tab opens.
             onPointerDown={() => void loadConversation()}
-            onClick={() => { if (!chatOpen) morphMainCard(() => setChatOpen(true), ".conversation"); }}
+            onClick={() => { if (!chatOpen) morphMainCard(() => setPanel("chat"), ".conversation"); }}
           >
             <AppIcon name="chat" />
             <span>{locale === "es" ? "Conversa" : "Converse"}</span>
@@ -1160,7 +1192,21 @@ export default function FlashcardApp({
           }}
         />
       </Suspense>}
-      <div className="study-workspace" hidden={loaded && chatOpen}>
+      {loaded && listenOpen && <Suspense fallback={<p role="status">{locale === "es" ? "Cargando…" : "Loading…"}</p>}>
+        <ListeningDrills
+          key={`${ownerKey}:${locale}`}
+          cards={cards}
+          openPackIds={openPackIdSet}
+          packIdByCardId={packIdByCardId}
+          progress={progress}
+          locale={locale}
+          muted={speechMuted}
+          hasChineseVoice={voiceOptions.length > 0}
+          onUnmute={() => changeSpeechMuted(false)}
+          onOpenVoiceSettings={() => setVoiceOpen(true)}
+        />
+      </Suspense>}
+      <div className="study-workspace" hidden={loaded && panelOpen}>
       <div className="study-heading">
         {loaded ? (
           <>
@@ -1597,7 +1643,7 @@ export default function FlashcardApp({
         </Modal>
       ) : null}
 
-      <div className="sr-only" aria-live="polite" hidden={chatOpen}>
+      <div className="sr-only" aria-live="polite" hidden={panelOpen}>
         {queueReady && current && !completed
           ? m.session.progressLabel(queueIndex + 1, queue.length)
           : ""}

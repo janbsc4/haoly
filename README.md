@@ -25,6 +25,7 @@ It includes:
 - guest progress, favorites, and open packs in local storage;
 - optional Google or email sign-in, account settings, account deletion and Firestore synchronization for study state;
 - a privacy policy in Spanish and English at `/es/privacy/` and `/en/privacy/`.
+- an `Escucha` tab with listening drills on the device's Chinese voice: name the tones you hear, pick the pinyin from tone variants, or pick the meaning;
 - an optional Converse mode with Léi, using each learner's vocabulary and a privately hosted inference key.
 
 The flashcard content and pack membership are compiled from repository files during the build. Firestore stores each user's progress, card-level favorites, open packs, and reset boundary. Léi runs on Cloudflare Workers with private usage counters in a SQLite-backed Durable Object. Card content and chat transcripts stay outside Firestore.

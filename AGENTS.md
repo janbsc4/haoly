@@ -16,10 +16,11 @@ Firestore stores learner state (progress, favorites, Open Packs, Reset Boundary)
 
 * Study app shell and tabs: `src/components/FlashcardApp.tsx`; card UI: `src/components/StudyCard.tsx`.
 * Léi chat UI: `src/components/Conversation.tsx` + `src/styles/conversation.css`; client and saved sessions: `src/lib/chatClient.ts`, `src/lib/conversation.ts`; request/reply schemas shared with the Worker: `shared/chat.ts`; backend: `worker/`.
+* Listen tab (tone, pinyin and meaning drills): `src/components/ListeningDrills.tsx` + `src/styles/listening.css`, loaded lazily; rounds: `src/lib/listening.ts`; pinyin syllables, tone marks and sandhi: `src/lib/tones.ts`. It speaks through `src/lib/speech.ts` and stores nothing (ADR 0005).
 * The local preview has no Léi backend. To see chat bubbles, write a saved session (shape in `src/lib/conversation.ts`) to localStorage key `yuwenke:conversation:v1:guest:<locale>` and reload.
 * Styles: color and font tokens in `src/styles/brand.css`; app styles in `src/styles/global.css` (late rules near the end override earlier ones for the same selector).
 * Landing page: `src/components/NoBsLanding.astro`, rendered by `src/pages/index.astro` (`locale="both"`), `src/pages/es/index.astro`, and `src/pages/en/index.astro`; styles only in `src/styles/landing.css`.
-* UI copy per locale: `src/lib/messages.ts`, `src/lib/chatMessages.ts`.
+* UI copy per locale: `src/lib/messages.ts`, `src/lib/chatMessages.ts`, `src/lib/listeningMessages.ts`.
 * Logo: `src/assets/haoly-logo.svg` is the source; `npm run build:icons` renders the PNG icons, `favicon.ico`, and the social preview `og.jpg` (from `src/assets/haoly-og.svg`) in `public/`. Both use macOS fonts (Kaiti SC, Avenir Next), so render on a Mac.
 
 ## Card identity and packs
@@ -27,6 +28,8 @@ Firestore stores learner state (progress, favorites, Open Packs, Reset Boundary)
 Card IDs (`FC001`, ...) and pack IDs (`CP001`, ...) are stable identifiers referenced by saved user progress. Append new cards and packs at the end; never reorder or remove existing entries. Identity changes are migrations, not edits. `scripts/build_flashcards.mjs` refuses to shrink the dataset or renumber, and requires complete English content per card.
 
 Catalog order controls recommendation priority only; the first pack is the default.
+
+Pinyin must split into one syllable per Chinese character, since the Listen tab's tone drills line them up; `tests/tones.test.ts` enforces it. Cards with Latin names and erhua (这儿 *zhèr*) are exempt and only get meaning rounds.
 
 The HSK 1–2 cards (FC247–FC622, tagged `hsk1` or `hsk2`, packs CP012–CP027) follow the class-note cards, then the untagged extra pack CP028 (FC623–FC638) with the HSK 2.0 words the 2026 lists dropped. `tests/hskVocabulary.test.ts` holds the word lists and fails if a listed word loses its card, a card carries the wrong level, or two word cards share a Hanzi. New class-note cards still append at the end.
 
