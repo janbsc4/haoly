@@ -12,9 +12,11 @@ Spaced repetition systems learn difficulty from the learner's answers, but they 
 
 - After revealing a Study card the learner answers one question: **Missed it** (key 1), **Got it** (Space), or the existing **Move to Mastered** (key 2), which still marks it known.
 - Each unit stores `lapses` (misses, including failed reviews) and `streak` (recalls in a row since the last miss).
-- A miss brings the unit back `RELEARN_GAP` cards later in the same session, at most `MAX_RELEARNS_PER_SESSION` extra times, so one hard card cannot take over a session.
+- A miss brings the unit back `RELEARN_GAP` cards later in the same session, or after the last card when fewer remain, at most `MAX_RELEARNS_PER_SESSION` extra times, so one hard card cannot take over a session. A unit missed on the very last card is not queued again, since it would come straight back; its lapse pulls it forward next session.
 - New sessions order units by a weighted shuffle (Efraimidis and Spirakis): weight is `(1 + lapses) / 2^streak`, with both counts capped (`difficultyWeight` in `src/lib/study.ts`). Unseen units weigh 1, often-missed units come early, units recalled repeatedly drift later. Every unit can still land anywhere, so sessions stay varied.
-- A sprinkled review answered with Move to Study counts as a miss. The Mastered view rates in the same way. Favorites keeps its status-only buttons and records no rating.
+- A sprinkled review answered with Move to Study counts as a miss and becomes an ordinary Study card for the rest of the session, asking the same question as any other. A confirmed review is counted on its own line of the Study summary. The Mastered view rates in the same way and keeps its own summary. Favorites keeps its status-only buttons and records no rating.
+- Opening a pack mid-session still reshuffles the rest of the queue uniformly (ADR-0002), which drops the weighting and the relearning gap until the next session. That trade-off keeps pack opening simple.
+- The count cap (`MAX_STORED_COUNT`) must equal the bound in `firestore.rules`; `tests/recallDifficulty.test.ts` checks both.
 
 ## Storage and compatibility
 

@@ -174,6 +174,7 @@ export interface Messages {
     title: (view: StudyView) => string;
     studyPrimary: (count: number) => string;
     studySecondary: (count: number) => string;
+    reviewed: (count: number) => string;
     skipped: (count: number) => string;
     favoritesPracticed: (count: number) => string;
     masteredPrimary: (count: number) => string;
@@ -435,6 +436,7 @@ const es: Messages = {
     studySecondary: (count) =>
       count === 1 ? "pasó a Dominadas" : "pasaron a Dominadas",
     skipped: (count) => (count === 1 ? "saltada" : "saltadas"),
+    reviewed: (count) => (count === 1 ? "repasada, sigue dominada" : "repasadas, siguen dominadas"),
     favoritesPracticed: (count) =>
       count === 1 ? "carta favorita practicada" : "cartas favoritas practicadas",
     masteredPrimary: (count) =>
@@ -758,6 +760,7 @@ const en: Messages = {
     studyPrimary: () => "kept in Study",
     studySecondary: () => "moved to Mastered",
     skipped: () => "skipped",
+    reviewed: () => "reviewed, still mastered",
     favoritesPracticed: (count) =>
       count === 1 ? "favorite card practiced" : "favorite cards practiced",
     masteredPrimary: () => "stayed mastered",

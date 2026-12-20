@@ -471,7 +471,8 @@ export function studySessionQueue(
 // back within the session, units recalled again and again drift later.
 export const MAX_COUNTED_LAPSES = 5;
 export const MAX_COUNTED_STREAK = 3;
-const MAX_STORED_COUNT = 999;
+/** Must match the bound on lapses and streak in firestore.rules. */
+export const MAX_STORED_COUNT = 999;
 /** A missed unit comes back this many cards later in the same session... */
 export const RELEARN_GAP = 3;
 /** ...at most this many extra times, so a hard card cannot take over a session. */
@@ -516,8 +517,18 @@ export function weightedShuffle<T>(
     .map(({ item }) => item);
 }
 
-/** The queue with a missed unit queued again a few cards ahead. */
-export function requeueMissedUnit<T>(queue: readonly T[], currentIndex: number, unit: T): T[] {
+/**
+ * The queue with a missed unit queued again a few cards ahead, or after the
+ * last card when fewer remain. A unit missed on the very last card is not
+ * queued again, since it would come straight back; its lapse still pulls it
+ * forward next session.
+ */
+export function requeueMissedUnit<T>(
+  queue: readonly T[],
+  currentIndex: number,
+  unit: T,
+): T[] | null {
+  if (currentIndex + 1 >= queue.length) return null;
   const position = Math.min(currentIndex + 1 + RELEARN_GAP, queue.length);
   return [...queue.slice(0, position), unit, ...queue.slice(position)];
 }

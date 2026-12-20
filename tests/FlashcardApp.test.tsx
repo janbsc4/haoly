@@ -638,10 +638,10 @@ describe("FlashcardApp", () => {
 
     const stored = JSON.parse(window.localStorage.getItem("yuwenke:guest-progress:v1")!);
     expect(stored.entries[key]).toMatchObject({ status: "known", reviewStage: 1 });
-    expect(await screen.findByText("pasó a Dominadas")).toBeVisible();
+    expect(await screen.findByText("repasada, sigue dominada")).toBeVisible();
   });
 
-  it("sends a forgotten review back to Study", async () => {
+  it("sends a forgotten review back to Study as an ordinary Study card", async () => {
     const user = userEvent.setup();
     const key = unitKey(card.id, "hanzi-meaning");
     window.localStorage.setItem(
@@ -655,13 +655,69 @@ describe("FlashcardApp", () => {
       }),
     );
 
+    const others = ["FC002", "FC003", "FC004"].map((id) => ({ ...secondCard, id }));
+    renderApp([card, ...others]);
+    // Six regular units, so the review comes after the fourth with two left.
+    for (let position = 1; position <= 4; position += 1) {
+      await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
+      await user.click(screen.getByRole("button", { name: /La sabía/ }));
+    }
+    expect(await screen.findByText("Repaso · ya dominada")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Mostrar respuesta/ }));
+    await user.click(screen.getByRole("button", { name: /Pasar a Estudiar/ }));
+    const stored = JSON.parse(window.localStorage.getItem("yuwenke:guest-progress:v1")!);
+    expect(stored.entries[key]).toMatchObject({ status: "learning", lapses: 1 });
+    expect(stored.entries[key].reviewStage).toBeUndefined();
+
+    for (let position = 1; position <= 2; position += 1) {
+      await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
+      await user.click(screen.getByRole("button", { name: /La sabía/ }));
+    }
+    // The requeued copy asks the ordinary Study question, so Space means Got it.
+    expect(screen.getByText("Carta 8 de 8", { selector: ".session-progress span" })).toBeInTheDocument();
+    expect(screen.queryByText("Repaso · ya dominada")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Mostrar respuesta/ }));
+    expect(screen.getByText("FC001 · Cartas")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /No la sabía/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /La sabía/ }));
+    const after = JSON.parse(window.localStorage.getItem("yuwenke:guest-progress:v1")!);
+    expect(after.entries[key]).toMatchObject({ status: "learning", lapses: 1, streak: 1 });
+  });
+
+  it("counts kept and returned cards correctly in the Mastered summary", async () => {
+    const user = userEvent.setup();
+    const entries = Object.fromEntries((["hanzi-meaning", "meaning-hanzi"] as const).map((direction) => [
+      unitKey(card.id, direction), savedProgress(direction, "known"),
+    ]));
+    window.localStorage.setItem("yuwenke:guest-progress:v1", JSON.stringify({ schemaVersion: 1, entries }));
+    window.localStorage.setItem("yuwenke:last-view:v1", "mastered");
     renderApp([card]);
     await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
-    await user.click(screen.getByRole("button", { name: /Pasar a Estudiar/ }));
+    await user.click(screen.getByRole("button", { name: /Continuar/ }));
+    await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
+    await user.click(screen.getByRole("button", { name: /Continuar/ }));
 
-    const stored = JSON.parse(window.localStorage.getItem("yuwenke:guest-progress:v1")!);
-    expect(stored.entries[key].status).toBe("learning");
-    expect(stored.entries[key].reviewStage).toBeUndefined();
+    const summary = (await screen.findByText(/siguen dominadas/)).closest("p")!;
+    expect(summary).toHaveTextContent("2siguen dominadas");
+  });
+
+  it("counts confirmed reviews separately in the Study summary", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem(
+      "yuwenke:guest-progress:v1",
+      JSON.stringify({
+        schemaVersion: 1,
+        entries: {
+          [unitKey(card.id, "hanzi-meaning")]: { ...savedProgress("hanzi-meaning", "known"), clientUpdatedAt: 123 },
+          [unitKey(card.id, "meaning-hanzi")]: { ...savedProgress("meaning-hanzi", "known"), clientUpdatedAt: Date.now() },
+        },
+      }),
+    );
+    renderApp([card]);
+    await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
+    await user.click(screen.getByRole("button", { name: /Aún la sé/ }));
+    expect((await screen.findByText("repasada, sigue dominada")).closest("p")).toHaveTextContent("1");
+    expect(screen.getByText("pasaron a Dominadas").closest("p")).toHaveTextContent("0");
   });
 
   it("asks whether the card was known and brings a missed card back later in the session", async () => {

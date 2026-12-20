@@ -102,4 +102,6 @@ export interface SessionTally {
   primary: number;
   secondary: number;
   skipped: number;
+  /** Sprinkled reviews confirmed as still known. */
+  reviewed: number;
 }

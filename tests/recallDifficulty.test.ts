@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+
 import {
   MAX_COUNTED_LAPSES,
+  MAX_STORED_COUNT,
   RELEARN_GAP,
   difficultyWeight,
   nextRecallStats,
@@ -33,6 +36,13 @@ describe("recall stats from the did-you-get-it answer", () => {
 
   it("starts from zero for unseen and legacy units", () => {
     expect(nextRecallStats(undefined, "recalled")).toEqual({ lapses: 0, streak: 1 });
+  });
+
+  it("caps both counts at the bound the Firestore rules accept", () => {
+    expect(nextRecallStats(learning(MAX_STORED_COUNT, 0), "missed").lapses).toBe(MAX_STORED_COUNT);
+    expect(nextRecallStats(learning(0, MAX_STORED_COUNT), "recalled").streak).toBe(MAX_STORED_COUNT);
+    const rules = readFileSync("firestore.rules", "utf8");
+    expect(rules).toContain(`data[field] <= ${MAX_STORED_COUNT}`);
   });
 
   it("keeps the counts when no rating was given", () => {
@@ -83,12 +93,16 @@ describe("weighted shuffle", () => {
 describe("requeueing a missed unit", () => {
   it("brings it back a few cards later", () => {
     const queue = ["a", "b", "c", "d", "e", "f"];
-    const result = requeueMissedUnit(queue, 0, "a");
+    const result = requeueMissedUnit(queue, 0, "a")!;
     expect(result.indexOf("a", 1)).toBe(1 + RELEARN_GAP);
     expect(result).toHaveLength(queue.length + 1);
   });
 
-  it("appends it when the session is nearly over", () => {
-    expect(requeueMissedUnit(["a", "b"], 1, "b")).toEqual(["a", "b", "b"]);
+  it("appends it after the last card when fewer than the gap remain", () => {
+    expect(requeueMissedUnit(["a", "b", "c"], 1, "b")).toEqual(["a", "b", "c", "b"]);
+  });
+
+  it("does not bring back a card missed at the very end straight away", () => {
+    expect(requeueMissedUnit(["a", "b"], 1, "b")).toBeNull();
   });
 });

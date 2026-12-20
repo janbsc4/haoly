@@ -96,7 +96,7 @@ const PACK_OPENING_DURATION_MS = 1050;
 const PACK_TRIGGER_OPENING_DURATION_MS = 160;
 
 const EMPTY_FILTERS: Filters = { query: "", topic: "all", type: "all" };
-const EMPTY_TALLY: SessionTally = { primary: 0, secondary: 0, skipped: 0 };
+const EMPTY_TALLY: SessionTally = { primary: 0, secondary: 0, skipped: 0, reviewed: 0 };
 const NO_REVIEWS: ReadonlySet<string> = new Set();
 const VOICE_SAMPLE_TEXT = "你好，很高兴认识你。";
 
@@ -666,8 +666,8 @@ export default function FlashcardApp({
   // it? A miss counts against the unit and queues it again a few cards
   // later; a recall moves it on. Mastered stays a separate, explicit choice.
   // A sprinkled review answers like the Mastered view: the primary choice
-  // keeps it known. Tallies follow the resulting status, so the Study summary
-  // still reads as "kept learning" and "mastered".
+  // keeps it known and counts as reviewed; sending it back to Study turns it
+  // into an ordinary Study card for the rest of the session.
   const keepsKnownOnPrimary =
     activeView === "mastered" ||
     currentIsReview ||
@@ -675,22 +675,26 @@ export default function FlashcardApp({
   const rates = activeView !== "favorites";
 
   const answer = useCallback(
-    (status: ProgressStatus, outcome: RecallOutcome | undefined) => {
+    (
+      status: ProgressStatus,
+      outcome: RecallOutcome | undefined,
+      counted: keyof SessionTally,
+    ) => {
       if (!current) return;
       setStatus(current.cardId, current.direction, status, outcome);
-      setTally((value) =>
-        status === "known"
-          ? { ...value, secondary: value.secondary + 1 }
-          : { ...value, primary: value.primary + 1 },
-      );
+      setTally((value) => ({ ...value, [counted]: value[counted] + 1 }));
       recordMark();
+      if (currentIsReview && status === "learning") {
+        setReviewKeys((keys) => new Set([...keys].filter((key) => key !== current.key)));
+      }
       const relearns = relearnCounts[current.key] ?? 0;
-      if (
+      const nextQueue =
         outcome === "missed" &&
         activeView === "study" &&
         relearns < MAX_RELEARNS_PER_SESSION
-      ) {
-        const nextQueue = requeueMissedUnit(queue, queueIndex, current);
+          ? requeueMissedUnit(queue, queueIndex, current)
+          : null;
+      if (nextQueue) {
         setQueue(nextQueue);
         setRelearnCounts((counts) => ({ ...counts, [current.key]: relearns + 1 }));
         advance(nextQueue);
@@ -698,24 +702,31 @@ export default function FlashcardApp({
         advance();
       }
     },
-    [activeView, advance, current, queue, queueIndex, recordMark, relearnCounts, setStatus],
+    [activeView, advance, current, currentIsReview, queue, queueIndex, recordMark, relearnCounts, setStatus],
   );
 
   const choosePrimary = useCallback(() => {
     if (!revealed) return;
-    answer(keepsKnownOnPrimary ? "known" : "learning", rates ? "recalled" : undefined);
-  }, [answer, keepsKnownOnPrimary, rates, revealed]);
+    answer(
+      keepsKnownOnPrimary ? "known" : "learning",
+      rates ? "recalled" : undefined,
+      currentIsReview ? "reviewed" : "primary",
+    );
+  }, [answer, currentIsReview, keepsKnownOnPrimary, rates, revealed]);
 
   const chooseSecondary = useCallback(() => {
     if (!revealed) return;
-    if (keepsKnownOnPrimary) answer("learning", rates ? "missed" : undefined);
-    else answer("known", rates ? "recalled" : undefined);
-  }, [answer, keepsKnownOnPrimary, rates, revealed]);
+    // In Study a review sent back counts with the cards kept in Study; the
+    // Mastered summary counts its own primary and secondary choices.
+    const counted = currentIsReview ? "primary" : "secondary";
+    if (keepsKnownOnPrimary) answer("learning", rates ? "missed" : undefined, counted);
+    else answer("known", rates ? "recalled" : undefined, counted);
+  }, [answer, currentIsReview, keepsKnownOnPrimary, rates, revealed]);
 
   const offersMissed = activeView === "study" && !currentIsReview;
   const chooseMissed = useCallback(() => {
     if (!revealed || !offersMissed) return;
-    answer("learning", "missed");
+    answer("learning", "missed", "primary");
   }, [answer, offersMissed, revealed]);
 
   const skip = useCallback(() => {
@@ -1715,6 +1726,9 @@ function SessionSummary({
             <p><strong>{tally.primary}</strong><span>{m.summary.studyPrimary(tally.primary)}</span></p>
             <p><strong>{tally.secondary}</strong><span>{m.summary.studySecondary(tally.secondary)}</span></p>
             <p><strong>{tally.skipped}</strong><span>{m.summary.skipped(tally.skipped)}</span></p>
+            {tally.reviewed > 0 ? (
+              <p><strong>{tally.reviewed}</strong><span>{m.summary.reviewed(tally.reviewed)}</span></p>
+            ) : null}
           </>
         ) : view === "favorites" ? (
           <p>
