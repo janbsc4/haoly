@@ -200,22 +200,31 @@ async function bootSimulator(device) {
   await run("xcrun", ["simctl", "bootstatus", device.udid, "-b"]);
   // A fixed status bar keeps runs comparable frame by frame.
   await run("xcrun", ["simctl", "status_bar", device.udid, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100"]);
+  // safaridriver also waits for Simulator.app; starting it here keeps that
+  // wait out of its 30 s session timeout.
+  await run("open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", device.udid]);
   // Safari's first-run tip would otherwise sit over the tab bar all run.
   await run("xcrun", ["simctl", "spawn", device.udid, "defaults", "write", "-g", "com.apple.TipKit.HideAllTips", "-bool", "true"]);
 }
 
 async function startSafariDriver() {
   const driverProcess = spawn("safaridriver", ["-p", String(SAFARIDRIVER_PORT)], { stdio: "inherit" });
+  const stop = () => new Promise((stopped) => {
+    if (driverProcess.exitCode !== null) return stopped();
+    driverProcess.once("exit", stopped);
+    driverProcess.kill();
+  });
   const serverUrl = `http://localhost:${SAFARIDRIVER_PORT}`;
   // Right after a simulator boots, the runner can take well over 15 s to start it.
   const deadline = performance.now() + 90_000;
   for (;;) {
     try {
-      if ((await fetch(`${serverUrl}/status`)).ok) return { driver: webDriver(serverUrl), stop: () => driverProcess.kill() };
+      if ((await fetch(`${serverUrl}/status`)).ok) return { driver: webDriver(serverUrl), stop };
     } catch {
       // Not listening yet.
     }
     if (driverProcess.exitCode !== null || performance.now() > deadline) {
+      await stop();
       throw new Error("safaridriver did not start. Run `sudo safaridriver --enable` first.");
     }
     await sleep(500);
@@ -223,15 +232,19 @@ async function startSafariDriver() {
 }
 
 // On a just-booted simulator, safaridriver often gives up after 30 s
-// "finding or launching a compatible remote Safari". Launching Safari first
-// and asking again gives it the time it needs.
-async function startSafariSession(driver, device) {
+// "finding or launching a compatible remote Safari", and sometimes exits
+// when it does. Safari is launched first, and each attempt gets a fresh
+// safaridriver.
+async function startSafari(device) {
   await run("xcrun", ["simctl", "launch", device.udid, "com.apple.mobilesafari"]);
   const capabilities = { browserName: "safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": device.udid };
   for (let attempt = 1; ; attempt += 1) {
+    const safari = await startSafariDriver();
     try {
-      return await driver.start(capabilities);
+      await safari.driver.start(capabilities);
+      return safari;
     } catch (error) {
+      await safari.stop();
       if (attempt === 4) throw error;
       console.log(`Retrying the Safari session after: ${error.message}`);
       await sleep(10_000);
@@ -332,12 +345,11 @@ async function main() {
   console.log(`Booting ${device.name} (iOS ${device.ios}).`);
   await bootSimulator(device);
 
-  const safari = await startSafariDriver();
   const switches = [];
   let report;
   const video = join(outDir, "recording.mov");
+  const safari = await startSafari(device);
   try {
-    await startSafariSession(safari.driver, device);
     // Record only once the app is up: a fresh simulator's first page load is slow.
     const labels = await openStudyApp(safari.driver, values.url);
     const recording = await startRecording(device, video);
@@ -355,7 +367,7 @@ async function main() {
     }
     await safari.driver.quit();
   } finally {
-    safari.stop();
+    await safari.stop();
   }
 
   const stats = await cutFrames(video, outDir);
