@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 
 import FlashcardApp from "../src/components/FlashcardApp";
+import { appLoaded, clickTab, tabLabels, touchTab } from "../scripts/ios_safari_check.mjs";
 import { unitKey } from "../src/lib/study";
 import type {
   FavoriteEntry,
@@ -1160,6 +1161,32 @@ describe("FlashcardApp", () => {
     expect(window.localStorage.getItem("yuwenke:guest-card-packs:v1")).toContain(
       '"openPackIds":["CP001"]',
     );
+  });
+});
+
+describe("FlashcardApp as the iPhone Safari check drives it", () => {
+  it("keeps the tab bar inert until progress loads, so the check waits for it", () => {
+    const page = document.createElement("div");
+    page.innerHTML = renderToString(
+      <FlashcardApp cards={[card, secondCard]} packs={packs} packIdByCardId={packIdByCardId} />,
+    );
+    document.body.append(page);
+    try {
+      expect(appLoaded()).toBe(false);
+    } finally {
+      page.remove();
+    }
+  });
+
+  it("reads every tab's label and switches tabs with a touch, then a click", async () => {
+    renderApp([card]);
+    await waitFor(() => expect(appLoaded()).toBe(true));
+    expect(tabLabels()).toEqual(["Estudiar", "Dominadas", "Favoritas", "Conversa"]);
+
+    touchTab(1);
+    clickTab(1);
+    const tabs = screen.getByRole("navigation", { name: "Modos de estudio" });
+    await waitFor(() => expect(within(tabs).getByRole("button", { name: /Dominadas/ })).toHaveAttribute("aria-current", "page"));
   });
 });
 

@@ -17,8 +17,10 @@ const run = promisify(execFile);
 const SAFARIDRIVER_PORT = 4444;
 // Enough to slide the header under the status bar, where 7089e1f's bug cut it off.
 const SCROLL_PX = 48;
-// The longest view transition in the app (the card morph).
-const MORPH_SECONDS = 0.28;
+// The longest view transition in the app: the card morph in global.css.
+export const MORPH_SECONDS = 0.28;
+// Between a finger's touch and the click it becomes.
+const TAP_SECONDS = 0.1;
 // Long enough for a viewer to see each state settle in the recording.
 const SETTLE_SECONDS = 1.2;
 // Half the simulator's resolution, rounded to even sizes for H.264.
@@ -58,7 +60,7 @@ function compareVersions(a, b) {
 }
 
 /** A minimal W3C WebDriver client: just the commands the scenario uses. */
-export function webDriver(serverUrl) {
+function webDriver(serverUrl) {
   let sessionUrl = "";
   async function command(method, path, body) {
     const url = `${sessionUrl || serverUrl}${path}`;
@@ -83,39 +85,73 @@ export function webDriver(serverUrl) {
   };
 }
 
-const APP_LOADED = `const tabs = document.querySelector(".view-tabs"); return Boolean(tabs) && !tabs.inert;`;
+// Page-side steps. They run in Safari through WebDriver, and tests run them
+// against the real app in jsdom, so a renamed class or a changed tab bar
+// fails a unit test instead of the next macOS run. Each one's source is sent
+// on its own, so they name everything through globalThis and repeat the
+// tab selector instead of sharing a constant.
 
-const TAB_LABELS = `return [...document.querySelectorAll(".view-tabs button")]
-  .map((tab) => tab.querySelector("span:not(.count-pill)").textContent.trim());`;
+export function appLoaded() {
+  const tabs = globalThis.document.querySelector(".view-tabs");
+  return Boolean(tabs) && !tabs.hasAttribute("inert");
+}
 
-const COLLECT_ERRORS = `window.__iosSafariCheckErrors = [];
-  addEventListener("error", (event) => window.__iosSafariCheckErrors.push(String(event.message)));
-  addEventListener("unhandledrejection", (event) => window.__iosSafariCheckErrors.push(String(event.reason)));`;
+export function tabLabels() {
+  return [...globalThis.document.querySelectorAll(".view-tabs button")]
+    .map((tab) => tab.querySelector("span:not(.count-pill)").textContent.trim());
+}
+
+// A tap is a touch, then a click about 100 ms later. Both come from script:
+// touches that safaridriver synthesizes on the CI simulator landed about a
+// tab bar's height too high and slowly enough to select text instead. The
+// touch matters because Converse starts loading the chat on pointerdown.
+export function touchTab(index) {
+  const tab = globalThis.document.querySelectorAll(".view-tabs button")[index];
+  tab.dispatchEvent(new globalThis.PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", isPrimary: true }));
+}
+
+export function clickTab(index) {
+  globalThis.document.querySelectorAll(".view-tabs button")[index].click();
+}
+
+function collectErrors() {
+  const report = (globalThis.__iosSafariCheck = { errors: [], skipped: [], slowed: 0 });
+  globalThis.addEventListener("error", (event) => report.errors.push(String(event.message)));
+  globalThis.addEventListener("unhandledrejection", (event) => report.errors.push(String(event.reason)));
+}
 
 // Slows every view transition by the given factor, keeping the app's own
 // timing, so a glitch shorter than the recording's frame interval still
-// spans many frames. Counts the slowed animations so a no-op shows up.
-const SLOW_VIEW_TRANSITIONS = `const factor = arguments[0];
+// spans many frames. Counts the slowed animations so a no-op shows up, and
+// notes skipped transitions rather than letting them look like app errors.
+function slowViewTransitions(factor) {
+  const { document } = globalThis;
+  const report = globalThis.__iosSafariCheck;
   const start = document.startViewTransition.bind(document);
-  window.__iosSafariCheckSlowed = 0;
   document.startViewTransition = (update) => {
     const transition = start(update);
     transition.ready.then(() => {
       for (const animation of document.getAnimations()) {
         if (!animation.effect?.pseudoElement?.startsWith("::view-transition")) continue;
         animation.playbackRate = 1 / factor;
-        window.__iosSafariCheckSlowed += 1;
+        report.slowed += 1;
       }
-    });
+    }, (reason) => report.skipped.push(String(reason)));
     return transition;
-  };`;
+  };
+}
 
-const SCROLL_SLIGHTLY = `window.scrollTo(0, ${SCROLL_PX}); return window.scrollY;`;
+function scrollSlightly(pixels) {
+  globalThis.scrollTo(0, pixels);
+  return globalThis.scrollY;
+}
 
-// A click from script runs the same handler and view transition as a tap.
-// Touches that safaridriver synthesizes on the CI simulator landed about a
-// tab bar's height too high and slowly enough to select text instead.
-const CLICK_TAB = `document.querySelectorAll(".view-tabs button")[arguments[0]].click();`;
+function pageReport() {
+  return globalThis.__iosSafariCheck;
+}
+
+// WebDriver runs a function body; this calls the helper with its arguments.
+const inPage = (helper) => `return (${helper})(...arguments);`;
 
 async function waitFor(driver, script, what, timeoutMs = 30_000) {
   const deadline = performance.now() + timeoutMs;
@@ -126,33 +162,35 @@ async function waitFor(driver, script, what, timeoutMs = 30_000) {
 }
 
 /** Opens the study app and starts collecting its uncaught errors. Returns the tab labels. */
-export async function openStudyApp(driver, url) {
+async function openStudyApp(driver, url) {
   await driver.navigate(url);
-  await waitFor(driver, APP_LOADED, "the study app to load");
-  await driver.execute(COLLECT_ERRORS);
-  return driver.execute(TAB_LABELS);
+  await waitFor(driver, inPage(appLoaded), "the study app to load");
+  await driver.execute(inPage(collectErrors));
+  return driver.execute(inPage(tabLabels));
 }
 
 /**
- * Taps through every tab and back to the first, each time from a slightly
- * scrolled page: once at normal speed, once with view transitions slowed
- * down. Calls `mark` just before each tap and returns the page's uncaught
- * errors.
+ * Switches through every tab and back to the first, each time from a
+ * slightly scrolled page: once at normal speed, once with view transitions
+ * slowed down. Calls `mark` just before each switch and returns the page's
+ * report: uncaught errors, skipped transitions and slowed animations.
  */
-export async function tapThroughTabs(driver, { labels, slowdown, mark }) {
+async function switchThroughTabs(driver, { labels, slowdown, mark }) {
   const order = [...labels.keys()].slice(1).concat(0);
   await sleep(SETTLE_SECONDS * 1000);
   for (const speed of [1, slowdown]) {
-    if (speed > 1) await driver.execute(SLOW_VIEW_TRANSITIONS, [speed]);
+    if (speed > 1) await driver.execute(inPage(slowViewTransitions), [speed]);
     for (const index of order) {
-      const scrollY = await driver.execute(SCROLL_SLIGHTLY);
+      const scrollY = await driver.execute(inPage(scrollSlightly), [SCROLL_PX]);
       await sleep(400);
       mark({ tab: labels[index], speed, scrollY });
-      await driver.execute(CLICK_TAB, [index]);
+      await driver.execute(inPage(touchTab), [index]);
+      await sleep(TAP_SECONDS * 1000);
+      await driver.execute(inPage(clickTab), [index]);
       await sleep((MORPH_SECONDS * speed + SETTLE_SECONDS) * 1000);
     }
   }
-  return driver.execute("return window.__iosSafariCheckErrors;");
+  return driver.execute(inPage(pageReport));
 }
 
 async function bootSimulator(device) {
@@ -215,6 +253,7 @@ async function startRecording(device, file) {
   });
   return {
     stop: () => new Promise((stopped) => {
+      if (recorder.exitCode !== null) return stopped();
       recorder.on("exit", stopped);
       // SIGINT lets simctl finish writing the file.
       recorder.kill("SIGINT");
@@ -256,9 +295,11 @@ async function cutFrames(video, outDir) {
   return recordingStats(stdout.trim().split("\n").map((line) => Number.parseFloat(line)));
 }
 
+const list = (title, items) => (items.length ? `${title}:\n\n${items.map((item) => `- ${item}`).join("\n")}\n` : `${title}: none.`);
+
 const speedLabel = (speed) => (speed === 1 ? "normal speed" : `${speed}x slower`);
 
-function summary({ device, url, switches, stats, errors, slowed }) {
+function summary({ device, url, switches, stats, report }) {
   const rows = switches.map(({ tab, speed, scrollY }, index) => `| ${index + 1} | ${tab} | ${speedLabel(speed)} | ${scrollY} px |`);
   return [
     `Recorded ${url} in Safari on ${device.name}, iOS ${device.ios}.`,
@@ -268,8 +309,9 @@ function summary({ device, url, switches, stats, errors, slowed }) {
     ...rows,
     "",
     `The simulator wrote ${stats.frames} frames, about ${stats.framesPerSecond} per second while the screen changed. \`sheets/\` shows every one in order, 48 to a sheet.`,
-    `Slowed view-transition animations: ${slowed}.`,
-    errors.length ? `Uncaught page errors:\n\n${errors.map((error) => `- ${error}`).join("\n")}` : "No uncaught page errors.",
+    `Slowed view-transition animations: ${report.slowed}.`,
+    list("Skipped view transitions", report.skipped),
+    list("Uncaught page errors", report.errors),
     "",
   ].join("\n");
 }
@@ -292,8 +334,7 @@ async function main() {
 
   const safari = await startSafariDriver();
   const switches = [];
-  let errors;
-  let slowed;
+  let report;
   const video = join(outDir, "recording.mov");
   try {
     await startSafariSession(safari.driver, device);
@@ -301,7 +342,7 @@ async function main() {
     const labels = await openStudyApp(safari.driver, values.url);
     const recording = await startRecording(device, video);
     try {
-      errors = await tapThroughTabs(safari.driver, {
+      report = await switchThroughTabs(safari.driver, {
         labels,
         slowdown: Number(values.slowdown),
         mark: (tabSwitch) => {
@@ -309,7 +350,6 @@ async function main() {
           console.log(`Switch to ${tabSwitch.tab}, transitions at ${speedLabel(tabSwitch.speed)}, scrolled ${tabSwitch.scrollY} px.`);
         },
       });
-      slowed = await safari.driver.execute("return window.__iosSafariCheckSlowed ?? 0;");
     } finally {
       await recording.stop();
     }
@@ -319,12 +359,12 @@ async function main() {
   }
 
   const stats = await cutFrames(video, outDir);
-  const result = { device, url: values.url, switches, stats, errors, slowed };
+  const result = { device, url: values.url, switches, stats, report };
   await writeFile(join(outDir, "result.json"), `${JSON.stringify(result, null, 2)}\n`);
-  const report = summary(result);
-  await writeFile(join(outDir, "summary.md"), report);
-  console.log(report);
-  if (errors.length) process.exitCode = 1;
+  const markdown = summary(result);
+  await writeFile(join(outDir, "summary.md"), markdown);
+  console.log(markdown);
+  if (report.errors.length) process.exitCode = 1;
 }
 
 const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : "";

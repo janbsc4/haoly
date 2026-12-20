@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { pickIphone, recordingStats } from "../scripts/ios_safari_check.mjs";
+import { readFileSync } from "node:fs";
+import { MORPH_SECONDS, pickIphone, recordingStats } from "../scripts/ios_safari_check.mjs";
 
 const device = (name: string, udid = name, isAvailable = true) => ({ name, udid, isAvailable, state: "Shutdown" });
 
@@ -51,5 +52,13 @@ describe("iPhone Safari check recording stats", () => {
   it("reports no rate for a recording with no motion", () => {
     expect(recordingStats([0])).toEqual({ frames: 1, framesPerSecond: 0 });
     expect(recordingStats([0, 3, 9])).toEqual({ frames: 3, framesPerSecond: 0 });
+  });
+});
+
+describe("iPhone Safari check timing", () => {
+  it("waits as long as the app's card morph lasts", () => {
+    const css = readFileSync("src/styles/global.css", "utf8");
+    const morph = /::view-transition-group\(main-card\)\s*\{[^}]*animation-duration:\s*(\d+)ms/.exec(css);
+    expect(Number(morph?.[1]) / 1000).toBe(MORPH_SECONDS);
   });
 });
