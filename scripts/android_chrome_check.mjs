@@ -106,9 +106,22 @@ async function devTools(webSocketUrl) {
   };
 }
 
+// Chrome shows a "No internet connection" bar, then "Back online", over the
+// top of the page until the emulator's network passes Android's check.
+async function waitForNetwork() {
+  const deadline = performance.now() + 60_000;
+  while (performance.now() < deadline) {
+    const { stdout } = await adb("shell", "dumpsys", "connectivity");
+    if (/Capabilities: [^\n]*\bVALIDATED\b/.test(stdout)) return;
+    await sleep(1000);
+  }
+  console.log("The emulator's network never passed Android's check; Chrome may show its offline bar.");
+}
+
 async function prepareDevice(appUrl) {
   await adb("wait-for-device");
   await adb("shell", "svc", "power", "stayon", "true");
+  await waitForNetwork();
   // A fixed status bar keeps runs comparable frame by frame.
   await adb("shell", "settings", "put", "global", "sysui_demo_allowed", "1");
   for (const command of [
