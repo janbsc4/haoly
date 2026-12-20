@@ -39,7 +39,7 @@ jobs:
         # 7089e1f fixed a header cut off at the status bar during the tab
         # morph in iOS Safari; the pair shows whether a recording catches
         # that kind of bug.
-        ref: ${{ fromJSON(inputs.refs || '["eb3313a7f8cec28a841b70bd2cc24b00155441ee", "7089e1f97e3763b7237cdb2a59c94a559fd9ade4"]') }}
+        ref: ${{ fromJSON(inputs.refs || '["main"]') }}
         browser: [iPhone Safari, Android Chrome]
         include:
           # Simulators need macOS, and macOS runners are free for public repositories.
@@ -119,7 +119,15 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disable-animations: false
-          script: node check/scripts/android_chrome_check.mjs --url http://localhost:4321/study/en/ --out android-chrome
+          script: node check/scripts/android_chrome_check.mjs --url http://localhost:4321/study/en/ --out android-chrome || { mkdir -p android-chrome; adb exec-out screencap -p > android-chrome/failure.png; exit 1; }
+
+      - name: TEMP dump Android output to the log
+        if: always() && matrix.browser == 'Android Chrome'
+        run: |
+          echo "=====DUMP-BEGIN====="
+          tar -czf - -C android-chrome summary.md sheets recording.mp4 failure.png | base64 -w 0 | fold -w 16000
+          echo
+          echo "=====DUMP-END====="
 
       - name: Name the upload
         id: name
