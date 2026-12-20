@@ -335,6 +335,34 @@ export async function assertInstallAndServiceWorkerDeployed(distDirectory = reso
   }
 }
 
+/**
+ * Installed apps reload when `version.json` names a build other than the one stamped on the study
+ * page they are running (src/lib/appUpdate.ts). Both must exist and agree in the same build, or every
+ * installed app would reload on every return, or never.
+ */
+export async function assertBuildStampDeployed(distDirectory = resolve("dist")) {
+  const raw = await readFile(resolve(distDirectory, "version.json"), "utf8").catch(() => {
+    throw new Error("dist/version.json debe existir para que las apps instaladas detecten versiones nuevas.");
+  });
+  let published;
+  try {
+    published = JSON.parse(raw).build;
+  } catch {
+    published = undefined;
+  }
+  if (typeof published !== "string" || !published) {
+    throw new Error(`dist/version.json debe ser {"build": "<id>"}; contiene ${raw}`);
+  }
+  for (const locale of Object.keys(expectedMetadata)) {
+    const route = `${APP_SEGMENT}/${locale}/`;
+    const document = new JSDOM(await readFile(resolve(distDirectory, route, "index.html"), "utf8")).window.document;
+    const stamped = singleElement(document, 'meta[name="haoly-build"]', route).getAttribute("content");
+    if (stamped !== published) {
+      throw new Error(`${route} lleva la versión ${stamped}; version.json publica ${published}.`);
+    }
+  }
+}
+
 export async function validateStaticRoutes(distDirectory = resolve("dist")) {
   await Promise.all(
     Object.keys(expectedMetadata).map(async (locale) => {
@@ -406,6 +434,7 @@ export async function validateStaticRoutes(distDirectory = resolve("dist")) {
   await assertSocialImagesDeployed(distDirectory);
   await assertAuditsNotDeployed(distDirectory);
   await assertInstallAndServiceWorkerDeployed(distDirectory);
+  await assertBuildStampDeployed(distDirectory);
 }
 
 const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : "";
