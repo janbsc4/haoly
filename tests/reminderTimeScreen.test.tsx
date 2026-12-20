@@ -88,7 +88,7 @@ function openApp(initialPermission: NotificationPermission = "default") {
 async function mark(user: ReturnType<typeof userEvent.setup>, times: number) {
   for (let index = 0; index < times; index += 1) {
     await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
-    await user.click(screen.getByRole("button", { name: /^Continuar/ }));
+    await user.click(screen.getByRole("button", { name: /^La sabía/ }));
   }
 }
 
@@ -133,7 +133,7 @@ describe("choosing the reminder time", () => {
 
   it("sends one request when the learner saves a new time, never one per step of the picker", async () => {
     window.localStorage.setItem(REMINDERS_KEY, JSON.stringify({
-      frequency: "daily", hour: 19, endpoint: "https://push.test/1", timeZone: "UTC", locale: "es",
+      frequency: "daily", hour: 19, endpoint: "https://push.test/1", timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, locale: "es",
       account: "guest", confirmedAt: Date.now(), pendingDeletions: [],
     }));
     const { user, puts } = openApp("granted");
