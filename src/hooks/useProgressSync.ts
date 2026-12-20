@@ -10,6 +10,7 @@ import type {
   ProgressEntry,
   ProgressMap,
   ProgressStatus,
+  RecallOutcome,
   PackIdByCardId,
 } from "../types";
 import { isFirebaseConfigured } from "../lib/firebaseConfig";
@@ -31,6 +32,8 @@ import {
   mergePackStates,
   mergeGuestOpenPacks,
   nextClientTimestamp,
+  nextRecallStats,
+  nextReviewStage,
   unitKey,
   inferOpenPacksForPackStateMigration,
 } from "../lib/study";
@@ -87,6 +90,7 @@ interface UseProgressSyncResult {
     cardId: string,
     direction: NeutralDirection,
     status: ProgressStatus,
+    outcome?: RecallOutcome,
   ) => void;
   setFavorite: (cardId: string, favorite: boolean) => void;
   openPack: (packId: string) => void;
@@ -843,16 +847,28 @@ export function useProgressSync(
   ]);
 
   const setStatus = useCallback(
-    (cardId: string, direction: NeutralDirection, status: ProgressStatus) => {
+    (
+      cardId: string,
+      direction: NeutralDirection,
+      status: ProgressStatus,
+      outcome?: RecallOutcome,
+    ) => {
       const key = unitKey(cardId, direction);
+      const previous = progressRef.current[key];
+      const now = Date.now();
+      const reviewStage = nextReviewStage(previous, status, now);
+      const { lapses, streak } = nextRecallStats(previous, outcome);
       const entry: ProgressEntry = {
         cardId,
         direction,
         status,
-        clientUpdatedAt: nextClientTimestamp(progressRef.current[key]),
+        clientUpdatedAt: nextClientTimestamp(previous, now),
         serverUpdatedAt: null,
         resetAt: packStateRef.current?.resetAt ?? 0,
         schemaVersion: 2,
+        ...(reviewStage ? { reviewStage } : {}),
+        ...(lapses ? { lapses } : {}),
+        ...(streak ? { streak } : {}),
       };
       const next = { ...progressRef.current, [key]: entry };
       replaceProgress(next);

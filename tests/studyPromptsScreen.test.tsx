@@ -74,7 +74,7 @@ function setBrowser({ userAgent, touch, push }: { userAgent: string; touch: bool
 async function mark(user: ReturnType<typeof userEvent.setup>, times = 1) {
   for (let index = 0; index < times; index += 1) {
     await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
-    await user.click(screen.getByRole("button", { name: /^Continuar/ }));
+    await user.click(screen.getByRole("button", { name: /^La sabía/ }));
   }
 }
 

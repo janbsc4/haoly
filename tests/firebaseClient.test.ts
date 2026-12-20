@@ -46,6 +46,28 @@ describe("Firebase progress snapshots", () => {
   });
 });
 
+describe("Firebase review stage and recall count snapshots", () => {
+  it("reads a positive review stage and ignores a missing or malformed one", () => {
+    const base = {
+      direction: "hanzi-meaning",
+      status: "known",
+      clientUpdatedAt: Timestamp.fromMillis(1),
+      serverUpdatedAt: Timestamp.fromMillis(2),
+      schemaVersion: 1,
+    };
+    const result = snapshotProgress(
+      snapshot([
+        { id: "FC001_hanzi-meaning", data: { ...base, cardId: "FC001", reviewStage: 2, lapses: 3, streak: 1 } },
+        { id: "FC002_hanzi-meaning", data: { ...base, cardId: "FC002" } },
+        { id: "FC003_hanzi-meaning", data: { ...base, cardId: "FC003", reviewStage: "x" } },
+      ]),
+    );
+    expect(result["FC001::hanzi-meaning"]).toMatchObject({ reviewStage: 2, lapses: 3, streak: 1 });
+    expect(result["FC002::hanzi-meaning"]).not.toHaveProperty("reviewStage");
+    expect(result["FC003::hanzi-meaning"]).not.toHaveProperty("reviewStage");
+  });
+});
+
 describe("Firebase favorite snapshots", () => {
   it("parses true favorites and false tombstones", () => {
     const result = snapshotFavorites(

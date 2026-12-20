@@ -2,7 +2,7 @@
 
 ## What this is
 
-Haoly turns personal Chinese class notes into flashcards. Static Astro site with a React study interface, hosted on GitHub Pages at the `haoly.app` custom domain, localized to Spanish and English. Content comes from personal class notes, not an authoritative Mandarin reference.
+Haoly turns personal Chinese class notes into flashcards. Static Astro site with a React study interface, hosted on GitHub Pages at the `haoly.app` custom domain, localized to Spanish and English. Content comes from personal class notes, completed with the HSK 3.0 level 1–2 words (2026 syllabus) they don't cover (`docs/hsk-vocabulary.md`); it is not an authoritative Mandarin reference.
 
 ## Architecture
 
@@ -31,6 +31,8 @@ Catalog order controls recommendation priority only; the first pack is the defau
 
 Pinyin must split into one syllable per Chinese character, since the Listen tab's tone drills line them up; `tests/tones.test.ts` enforces it. Cards with Latin names and erhua (这儿 *zhèr*) are exempt and only get meaning rounds.
 
+The HSK 1–2 cards (FC247–FC622, tagged `hsk1` or `hsk2`, packs CP012–CP027) follow the class-note cards, then the untagged extra pack CP028 (FC623–FC638) with the HSK 2.0 words the 2026 lists dropped. `tests/hskVocabulary.test.ts` holds the word lists and fails if a listed word loses its card, a card carries the wrong level, or two word cards share a Hanzi. New class-note cards still append at the end.
+
 ## Proper names
 
 The `nombres_propios` CSV field holds semicolon-separated exact forms (Hanzi, pinyin, Spanish, English) that the interface renders in lilac. Keep study text plain; register every displayed form in `properNamesById` in `scripts/build_flashcards.mjs` instead of adding markup.
@@ -52,6 +54,8 @@ npm run build && npm run preview -- --host 0.0.0.0 --port 4321
 ```
 
 `npm run build` ends with `scripts/validate_bundle_budget.mjs`, which caps the gzip size of the `FlashcardApp` chunk and of all JavaScript `/study/es/` loads before the first card (the island, React, and every static import; lazy `import()` chunks are excluded). Keep rarely used features behind `lazy()` or `import()` rather than raising the ceiling.
+
+Glitches that last only an animation in iOS Safari need a recording. The manually triggered "iPhone Safari check" workflow (`.github/workflows/ios-safari.yml`) builds the given commits on a macOS runner, and `scripts/ios_safari_check.mjs` switches through the tabs in Safari on an iPhone simulator from a slightly scrolled page, at normal speed and with view transitions slowed down. Its artifact holds the video, every recorded frame (the simulator writes one only when the screen changes) and contact sheets of them in order. It reports only; nothing fails on what the video shows. It also runs on pull requests that change it.
 
 `npm test` excludes `tests/firestore.rules.test.ts`, which needs Java 21 and the Firestore emulator; run it with `npm run test:rules`, or both suites with `npm run test:all`.
 

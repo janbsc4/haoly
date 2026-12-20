@@ -18,6 +18,7 @@ import type {
   Locale,
   SessionTally,
   ProgressStatus,
+  RecallOutcome,
   StudyUnit,
   StudyView,
   PackIdByCardId,
@@ -29,6 +30,9 @@ import {
   progressForStudyUnits,
   reshuffleStudyQueueAfterPackOpening,
   shuffle,
+  studySessionQueue,
+  requeueMissedUnit,
+  MAX_RELEARNS_PER_SESSION,
   unitBelongsToView,
   visibleUnits,
 } from "../lib/study";
@@ -96,7 +100,8 @@ const PACK_OPENING_DURATION_MS = 1050;
 const PACK_TRIGGER_OPENING_DURATION_MS = 160;
 
 const EMPTY_FILTERS: Filters = { query: "", topic: "all", type: "all" };
-const EMPTY_TALLY: SessionTally = { primary: 0, secondary: 0, skipped: 0 };
+const EMPTY_TALLY: SessionTally = { primary: 0, secondary: 0, skipped: 0, reviewed: 0 };
+const NO_REVIEWS: ReadonlySet<string> = new Set();
 const VOICE_SAMPLE_TEXT = "你好，很高兴认识你。";
 
 function reducedMotionRequested(): boolean {
@@ -176,8 +181,9 @@ function secondaryDecisionLabel(
   m: Messages,
   view: StudyView,
   status: ProgressStatus | undefined,
+  review: boolean,
 ): string {
-  if (view === "mastered" || (view === "favorites" && status === "known")) {
+  if (review || view === "mastered" || (view === "favorites" && status === "known")) {
     return m.decisions.moveToStudy;
   }
   return m.decisions.moveToMastered;
@@ -264,6 +270,10 @@ export default function FlashcardApp({
   const [promptDialog, setPromptDialog] = useState<"install" | "reminders" | null>(null);
   const [queue, setQueue] = useState<StudyUnit[]>([]);
   const [queueIndex, setQueueIndex] = useState(0);
+  // Mastered units sprinkled into this Study session for spaced review.
+  const [reviewKeys, setReviewKeys] = useState<ReadonlySet<string>>(NO_REVIEWS);
+  // How often each missed unit has been queued again this session.
+  const [relearnCounts, setRelearnCounts] = useState<Readonly<Record<string, number>>>({});
   const [revealed, setRevealed] = useState(false);
   const [completed, setCompleted] = useState(false);
   const [tally, setTally] = useState<SessionTally>(EMPTY_TALLY);
@@ -328,6 +338,8 @@ export default function FlashcardApp({
   const filterCount = Number(filters.topic !== "all") + Number(filters.type !== "all");
   const current = queue[queueIndex];
   const currentStatus = current ? studyProgress[current.key]?.status : undefined;
+  const currentIsReview =
+    activeView === "study" && current !== undefined && reviewKeys.has(current.key);
   const currentFavorite = current
     ? favorites[current.cardId]?.favorite ?? false
     : false;
@@ -357,21 +369,26 @@ export default function FlashcardApp({
   // change constantly during a session and are repaired incrementally by the
   // effects below, which keep the current card, revealed state, and order.
   if (loaded && !queueReady) {
-    setQueue(
-      shuffle(
-        visibleUnits(
-          units,
-          activeView,
-          studyProgress,
-          filters,
-          favorites,
-          openPackIdSet,
-          packIdByCardId,
-          locale,
-        ),
-      ),
+    const viewUnits = visibleUnits(
+      units,
+      activeView,
+      studyProgress,
+      filters,
+      favorites,
+      openPackIdSet,
+      packIdByCardId,
+      locale,
     );
+    if (activeView === "study") {
+      const session = studySessionQueue(viewUnits, units, studyProgress, filters, locale);
+      setQueue(session.queue);
+      setReviewKeys(session.reviewKeys);
+    } else {
+      setQueue(shuffle(viewUnits));
+      setReviewKeys(NO_REVIEWS);
+    }
     setQueueIndex(0);
+    setRelearnCounts({});
     setRevealed(false);
     setCompleted(false);
     setTally(EMPTY_TALLY);
@@ -601,12 +618,13 @@ export default function FlashcardApp({
   ) : null;
   const installMenuAvailable = ["native", "ios", "android-menu"].includes(prompts.install.kind);
 
-  const advance = useCallback(() => {
+  const advance = useCallback((nextQueue: readonly StudyUnit[] = queue) => {
     let nextIndex = queueIndex + 1;
     while (
-      nextIndex < queue.length &&
+      nextIndex < nextQueue.length &&
+      !reviewKeys.has(nextQueue[nextIndex].key) &&
       !unitBelongsToView(
-        queue[nextIndex],
+        nextQueue[nextIndex],
         activeView,
         studyProgress,
         favorites,
@@ -615,7 +633,7 @@ export default function FlashcardApp({
       nextIndex += 1;
     }
 
-    if (nextIndex >= queue.length) {
+    if (nextIndex >= nextQueue.length) {
       setCompleted(true);
       setRevealed(false);
       return;
@@ -624,11 +642,12 @@ export default function FlashcardApp({
     setQueueIndex(nextIndex);
     setRevealed(false);
     window.setTimeout(() => promptRef.current?.focus(), 0);
-  }, [activeView, favorites, queue, queueIndex, studyProgress]);
+  }, [activeView, favorites, queue, queueIndex, reviewKeys, studyProgress]);
 
   useEffect(() => {
     if (!queueReady || completed || !current) return;
     if (
+      reviewKeys.has(current.key) ||
       unitBelongsToView(current, activeView, studyProgress, favorites)
     ) {
       return;
@@ -651,34 +670,76 @@ export default function FlashcardApp({
     current,
     favorites,
     queueReady,
+    reviewKeys,
     studyProgress,
   ]);
 
+  // In Study the learner answers one question after each reveal: did you get
+  // it? A miss counts against the unit and queues it again a few cards
+  // later; a recall moves it on. Mastered stays a separate, explicit choice.
+  // A sprinkled review answers like the Mastered view: the primary choice
+  // keeps it known and counts as reviewed; sending it back to Study turns it
+  // into an ordinary Study card for the rest of the session.
+  const keepsKnownOnPrimary =
+    activeView === "mastered" ||
+    currentIsReview ||
+    (activeView === "favorites" && currentStatus === "known");
+  const rates = activeView !== "favorites";
+
+  const answer = useCallback(
+    (
+      status: ProgressStatus,
+      outcome: RecallOutcome | undefined,
+      counted: keyof SessionTally,
+    ) => {
+      if (!current) return;
+      setStatus(current.cardId, current.direction, status, outcome);
+      setTally((value) => ({ ...value, [counted]: value[counted] + 1 }));
+      recordMark();
+      if (currentIsReview && status === "learning") {
+        setReviewKeys((keys) => new Set([...keys].filter((key) => key !== current.key)));
+      }
+      const relearns = relearnCounts[current.key] ?? 0;
+      const nextQueue =
+        outcome === "missed" &&
+        activeView === "study" &&
+        relearns < MAX_RELEARNS_PER_SESSION
+          ? requeueMissedUnit(queue, queueIndex, current)
+          : null;
+      if (nextQueue) {
+        setQueue(nextQueue);
+        setRelearnCounts((counts) => ({ ...counts, [current.key]: relearns + 1 }));
+        advance(nextQueue);
+      } else {
+        advance();
+      }
+    },
+    [activeView, advance, current, currentIsReview, queue, queueIndex, recordMark, relearnCounts, setStatus],
+  );
+
   const choosePrimary = useCallback(() => {
-    if (!current || !revealed) return;
-    const status =
-      activeView === "mastered" ||
-      (activeView === "favorites" && currentStatus === "known")
-        ? "known"
-        : "learning";
-    setStatus(current.cardId, current.direction, status);
-    setTally((value) => ({ ...value, primary: value.primary + 1 }));
-    recordMark();
-    advance();
-  }, [activeView, advance, current, currentStatus, recordMark, revealed, setStatus]);
+    if (!revealed) return;
+    answer(
+      keepsKnownOnPrimary ? "known" : "learning",
+      rates ? "recalled" : undefined,
+      currentIsReview ? "reviewed" : "primary",
+    );
+  }, [answer, currentIsReview, keepsKnownOnPrimary, rates, revealed]);
 
   const chooseSecondary = useCallback(() => {
-    if (!current || !revealed) return;
-    const status =
-      activeView === "mastered" ||
-      (activeView === "favorites" && currentStatus === "known")
-        ? "learning"
-        : "known";
-    setStatus(current.cardId, current.direction, status);
-    setTally((value) => ({ ...value, secondary: value.secondary + 1 }));
-    recordMark();
-    advance();
-  }, [activeView, advance, current, currentStatus, recordMark, revealed, setStatus]);
+    if (!revealed) return;
+    // In Study a review sent back counts with the cards kept in Study; the
+    // Mastered summary counts its own primary and secondary choices.
+    const counted = currentIsReview ? "primary" : "secondary";
+    if (keepsKnownOnPrimary) answer("learning", rates ? "missed" : undefined, counted);
+    else answer("known", rates ? "recalled" : undefined, counted);
+  }, [answer, currentIsReview, keepsKnownOnPrimary, rates, revealed]);
+
+  const offersMissed = activeView === "study" && !currentIsReview;
+  const chooseMissed = useCallback(() => {
+    if (!revealed || !offersMissed) return;
+    answer("learning", "missed", "primary");
+  }, [answer, offersMissed, revealed]);
 
   const skip = useCallback(() => {
     if (!current || activeView !== "study") return;
@@ -742,6 +803,8 @@ export default function FlashcardApp({
         if (event.repeat) return;
         if (revealed) choosePrimary();
         else setRevealed(true);
+      } else if (event.key === "1" && revealed) {
+        chooseMissed();
       } else if (event.key === "2" && revealed) {
         chooseSecondary();
       } else if (event.key === "3" && activeView === "study") {
@@ -754,6 +817,7 @@ export default function FlashcardApp({
     accountOpen,
     activeView,
     chatOpen,
+    chooseMissed,
     choosePrimary,
     chooseSecondary,
     closeSearch,
@@ -1269,6 +1333,7 @@ export default function FlashcardApp({
               <StudyCard
                 unit={current}
                 packTitle={packTitleById[packIdByCardId[current.cardId]]}
+                review={currentIsReview}
                 revealed={revealed}
                 favorite={currentFavorite}
                 muted={speechMuted}
@@ -1290,13 +1355,23 @@ export default function FlashcardApp({
                     {m.session.reveal} <kbd>{m.session.spaceKey}</kbd>
                   </button>
                 ) : (
-                  <div className="decision-buttons">
+                  <div className={`decision-buttons${offersMissed ? " has-missed" : ""}`}>
+                    {offersMissed ? (
+                      <button type="button" className="button button-secondary missed-button" aria-keyshortcuts="1" onClick={chooseMissed}>
+                        {m.decisions.missed}
+                        <kbd>1</kbd>
+                      </button>
+                    ) : null}
                     <button type="button" className="button button-primary" aria-keyshortcuts="Space" onClick={choosePrimary}>
-                      {m.decisions.continue}
+                      {currentIsReview
+                        ? m.decisions.stillKnown
+                        : offersMissed
+                          ? m.decisions.recalled
+                          : m.decisions.continue}
                       <kbd>{m.session.spaceKey}</kbd>
                     </button>
                     <button type="button" className="button button-secondary" onClick={chooseSecondary}>
-                      {secondaryDecisionLabel(m, activeView, currentStatus)}
+                      {secondaryDecisionLabel(m, activeView, currentStatus, currentIsReview)}
                       <kbd>2</kbd>
                     </button>
                   </div>
@@ -1713,6 +1788,9 @@ function SessionSummary({
             <p><strong>{tally.primary}</strong><span>{m.summary.studyPrimary(tally.primary)}</span></p>
             <p><strong>{tally.secondary}</strong><span>{m.summary.studySecondary(tally.secondary)}</span></p>
             <p><strong>{tally.skipped}</strong><span>{m.summary.skipped(tally.skipped)}</span></p>
+            {tally.reviewed > 0 ? (
+              <p><strong>{tally.reviewed}</strong><span>{m.summary.reviewed(tally.reviewed)}</span></p>
+            ) : null}
           </>
         ) : view === "favorites" ? (
           <p>
