@@ -953,711 +953,717 @@ export default function FlashcardApp({
     : m.sync.guest;
 
   return (
-    <div className={`app-shell${chatOpen ? " app-shell--chat" : ""}`} aria-busy={!loaded}>
-      <header className="site-header">
-        <a className="brand" href={homeUrl()} aria-label={m.brand.homeAria}>
-          <img
-            className="brand-mark"
-            src={`${import.meta.env.BASE_URL}haoly-mark.png`}
-            alt=""
-            width="48"
-            height="48"
-          />
-          <span>
-            <strong>Haoly</strong>
-            <small>{m.brand.tagline}</small>
-          </span>
-        </a>
+    // On narrow screens the chat pins this frame to the visual viewport, not the
+    // shell: WebKit keeps tinting the status bar with the last fixed element that
+    // touched the top for as long as that element renders, and the frame stops
+    // rendering (display: contents) once the chat closes (issue #17).
+    <div className={`app-frame${chatOpen ? " app-frame--chat" : ""}`}>
+      <div className={`app-shell${chatOpen ? " app-shell--chat" : ""}`} aria-busy={!loaded}>
+        <header className="site-header">
+          <a className="brand" href={homeUrl()} aria-label={m.brand.homeAria}>
+            <img
+              className="brand-mark"
+              src={`${import.meta.env.BASE_URL}haoly-mark.png`}
+              alt=""
+              width="48"
+              height="48"
+            />
+            <span>
+              <strong>Haoly</strong>
+              <small>{m.brand.tagline}</small>
+            </span>
+          </a>
 
-        <nav className="view-tabs" aria-label={m.viewsAria} inert={!loaded}>
-          {(Object.keys(m.views) as StudyView[]).map((view) => (
+          <nav className="view-tabs" aria-label={m.viewsAria} inert={!loaded}>
+            {(Object.keys(m.views) as StudyView[]).map((view) => (
+              <button
+                type="button"
+                key={view}
+                className={loaded && !panelOpen && view === activeView ? "is-active" : ""}
+                aria-current={loaded && !panelOpen && view === activeView ? "page" : undefined}
+                onClick={() => changeView(view)}
+              >
+                <AppIcon name={view} />
+                <span>{m.views[view]}</span>
+                <span className="count-pill">
+                  {loaded ? (
+                    <span key="count" className="count-value">{counts[view]}</span>
+                  ) : (
+                    <span key="pending" className="count-skeleton skeleton" />
+                  )}
+                </span>
+              </button>
+            ))}
             <button
               type="button"
-              key={view}
-              className={loaded && !panelOpen && view === activeView ? "is-active" : ""}
-              aria-current={loaded && !panelOpen && view === activeView ? "page" : undefined}
-              onClick={() => changeView(view)}
+              className={loaded && listenOpen ? "is-active" : ""}
+              aria-current={loaded && listenOpen ? "page" : undefined}
+              onPointerDown={() => void loadListening()}
+              onClick={openListening}
             >
-              <AppIcon name={view} />
-              <span>{m.views[view]}</span>
-              <span className="count-pill">
-                {loaded ? (
-                  <span key="count" className="count-value">{counts[view]}</span>
-                ) : (
-                  <span key="pending" className="count-skeleton skeleton" />
-                )}
-              </span>
+              <AppIcon name="listen" />
+              <span>{locale === "es" ? "Escucha" : "Listen"}</span>
             </button>
-          ))}
-          <button
-            type="button"
-            className={loaded && listenOpen ? "is-active" : ""}
-            aria-current={loaded && listenOpen ? "page" : undefined}
-            onPointerDown={() => void loadListening()}
-            onClick={openListening}
-          >
-            <AppIcon name="listen" />
-            <span>{locale === "es" ? "Escucha" : "Listen"}</span>
-          </button>
-          <button
-            type="button"
-            className={loaded && chatOpen ? "is-active" : ""}
-            aria-current={loaded && chatOpen ? "page" : undefined}
-            // Fetch the chat on touch, not on click, so it is usually ready by the time the tab opens.
-            onPointerDown={() => void loadConversation()}
-            onClick={() => { if (!chatOpen) void morphMainCard(() => setPanel("chat"), loadConversation()); }}
-          >
-            <AppIcon name="chat" />
-            <span>{locale === "es" ? "Conversa" : "Converse"}</span>
-          </button>
-        </nav>
+            <button
+              type="button"
+              className={loaded && chatOpen ? "is-active" : ""}
+              aria-current={loaded && chatOpen ? "page" : undefined}
+              // Fetch the chat on touch, not on click, so it is usually ready by the time the tab opens.
+              onPointerDown={() => void loadConversation()}
+              onClick={() => { if (!chatOpen) void morphMainCard(() => setPanel("chat"), loadConversation()); }}
+            >
+              <AppIcon name="chat" />
+              <span>{locale === "es" ? "Conversa" : "Converse"}</span>
+            </button>
+          </nav>
 
-        <div className="header-tools">
-          {loaded ? (
-            <div className="account-area">
-              <span className={`sync-label sync-${syncState}`} role="status" title={syncLabel}>
-                <span className="sync-status-text">{syncLabel}</span>
-              </span>
-              {syncState === "error" && user ? (
-                <button className="text-button" type="button" onClick={() => void retry()}>
-                  {m.sync.retry}
-                </button>
-              ) : null}
-              <div className="account-menu-wrap" ref={accountMenuRef}>
-                <button
-                  type="button"
-                  className={`avatar-button${user ? "" : " save-progress"}`}
-                  aria-label={m.account.menuAria}
-                  aria-haspopup="menu"
-                  aria-expanded={accountOpen}
-                  ref={accountButtonRef}
-                  onClick={() => setAccountOpen((value) => !value)}
-                >
-                  {user ? initials(user.displayName, user.email, m.account.initialsFallback) : <AppIcon name="account" />}
-                </button>
-                {accountOpen ? (
-                  <div className="account-menu" role="menu" aria-label={m.account.yourAccount}>
-                    <strong>{user?.displayName || m.account.yourAccount}</strong>
-                    <span>{user ? user.email : m.sync.guest}</span>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      aria-label={m.voice.trigger}
-                      aria-haspopup="dialog"
-                      onClick={() => {
-                        setAccountOpen(false);
-                        setVoiceOpen(true);
-                      }}
-                    >
-                      {m.voice.title}
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setAccountOpen(false);
-                        openHelp();
-                      }}
-                    >
-                      {m.help.trigger}
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitemcheckbox"
-                      className="account-menu-toggle"
-                      aria-checked={promptPinyin}
-                      onClick={togglePromptPinyin}
-                    >
-                      {m.account.promptPinyin}
-                      <i className="menu-switch" aria-hidden="true" />
-                    </button>
-                    {installMenuAvailable ? (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setAccountOpen(false);
-                          if (prompts.install.kind === "native") void requestNativeInstall();
-                          else setPromptDialog("install");
-                        }}
-                      >
-                        {studyPromptMenu[locale].install}
-                      </button>
-                    ) : null}
-                    {remindersMenuAvailable() ? (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        aria-haspopup="dialog"
-                        onClick={() => {
-                          setAccountOpen(false);
-                          setPromptDialog("reminders");
-                        }}
-                      >
-                        {studyPromptMenu[locale].reminders}
-                      </button>
-                    ) : null}
-                    {SUPPORTED_LOCALES.length > 1 ? (
-                      <div className="account-menu-locale" role="group" aria-label={m.localeSwitcher.aria}>
-                        <span aria-hidden="true">{m.localeSwitcher.aria}</span>
-                        <div className="locale-switcher">
-                          {SUPPORTED_LOCALES.map((option) => (
-                            <button
-                              key={option}
-                              type="button"
-                              role="menuitemradio"
-                              className={option === locale ? "is-active" : ""}
-                              aria-checked={option === locale}
-                              aria-label={m.localeSwitcher.name[option]}
-                              onClick={() => changeLocale(option)}
-                            >
-                              {m.localeSwitcher.label[option]}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
-                    {user ? (<>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        aria-haspopup="dialog"
-                        onClick={() => {
-                          setAccountOpen(false);
-                          setAccountSettingsOpen(true);
-                        }}
-                      >
-                        {m.account.settings}
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setAccountOpen(false);
-                          setResetConfirmOpen(true);
-                        }}
-                      >
-                        {m.account.resetStudy}
-                      </button>
-                      <button type="button" role="menuitem" onClick={() => void signOut()}>
-                        {m.account.signOut}
-                      </button>
-                    </>) : (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        title={firebaseConfigured ? undefined : m.account.syncUnavailableTitle}
-                        onClick={() => {
-                          setAccountOpen(false);
-                          setLoginOpen(true);
-                        }}
-                      >
-                        {m.account.signIn}
-                      </button>
-                    )}
-                  </div>
+          <div className="header-tools">
+            {loaded ? (
+              <div className="account-area">
+                <span className={`sync-label sync-${syncState}`} role="status" title={syncLabel}>
+                  <span className="sync-status-text">{syncLabel}</span>
+                </span>
+                {syncState === "error" && user ? (
+                  <button className="text-button" type="button" onClick={() => void retry()}>
+                    {m.sync.retry}
+                  </button>
                 ) : null}
+                <div className="account-menu-wrap" ref={accountMenuRef}>
+                  <button
+                    type="button"
+                    className={`avatar-button${user ? "" : " save-progress"}`}
+                    aria-label={m.account.menuAria}
+                    aria-haspopup="menu"
+                    aria-expanded={accountOpen}
+                    ref={accountButtonRef}
+                    onClick={() => setAccountOpen((value) => !value)}
+                  >
+                    {user ? initials(user.displayName, user.email, m.account.initialsFallback) : <AppIcon name="account" />}
+                  </button>
+                  {accountOpen ? (
+                    <div className="account-menu" role="menu" aria-label={m.account.yourAccount}>
+                      <strong>{user?.displayName || m.account.yourAccount}</strong>
+                      <span>{user ? user.email : m.sync.guest}</span>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        aria-label={m.voice.trigger}
+                        aria-haspopup="dialog"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          setVoiceOpen(true);
+                        }}
+                      >
+                        {m.voice.title}
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          openHelp();
+                        }}
+                      >
+                        {m.help.trigger}
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        className="account-menu-toggle"
+                        aria-checked={promptPinyin}
+                        onClick={togglePromptPinyin}
+                      >
+                        {m.account.promptPinyin}
+                        <i className="menu-switch" aria-hidden="true" />
+                      </button>
+                      {installMenuAvailable ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setAccountOpen(false);
+                            if (prompts.install.kind === "native") void requestNativeInstall();
+                            else setPromptDialog("install");
+                          }}
+                        >
+                          {studyPromptMenu[locale].install}
+                        </button>
+                      ) : null}
+                      {remindersMenuAvailable() ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          aria-haspopup="dialog"
+                          onClick={() => {
+                            setAccountOpen(false);
+                            setPromptDialog("reminders");
+                          }}
+                        >
+                          {studyPromptMenu[locale].reminders}
+                        </button>
+                      ) : null}
+                      {SUPPORTED_LOCALES.length > 1 ? (
+                        <div className="account-menu-locale" role="group" aria-label={m.localeSwitcher.aria}>
+                          <span aria-hidden="true">{m.localeSwitcher.aria}</span>
+                          <div className="locale-switcher">
+                            {SUPPORTED_LOCALES.map((option) => (
+                              <button
+                                key={option}
+                                type="button"
+                                role="menuitemradio"
+                                className={option === locale ? "is-active" : ""}
+                                aria-checked={option === locale}
+                                aria-label={m.localeSwitcher.name[option]}
+                                onClick={() => changeLocale(option)}
+                              >
+                                {m.localeSwitcher.label[option]}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                      {user ? (<>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          aria-haspopup="dialog"
+                          onClick={() => {
+                            setAccountOpen(false);
+                            setAccountSettingsOpen(true);
+                          }}
+                        >
+                          {m.account.settings}
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setAccountOpen(false);
+                            setResetConfirmOpen(true);
+                          }}
+                        >
+                          {m.account.resetStudy}
+                        </button>
+                        <button type="button" role="menuitem" onClick={() => void signOut()}>
+                          {m.account.signOut}
+                        </button>
+                      </>) : (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          title={firebaseConfigured ? undefined : m.account.syncUnavailableTitle}
+                          onClick={() => {
+                            setAccountOpen(false);
+                            setLoginOpen(true);
+                          }}
+                        >
+                          {m.account.signIn}
+                        </button>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="account-area">
+                <span className="avatar-skeleton skeleton" />
+              </div>
+            )}
+          </div>
+        </header>
+
+
+        {!storageAvailable ? (
+          <div className="inline-alert" role="status">
+            {m.storageWarning}
+          </div>
+        ) : null}
+
+        {notice ? (
+          <div className="toast" role="status">
+            <span>{m.notices[notice]}</span>
+            <button type="button" aria-label={m.toastCloseAria} onClick={clearNotice}>
+              <AppIcon name="close" />
+            </button>
+          </div>
+        ) : null}
+
+        {loaded && chatOpen && <Suspense fallback={<p role="status">{locale === "es" ? "Cargando…" : "Loading…"}</p>}>
+          <Conversation
+            key={`${user?.uid ?? "guest"}:${locale}`}
+            cards={cards}
+            progress={studyProgress}
+            locale={locale}
+            owner={user?.uid ?? null}
+            muted={speechMuted}
+            configured={firebaseConfigured && import.meta.env.PUBLIC_CHAT_ENABLED === "true" && Boolean(import.meta.env.PUBLIC_CHAT_API_URL)}
+            onSignIn={() => setLoginOpen(true)}
+            onReviewCard={(id) => {
+              const card = cards.find((item) => item.id === id);
+              if (!card) return;
+              const cardUnits = units.filter((unit) => unit.cardId === id);
+              changeView(cardUnits.some((unit) => studyProgress[unit.key]?.status === "learning") ? "study" : "mastered");
+              setFilters({ ...EMPTY_FILTERS, query: card.hanzi });
+              setSearchOpen(true);
+            }}
+          />
+        </Suspense>}
+        {loaded && listenOpen && <Suspense fallback={<p role="status">{locale === "es" ? "Cargando…" : "Loading…"}</p>}>
+          <ListeningDrills
+            key={`${ownerKey}:${locale}`}
+            cards={cards}
+            openPackIds={openPackIdSet}
+            packIdByCardId={packIdByCardId}
+            progress={progress}
+            locale={locale}
+            muted={speechMuted}
+            hasChineseVoice={voiceOptions.length > 0}
+            onUnmute={() => changeSpeechMuted(false)}
+            onOpenVoiceSettings={() => setVoiceOpen(true)}
+          />
+        </Suspense>}
+        <div className="study-workspace" hidden={loaded && panelOpen}>
+        <div className="study-heading">
+          {loaded ? (
+            <>
+              <h1>{m.views[activeView]}</h1>
+              <p>{m.viewDescriptions[activeView]}</p>
+            </>
           ) : (
-            <div className="account-area">
-              <span className="avatar-skeleton skeleton" />
-            </div>
+            <>
+              <div className="heading-title-skeleton skeleton" />
+              <div className="heading-text-skeleton skeleton" />
+            </>
           )}
         </div>
-      </header>
-
-
-      {!storageAvailable ? (
-        <div className="inline-alert" role="status">
-          {m.storageWarning}
-        </div>
-      ) : null}
-
-      {notice ? (
-        <div className="toast" role="status">
-          <span>{m.notices[notice]}</span>
-          <button type="button" aria-label={m.toastCloseAria} onClick={clearNotice}>
-            <AppIcon name="close" />
-          </button>
-        </div>
-      ) : null}
-
-      {loaded && chatOpen && <Suspense fallback={<p role="status">{locale === "es" ? "Cargando…" : "Loading…"}</p>}>
-        <Conversation
-          key={`${user?.uid ?? "guest"}:${locale}`}
-          cards={cards}
-          progress={studyProgress}
-          locale={locale}
-          owner={user?.uid ?? null}
-          muted={speechMuted}
-          configured={firebaseConfigured && import.meta.env.PUBLIC_CHAT_ENABLED === "true" && Boolean(import.meta.env.PUBLIC_CHAT_API_URL)}
-          onSignIn={() => setLoginOpen(true)}
-          onReviewCard={(id) => {
-            const card = cards.find((item) => item.id === id);
-            if (!card) return;
-            const cardUnits = units.filter((unit) => unit.cardId === id);
-            changeView(cardUnits.some((unit) => studyProgress[unit.key]?.status === "learning") ? "study" : "mastered");
-            setFilters({ ...EMPTY_FILTERS, query: card.hanzi });
-            setSearchOpen(true);
-          }}
-        />
-      </Suspense>}
-      {loaded && listenOpen && <Suspense fallback={<p role="status">{locale === "es" ? "Cargando…" : "Loading…"}</p>}>
-        <ListeningDrills
-          key={`${ownerKey}:${locale}`}
-          cards={cards}
-          openPackIds={openPackIdSet}
-          packIdByCardId={packIdByCardId}
-          progress={progress}
-          locale={locale}
-          muted={speechMuted}
-          hasChineseVoice={voiceOptions.length > 0}
-          onUnmute={() => changeSpeechMuted(false)}
-          onOpenVoiceSettings={() => setVoiceOpen(true)}
-        />
-      </Suspense>}
-      <div className="study-workspace" hidden={loaded && panelOpen}>
-      <div className="study-heading">
-        {loaded ? (
-          <>
-            <h1>{m.views[activeView]}</h1>
-            <p>{m.viewDescriptions[activeView]}</p>
-          </>
-        ) : (
-          <>
-            <div className="heading-title-skeleton skeleton" />
-            <div className="heading-text-skeleton skeleton" />
-          </>
-        )}
-      </div>
-      <div className="study-controls" inert={!loaded}>
-        <div className="study-toolbar">
-          <PacksButton
-            open={packsOpen}
-            opening={packTriggerOpening}
-            onClick={requestPacksFromTrigger}
-            m={m}
-          />
-          <div className="study-toolbar-actions">
-            {/* Rendered only once loaded: the static page can't know the saved mute choice or speech support. */}
-            {loaded && speechSupported() ? (
-              <button
-                type="button"
-                className="button sound-toggle"
-                aria-label={m.voice.muteToggle}
-                aria-pressed={speechMuted}
-                title={speechMuted ? m.voice.unmuteToggle : m.voice.muteToggle}
-                onClick={() => changeSpeechMuted(!speechMuted)}
-              >
-                <AppIcon name={speechMuted ? "muted" : "sound"} />
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className={`button search-trigger${searchOpen || filters.query.trim() ? " is-active" : ""}`}
-              aria-expanded={searchOpen}
-              aria-controls="study-search"
-              aria-keyshortcuts="/"
-              ref={searchButtonRef}
-              onClick={searchOpen ? closeSearch : openSearch}
-            >
-              <AppIcon name={searchOpen ? "close" : "search"} />
-              {filters.query.trim() ? m.search.triggerWithQuery : m.search.trigger}
-            </button>
-            <button
-              type="button"
-              className="button filter-trigger"
-              onClick={() => {
-                setDraftFilters(filters);
-                setFilterSheetOpen(true);
-              }}
-              aria-haspopup="dialog"
-              aria-expanded={filterSheetOpen}
-            >
-              <AppIcon name="filters" />
-              {filterCount > 0 ? m.filters.triggerWithCount(filterCount) : m.filters.trigger}
-            </button>
-          </div>
-        </div>
-        <div className="search-row" id="study-search" hidden={!searchOpen}>
-          <div className="search-field">
-            <span className="search-icon"><AppIcon name="search" /></span>
-            <input
-              type="text"
-              role="searchbox"
-              aria-label={m.search.aria}
-              placeholder={m.search.placeholder}
-              value={filters.query}
-              onChange={changeQuery}
-              ref={searchRef}
+        <div className="study-controls" inert={!loaded}>
+          <div className="study-toolbar">
+            <PacksButton
+              open={packsOpen}
+              opening={packTriggerOpening}
+              onClick={requestPacksFromTrigger}
+              m={m}
             />
-            {filters.query ? (
+            <div className="study-toolbar-actions">
+              {/* Rendered only once loaded: the static page can't know the saved mute choice or speech support. */}
+              {loaded && speechSupported() ? (
+                <button
+                  type="button"
+                  className="button sound-toggle"
+                  aria-label={m.voice.muteToggle}
+                  aria-pressed={speechMuted}
+                  title={speechMuted ? m.voice.unmuteToggle : m.voice.muteToggle}
+                  onClick={() => changeSpeechMuted(!speechMuted)}
+                >
+                  <AppIcon name={speechMuted ? "muted" : "sound"} />
+                </button>
+              ) : null}
               <button
                 type="button"
-                aria-label={m.search.clearAria}
-                onClick={clearQuery}
+                className={`button search-trigger${searchOpen || filters.query.trim() ? " is-active" : ""}`}
+                aria-expanded={searchOpen}
+                aria-controls="study-search"
+                aria-keyshortcuts="/"
+                ref={searchButtonRef}
+                onClick={searchOpen ? closeSearch : openSearch}
               >
-                <AppIcon name="close" />
+                <AppIcon name={searchOpen ? "close" : "search"} />
+                {filters.query.trim() ? m.search.triggerWithQuery : m.search.trigger}
               </button>
-            ) : null}
+              <button
+                type="button"
+                className="button filter-trigger"
+                onClick={() => {
+                  setDraftFilters(filters);
+                  setFilterSheetOpen(true);
+                }}
+                aria-haspopup="dialog"
+                aria-expanded={filterSheetOpen}
+              >
+                <AppIcon name="filters" />
+                {filterCount > 0 ? m.filters.triggerWithCount(filterCount) : m.filters.trigger}
+              </button>
+            </div>
+          </div>
+          <div className="search-row" id="study-search" hidden={!searchOpen}>
+            <div className="search-field">
+              <span className="search-icon"><AppIcon name="search" /></span>
+              <input
+                type="text"
+                role="searchbox"
+                aria-label={m.search.aria}
+                placeholder={m.search.placeholder}
+                value={filters.query}
+                onChange={changeQuery}
+                ref={searchRef}
+              />
+              {filters.query ? (
+                <button
+                  type="button"
+                  aria-label={m.search.clearAria}
+                  onClick={clearQuery}
+                >
+                  <AppIcon name="close" />
+                </button>
+              ) : null}
+            </div>
           </div>
         </div>
-      </div>
 
-      <main className="study-layout">
-        <section className="session-panel" aria-label={m.session.panelAria(m.views[activeView])}>
-          {!loaded || !queueReady ? (
-            <div className="queue-loading" aria-live="polite">
-              <div className="loading-progress skeleton" />
-              <div className="loading-card skeleton" />
-              <p>{loaded ? m.session.queueLoading : m.session.loading}</p>
-            </div>
-          ) : current && !completed ? (
-            <>
-              {promptBanner}
-              <div className="session-progress" aria-live="polite">
-                <div>
-                  <span>
-                    {m.session.progressLabel(queueIndex + 1, queue.length)}
-                  </span>
-                  <span className="direction-badge">
-                    {current.card.tipo === "concepto"
-                      ? m.directions.concept
-                      : current.direction === "hanzi-meaning"
-                        ? m.directions.toMeaning
-                        : m.directions.toHanzi}
-                  </span>
-                </div>
-                <div
-                  className="progress-track"
-                  role="progressbar"
-                  aria-label={m.session.progressAria}
-                  aria-valuemin={0}
-                  aria-valuemax={queue.length}
-                  aria-valuenow={queueIndex + 1}
-                >
-                  <span style={{ width: `${((queueIndex + 1) / queue.length) * 100}%` }} />
-                </div>
+        <main className="study-layout">
+          <section className="session-panel" aria-label={m.session.panelAria(m.views[activeView])}>
+            {!loaded || !queueReady ? (
+              <div className="queue-loading" aria-live="polite">
+                <div className="loading-progress skeleton" />
+                <div className="loading-card skeleton" />
+                <p>{loaded ? m.session.queueLoading : m.session.loading}</p>
               </div>
+            ) : current && !completed ? (
+              <>
+                {promptBanner}
+                <div className="session-progress" aria-live="polite">
+                  <div>
+                    <span>
+                      {m.session.progressLabel(queueIndex + 1, queue.length)}
+                    </span>
+                    <span className="direction-badge">
+                      {current.card.tipo === "concepto"
+                        ? m.directions.concept
+                        : current.direction === "hanzi-meaning"
+                          ? m.directions.toMeaning
+                          : m.directions.toHanzi}
+                    </span>
+                  </div>
+                  <div
+                    className="progress-track"
+                    role="progressbar"
+                    aria-label={m.session.progressAria}
+                    aria-valuemin={0}
+                    aria-valuemax={queue.length}
+                    aria-valuenow={queueIndex + 1}
+                  >
+                    <span style={{ width: `${((queueIndex + 1) / queue.length) * 100}%` }} />
+                  </div>
+                </div>
 
-              <StudyCard
-                unit={current}
-                packTitle={packTitleById[packIdByCardId[current.cardId]]}
-                review={currentIsReview}
-                revealed={revealed}
-                favorite={currentFavorite}
-                muted={speechMuted}
-                showPromptPinyin={promptPinyin}
-                onSkip={activeView === "study" ? skip : undefined}
-                onToggleFavorite={() =>
-                  setFavorite(current.cardId, !currentFavorite)
+                <StudyCard
+                  unit={current}
+                  packTitle={packTitleById[packIdByCardId[current.cardId]]}
+                  review={currentIsReview}
+                  revealed={revealed}
+                  favorite={currentFavorite}
+                  muted={speechMuted}
+                  showPromptPinyin={promptPinyin}
+                  onSkip={activeView === "study" ? skip : undefined}
+                  onToggleFavorite={() =>
+                    setFavorite(current.cardId, !currentFavorite)
+                  }
+                  promptRef={promptRef}
+                  cardRef={cardRef}
+                  ref={answerRef}
+                  m={m}
+                  locale={locale}
+                />
+
+                <div className="decision-area" ref={decisionAreaRef}>
+                  {!revealed ? (
+                    <button type="button" className="button button-primary reveal-button" aria-keyshortcuts="Space" onClick={() => setRevealed(true)}>
+                      {m.session.reveal} <kbd>{m.session.spaceKey}</kbd>
+                    </button>
+                  ) : (
+                    <div className={`decision-buttons${offersMissed ? " has-missed" : ""}`}>
+                      {offersMissed ? (
+                        <button type="button" className="button button-secondary missed-button" aria-keyshortcuts="1" onClick={chooseMissed}>
+                          {m.decisions.missed}
+                          <kbd>1</kbd>
+                        </button>
+                      ) : null}
+                      <button type="button" className="button button-primary" aria-keyshortcuts="Space" onClick={choosePrimary}>
+                        {currentIsReview
+                          ? m.decisions.stillKnown
+                          : offersMissed
+                            ? m.decisions.recalled
+                            : m.decisions.continue}
+                        <kbd>{m.session.spaceKey}</kbd>
+                      </button>
+                      <button type="button" className="button button-secondary" onClick={chooseSecondary}>
+                        {secondaryDecisionLabel(m, activeView, currentStatus, currentIsReview)}
+                        <kbd>2</kbd>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </>
+            ) : completed ? (
+              <>
+              {promptBanner}
+              <SessionSummary
+                view={activeView}
+                tally={tally}
+                onRestart={startNewSession}
+                onChangeView={changeView}
+                studyRemaining={counts.study}
+                suggestedPack={
+                  activeView === "study" && suggestionEligible
+                    ? suggestedPack
+                    : null
                 }
-                promptRef={promptRef}
-                cardRef={cardRef}
-                ref={answerRef}
+                suggestedPackUnitCount={
+                  suggestedPack ? packUnitCounts[suggestedPack.id] ?? 0 : 0
+                }
+                onSuggestPack={(pack) => requestOpenPack(pack)}
+                packsOpen={packsOpen}
+                packsOpening={packTriggerOpening}
+                onOpenPacks={requestPacksFromTrigger}
                 m={m}
                 locale={locale}
               />
+              </>
+            ) : (
+              <EmptyState
+                view={activeView}
+                filtered={hasFilters}
+                onClear={resetFilters}
+                onChangeView={changeView}
+                packsOpen={packsOpen}
+                packsOpening={packTriggerOpening}
+                onOpenPacks={requestPacksFromTrigger}
+                m={m}
+              />
+            )}
+          </section>
+        </main>
+        </div>
 
-              <div className="decision-area" ref={decisionAreaRef}>
-                {!revealed ? (
-                  <button type="button" className="button button-primary reveal-button" aria-keyshortcuts="Space" onClick={() => setRevealed(true)}>
-                    {m.session.reveal} <kbd>{m.session.spaceKey}</kbd>
-                  </button>
-                ) : (
-                  <div className={`decision-buttons${offersMissed ? " has-missed" : ""}`}>
-                    {offersMissed ? (
-                      <button type="button" className="button button-secondary missed-button" aria-keyshortcuts="1" onClick={chooseMissed}>
-                        {m.decisions.missed}
-                        <kbd>1</kbd>
-                      </button>
-                    ) : null}
-                    <button type="button" className="button button-primary" aria-keyshortcuts="Space" onClick={choosePrimary}>
-                      {currentIsReview
-                        ? m.decisions.stillKnown
-                        : offersMissed
-                          ? m.decisions.recalled
-                          : m.decisions.continue}
-                      <kbd>{m.session.spaceKey}</kbd>
-                    </button>
-                    <button type="button" className="button button-secondary" onClick={chooseSecondary}>
-                      {secondaryDecisionLabel(m, activeView, currentStatus, currentIsReview)}
-                      <kbd>2</kbd>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </>
-          ) : completed ? (
-            <>
-            {promptBanner}
-            <SessionSummary
-              view={activeView}
-              tally={tally}
-              onRestart={startNewSession}
-              onChangeView={changeView}
-              studyRemaining={counts.study}
-              suggestedPack={
-                activeView === "study" && suggestionEligible
-                  ? suggestedPack
-                  : null
-              }
-              suggestedPackUnitCount={
-                suggestedPack ? packUnitCounts[suggestedPack.id] ?? 0 : 0
-              }
-              onSuggestPack={(pack) => requestOpenPack(pack)}
-              packsOpen={packsOpen}
-              packsOpening={packTriggerOpening}
-              onOpenPacks={requestPacksFromTrigger}
-              m={m}
-              locale={locale}
-            />
-            </>
-          ) : (
-            <EmptyState
-              view={activeView}
-              filtered={hasFilters}
-              onClear={resetFilters}
-              onChangeView={changeView}
-              packsOpen={packsOpen}
-              packsOpening={packTriggerOpening}
-              onOpenPacks={requestPacksFromTrigger}
-              m={m}
-            />
-          )}
-        </section>
-      </main>
-      </div>
+        <CardPackDialogs
+          packs={packs}
+          packUnitCounts={packUnitCounts}
+          openPackIds={openPackIdSet}
+          panelOpen={packsOpen}
+          packToConfirm={packToConfirm}
+          packOpening={packOpening}
+          openedOutsideStudy={openedOutsideStudy}
+          resetOpen={resetConfirmOpen}
+          resetting={resetting}
+          authenticated={user !== null}
+          onClosePanel={() => setPacksOpen(false)}
+          onRequestOpen={requestOpenPack}
+          onCancelOpen={() => {
+            if (!packOpening) setPackToConfirm(null);
+          }}
+          onConfirmOpen={confirmOpenPack}
+          onGoToStudy={() => {
+            setPacksOpen(false);
+            changeView("study");
+          }}
+          onRequestReset={() => {
+            setPacksOpen(false);
+            setResetConfirmOpen(true);
+          }}
+          onCancelReset={() => setResetConfirmOpen(false)}
+          onConfirmReset={() => void confirmReset()}
+          m={m}
+          locale={locale}
+        />
 
-      <CardPackDialogs
-        packs={packs}
-        packUnitCounts={packUnitCounts}
-        openPackIds={openPackIdSet}
-        panelOpen={packsOpen}
-        packToConfirm={packToConfirm}
-        packOpening={packOpening}
-        openedOutsideStudy={openedOutsideStudy}
-        resetOpen={resetConfirmOpen}
-        resetting={resetting}
-        authenticated={user !== null}
-        onClosePanel={() => setPacksOpen(false)}
-        onRequestOpen={requestOpenPack}
-        onCancelOpen={() => {
-          if (!packOpening) setPackToConfirm(null);
-        }}
-        onConfirmOpen={confirmOpenPack}
-        onGoToStudy={() => {
-          setPacksOpen(false);
-          changeView("study");
-        }}
-        onRequestReset={() => {
-          setPacksOpen(false);
-          setResetConfirmOpen(true);
-        }}
-        onCancelReset={() => setResetConfirmOpen(false)}
-        onConfirmReset={() => void confirmReset()}
-        m={m}
-        locale={locale}
-      />
-
-      {filterSheetOpen ? (
-        <Modal
-          className="sheet"
-          labelledBy="filter-title"
-          onDismiss={closeFilterSheet}
-        >
-          <div className="modal-heading">
-            <h2 id="filter-title">{m.filters.sheetTitle}</h2>
-            <button type="button" aria-label={m.filters.sheetCloseAria} onClick={closeFilterSheet}><AppIcon name="close" /></button>
-          </div>
-          <label>
-            {m.filters.topicLabel}
-            <select
-              value={draftFilters.topic}
-              onChange={(event) => setDraftFilters((value) => ({ ...value, topic: event.target.value }))}
-            >
-              <option value="all">{m.filters.allTopics}</option>
-              {topics.map((topic) => (
-                <option value={topic} key={topic}>{topicDisplayLabel(locale, topic)}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {m.filters.typeLabel}
-            <select
-              value={draftFilters.type}
-              onChange={(event) =>
-                setDraftFilters((value) => ({ ...value, type: event.target.value as Filters["type"] }))
-              }
-            >
-              <option value="all">{m.filters.allTypes}</option>
-              {(Object.keys(m.cardTypes) as CardType[]).map((type) => (
-                <option value={type} key={type}>{m.cardTypes[type]}</option>
-              ))}
-            </select>
-          </label>
-          <button type="button" className="button button-primary" onClick={() => {
-            setFilters(draftFilters);
-            closeFilterSheet();
-          }}>
-            {m.filters.apply}
-          </button>
-          <button type="button" className="text-button" onClick={() => setDraftFilters(EMPTY_FILTERS)}>
-            {m.filters.clear}
-          </button>
-        </Modal>
-      ) : null}
-
-      {helpOpen ? (
-        <Modal
-          className="help-dialog"
-          labelledBy="help-title"
-          onDismiss={closeHelp}
-          returnFocus={accountButtonRef}
-        >
-          <div className="modal-heading">
-            <h2 id="help-title">{m.help.title}</h2>
-            <button type="button" aria-label={m.help.closeAria} onClick={closeHelp}><AppIcon name="close" /></button>
-          </div>
-
-          <ol className="help-steps">
-            {Object.values(m.help.steps).map((step) => (
-              <li key={step.title}>
-                <strong>{step.title}</strong>
-                <p>{step.body}</p>
-              </li>
-            ))}
-          </ol>
-
-          <div className="help-details">
-            <p>{m.help.detailsFlow}</p>
-            <p>
-              {m.help.properNames.before}
-              <span className="proper-name">{m.help.properNames.highlight}</span>
-              {m.help.properNames.after}
-            </p>
-            <p>{m.help.detailsAccount}</p>
-          </div>
-        </Modal>
-      ) : null}
-
-      {/* Signing in from the install steps covers them, then returns to them. */}
-      {promptDialog && !loginOpen ? (
-        <Suspense fallback={null}>
-          <PromptDialogs
-            dialog={promptDialog}
-            locale={locale}
-            installKind={prompts.install.kind}
-            signedIn={user !== null}
-            guestCardCount={
-              firebaseConfigured && user === null
-                ? new Set(Object.values(progress).map((entry) => entry.cardId)).size
-                : 0
-            }
-            onClose={() => setPromptDialog(null)}
-            onSignIn={() => setLoginOpen(true)}
-            onRemindersHandled={() => prompts.closePrompt("reminders")}
-          />
-        </Suspense>
-      ) : null}
-
-      {loginOpen ? (
-        <Suspense fallback={null}>
-          <SignInDialog
-            locale={locale}
-            firebaseConfigured={firebaseConfigured}
-            firebaseReady={firebaseReady}
-            onGoogle={() => {
-              void signIn();
-              setLoginOpen(false);
-            }}
-            onClose={closeLogin}
-            returnFocus={accountButtonRef}
-          />
-        </Suspense>
-      ) : null}
-
-      {accountSettingsOpen && user ? (
-        <Suspense fallback={null}>
-          <AccountSettingsDialog
-            user={user}
-            locale={locale}
-            deleteAccount={deleteAccount}
-            onClose={closeAccountSettings}
-            returnFocus={accountButtonRef}
-          />
-        </Suspense>
-      ) : null}
-
-      {voiceOpen ? (
-        <Modal
-          className="voice-dialog"
-          labelledBy="voice-title"
-          onDismiss={closeVoice}
-          returnFocus={accountButtonRef}
-        >
-          <div className="modal-heading">
-            <h2 id="voice-title">{m.voice.title}</h2>
-            <button type="button" aria-label={m.voice.closeAria} onClick={closeVoice}><AppIcon name="close" /></button>
-          </div>
-          <label className="voice-mute">
-            <input
-              type="checkbox"
-              checked={speechMuted}
-              onChange={(event) => changeSpeechMuted(event.target.checked)}
-            />
-            <span>{m.voice.muteToggle}</span>
-          </label>
-          {voiceOptions.length > 0 ? (
-            <label className="voice-select-label">
-              {m.voice.label}
+        {filterSheetOpen ? (
+          <Modal
+            className="sheet"
+            labelledBy="filter-title"
+            onDismiss={closeFilterSheet}
+          >
+            <div className="modal-heading">
+              <h2 id="filter-title">{m.filters.sheetTitle}</h2>
+              <button type="button" aria-label={m.filters.sheetCloseAria} onClick={closeFilterSheet}><AppIcon name="close" /></button>
+            </div>
+            <label>
+              {m.filters.topicLabel}
               <select
-                value={preferredVoice}
-                onChange={(event) => {
-                  const uri = event.target.value;
-                  setPreferredVoice(uri || null);
-                  setPreferredVoiceState(uri);
-                  speakChinese(VOICE_SAMPLE_TEXT);
-                }}
+                value={draftFilters.topic}
+                onChange={(event) => setDraftFilters((value) => ({ ...value, topic: event.target.value }))}
               >
-                <option value="">{m.voice.defaultOption}</option>
-                {voiceOptions.map((option) => (
-                  <option key={option.uri} value={option.uri}>
-                    {option.name} ({option.lang})
-                  </option>
+                <option value="all">{m.filters.allTopics}</option>
+                {topics.map((topic) => (
+                  <option value={topic} key={topic}>{topicDisplayLabel(locale, topic)}</option>
                 ))}
               </select>
             </label>
-          ) : (
-            <p className="voice-empty">{m.voice.empty}</p>
-          )}
-          <button
-            type="button"
-            className="text-button"
-            aria-expanded={voiceInstructionsOpen}
-            onClick={() => setVoiceInstructionsOpen((value) => !value)}
-          >
-            {m.voice.instructionsToggle}
-          </button>
-          {voiceInstructionsOpen ? (
-            <div className="voice-instructions">
-              <h3>{m.voice.instructionsTitle}</h3>
-              {m.voice.instructions.map(({ platform, body }) => (
-                <div key={platform} className="voice-instruction">
-                  <strong>{platform}</strong>
-                  <p>{body}</p>
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </Modal>
-      ) : null}
+            <label>
+              {m.filters.typeLabel}
+              <select
+                value={draftFilters.type}
+                onChange={(event) =>
+                  setDraftFilters((value) => ({ ...value, type: event.target.value as Filters["type"] }))
+                }
+              >
+                <option value="all">{m.filters.allTypes}</option>
+                {(Object.keys(m.cardTypes) as CardType[]).map((type) => (
+                  <option value={type} key={type}>{m.cardTypes[type]}</option>
+                ))}
+              </select>
+            </label>
+            <button type="button" className="button button-primary" onClick={() => {
+              setFilters(draftFilters);
+              closeFilterSheet();
+            }}>
+              {m.filters.apply}
+            </button>
+            <button type="button" className="text-button" onClick={() => setDraftFilters(EMPTY_FILTERS)}>
+              {m.filters.clear}
+            </button>
+          </Modal>
+        ) : null}
 
-      <div className="sr-only" aria-live="polite" hidden={panelOpen}>
-        {queueReady && current && !completed
-          ? m.session.progressLabel(queueIndex + 1, queue.length)
-          : ""}
+        {helpOpen ? (
+          <Modal
+            className="help-dialog"
+            labelledBy="help-title"
+            onDismiss={closeHelp}
+            returnFocus={accountButtonRef}
+          >
+            <div className="modal-heading">
+              <h2 id="help-title">{m.help.title}</h2>
+              <button type="button" aria-label={m.help.closeAria} onClick={closeHelp}><AppIcon name="close" /></button>
+            </div>
+
+            <ol className="help-steps">
+              {Object.values(m.help.steps).map((step) => (
+                <li key={step.title}>
+                  <strong>{step.title}</strong>
+                  <p>{step.body}</p>
+                </li>
+              ))}
+            </ol>
+
+            <div className="help-details">
+              <p>{m.help.detailsFlow}</p>
+              <p>
+                {m.help.properNames.before}
+                <span className="proper-name">{m.help.properNames.highlight}</span>
+                {m.help.properNames.after}
+              </p>
+              <p>{m.help.detailsAccount}</p>
+            </div>
+          </Modal>
+        ) : null}
+
+        {/* Signing in from the install steps covers them, then returns to them. */}
+        {promptDialog && !loginOpen ? (
+          <Suspense fallback={null}>
+            <PromptDialogs
+              dialog={promptDialog}
+              locale={locale}
+              installKind={prompts.install.kind}
+              signedIn={user !== null}
+              guestCardCount={
+                firebaseConfigured && user === null
+                  ? new Set(Object.values(progress).map((entry) => entry.cardId)).size
+                  : 0
+              }
+              onClose={() => setPromptDialog(null)}
+              onSignIn={() => setLoginOpen(true)}
+              onRemindersHandled={() => prompts.closePrompt("reminders")}
+            />
+          </Suspense>
+        ) : null}
+
+        {loginOpen ? (
+          <Suspense fallback={null}>
+            <SignInDialog
+              locale={locale}
+              firebaseConfigured={firebaseConfigured}
+              firebaseReady={firebaseReady}
+              onGoogle={() => {
+                void signIn();
+                setLoginOpen(false);
+              }}
+              onClose={closeLogin}
+              returnFocus={accountButtonRef}
+            />
+          </Suspense>
+        ) : null}
+
+        {accountSettingsOpen && user ? (
+          <Suspense fallback={null}>
+            <AccountSettingsDialog
+              user={user}
+              locale={locale}
+              deleteAccount={deleteAccount}
+              onClose={closeAccountSettings}
+              returnFocus={accountButtonRef}
+            />
+          </Suspense>
+        ) : null}
+
+        {voiceOpen ? (
+          <Modal
+            className="voice-dialog"
+            labelledBy="voice-title"
+            onDismiss={closeVoice}
+            returnFocus={accountButtonRef}
+          >
+            <div className="modal-heading">
+              <h2 id="voice-title">{m.voice.title}</h2>
+              <button type="button" aria-label={m.voice.closeAria} onClick={closeVoice}><AppIcon name="close" /></button>
+            </div>
+            <label className="voice-mute">
+              <input
+                type="checkbox"
+                checked={speechMuted}
+                onChange={(event) => changeSpeechMuted(event.target.checked)}
+              />
+              <span>{m.voice.muteToggle}</span>
+            </label>
+            {voiceOptions.length > 0 ? (
+              <label className="voice-select-label">
+                {m.voice.label}
+                <select
+                  value={preferredVoice}
+                  onChange={(event) => {
+                    const uri = event.target.value;
+                    setPreferredVoice(uri || null);
+                    setPreferredVoiceState(uri);
+                    speakChinese(VOICE_SAMPLE_TEXT);
+                  }}
+                >
+                  <option value="">{m.voice.defaultOption}</option>
+                  {voiceOptions.map((option) => (
+                    <option key={option.uri} value={option.uri}>
+                      {option.name} ({option.lang})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className="voice-empty">{m.voice.empty}</p>
+            )}
+            <button
+              type="button"
+              className="text-button"
+              aria-expanded={voiceInstructionsOpen}
+              onClick={() => setVoiceInstructionsOpen((value) => !value)}
+            >
+              {m.voice.instructionsToggle}
+            </button>
+            {voiceInstructionsOpen ? (
+              <div className="voice-instructions">
+                <h3>{m.voice.instructionsTitle}</h3>
+                {m.voice.instructions.map(({ platform, body }) => (
+                  <div key={platform} className="voice-instruction">
+                    <strong>{platform}</strong>
+                    <p>{body}</p>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </Modal>
+        ) : null}
+
+        <div className="sr-only" aria-live="polite" hidden={panelOpen}>
+          {queueReady && current && !completed
+            ? m.session.progressLabel(queueIndex + 1, queue.length)
+            : ""}
+        </div>
       </div>
     </div>
   );
