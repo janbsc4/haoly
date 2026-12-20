@@ -2,7 +2,7 @@ name: iPhone Safari check
 
 # Records the study app in Safari on an iPhone simulator while it switches
 # tabs from a slightly scrolled page, once per commit, and uploads the video
-# with frames cut around every switch (issue #6). It reports only: nothing
+# with every recorded frame (issue #6). It reports only: nothing
 # fails on what the recording shows, and deploys never wait for it.
 on:
   workflow_dispatch:
@@ -105,15 +105,3 @@ jobs:
             ios-safari/
             !ios-safari/recording.mov
           if-no-files-found: warn
-
-      # TEMPORARY, removed before review: prints the outputs as base64 so they
-      # can be read without artifact access.
-      - name: Print outputs as base64
-        if: always()
-        run: |
-          for file in ios-safari/sheets/*.jpg ios-safari/recording.mp4 ios-safari/result.json; do
-            [ -f "$file" ] || continue
-            echo "=====BEGIN $file"
-            base64 -i "$file" | fold -w 120
-            echo "=====END $file"
-          done

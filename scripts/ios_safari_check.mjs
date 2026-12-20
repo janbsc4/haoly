@@ -252,7 +252,8 @@ async function cutFrames(video, outDir) {
   await ffmpeg("-i", video, ...everyFrame, "-q:v", "4", join(outDir, "frames", "%04d.jpg"));
   await ffmpeg("-i", join(outDir, "frames", "%04d.jpg"), "-vf", "scale=180:-2,tile=8x6:padding=4:color=white", join(outDir, "sheets", "%02d.jpg"));
   const { stdout } = await run("ffprobe", ["-v", "error", "-select_streams", "v", "-show_entries", "frame=pts_time", "-of", "csv=p=0", video]);
-  return recordingStats(stdout.trim().split("\n").map(Number));
+  // parseFloat: ffprobe adds a trailing comma to frames that carry side data.
+  return recordingStats(stdout.trim().split("\n").map((line) => Number.parseFloat(line)));
 }
 
 const speedLabel = (speed) => (speed === 1 ? "normal speed" : `${speed}x slower`);
