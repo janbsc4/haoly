@@ -491,41 +491,41 @@ it("resizes the chat for the visible keyboard viewport and cleans up when leavin
   vi.stubGlobal("visualViewport", viewport);
   vi.useFakeTimers();
   try {
-    const shell = document.createElement("div");
-    shell.className = "app-shell app-shell--chat";
-    document.body.append(shell);
-    const view = render(<Conversation {...props} />, { container: shell });
-    expect(shell.style.getPropertyValue("--chat-viewport-height")).toBe("664px");
+    const frame = document.createElement("div");
+    frame.className = "app-frame app-frame--chat";
+    document.body.append(frame);
+    const view = render(<Conversation {...props} />, { container: frame });
+    expect(frame.style.getPropertyValue("--chat-viewport-height")).toBe("664px");
     const transcript = screen.getByRole("log");
     Object.defineProperties(transcript, {
       scrollHeight: { value: 900 },
-      clientHeight: { get: () => Number.parseInt(shell.style.getPropertyValue("--chat-viewport-height")) - 200 },
+      clientHeight: { get: () => Number.parseInt(frame.style.getPropertyValue("--chat-viewport-height")) - 200 },
     });
     transcript.scrollTop = 436;
     viewport.height = 340;
     viewport.offsetTop = 24;
     viewport.dispatchEvent(new Event("resize"));
     vi.advanceTimersToNextFrame();
-    expect(shell.style.getPropertyValue("--chat-viewport-height")).toBe("340px");
-    expect(shell.style.getPropertyValue("--chat-viewport-top")).toBe("24px");
+    expect(frame.style.getPropertyValue("--chat-viewport-height")).toBe("340px");
+    expect(frame.style.getPropertyValue("--chat-viewport-top")).toBe("24px");
     expect(transcript.scrollTop).toBe(900);
     transcript.scrollTop = 100;
     viewport.height = 400;
     viewport.offsetTop = 0;
     viewport.dispatchEvent(new Event("scroll"));
     vi.advanceTimersToNextFrame();
-    expect(shell.style.getPropertyValue("--chat-viewport-top")).toBe("0px");
+    expect(frame.style.getPropertyValue("--chat-viewport-top")).toBe("0px");
     expect(transcript.scrollTop).toBe(100);
     // Safari may finish the keyboard animation without a final event.
     viewport.height = 664;
     vi.advanceTimersByTime(400);
-    expect(shell.style.getPropertyValue("--chat-viewport-height")).toBe("664px");
+    expect(frame.style.getPropertyValue("--chat-viewport-height")).toBe("664px");
     view.unmount();
-    expect(shell.style.getPropertyValue("--chat-viewport-height")).toBe("");
-    expect(shell.style.getPropertyValue("--chat-viewport-top")).toBe("");
+    expect(frame.style.getPropertyValue("--chat-viewport-height")).toBe("");
+    expect(frame.style.getPropertyValue("--chat-viewport-top")).toBe("");
     expect(removeListener).toHaveBeenCalledWith("resize", expect.any(Function));
     expect(removeListener).toHaveBeenCalledWith("scroll", expect.any(Function));
-    shell.remove();
+    frame.remove();
   } finally {
     vi.useRealTimers();
     vi.unstubAllGlobals();

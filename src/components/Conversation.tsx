@@ -323,16 +323,16 @@ export default function Conversation({
   }, [session.turns.length, busy, error]);
   useEffect(() => {
     const viewport = window.visualViewport;
-    const shell = mainRef.current?.closest<HTMLElement>(".app-shell");
-    if (!viewport || !shell) return;
+    const appFrame = mainRef.current?.closest<HTMLElement>(".app-frame");
+    if (!viewport || !appFrame) return;
     // iOS resizes the visual viewport, rather than 100dvh, for the keyboard.
     let frame = 0;
     let settle = 0;
     const sync = () => {
       const transcript = transcriptRef.current;
       const atBottom = transcript && transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop < 24;
-      shell.style.setProperty("--chat-viewport-height", `${viewport.height}px`);
-      shell.style.setProperty("--chat-viewport-top", `${viewport.offsetTop}px`);
+      appFrame.style.setProperty("--chat-viewport-height", `${viewport.height}px`);
+      appFrame.style.setProperty("--chat-viewport-top", `${viewport.offsetTop}px`);
       fitReplyInput(inputRef.current);
       if (atBottom) transcript.scrollTop = transcript.scrollHeight;
     };
@@ -354,8 +354,8 @@ export default function Conversation({
       viewport.removeEventListener("resize", resize);
       viewport.removeEventListener("scroll", resize);
       document.removeEventListener("focusout", resize);
-      shell.style.removeProperty("--chat-viewport-height");
-      shell.style.removeProperty("--chat-viewport-top");
+      appFrame.style.removeProperty("--chat-viewport-height");
+      appFrame.style.removeProperty("--chat-viewport-top");
     };
   }, []);
   useEffect(() => {

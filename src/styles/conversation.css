@@ -741,6 +741,11 @@
 .chat-privacy p {
   margin: 0 0 12px;
 }
+/* Renders nothing of its own outside the chat, so WebKit forgets it as the
+   element that tints the status bar once the chat closes (issue #17). */
+.app-frame {
+  display: contents;
+}
 .app-shell--chat {
   display: flex;
   flex-direction: column;
@@ -752,10 +757,15 @@
   flex: none;
 }
 @media (max-width: 959px) {
-  .app-shell--chat {
+  /* The frame, not the shell, is fixed: see .app-frame. */
+  .app-frame--chat {
+    display: block;
     position: fixed;
     inset: var(--chat-viewport-top, 0px) 0 auto;
     height: var(--chat-viewport-height, 100dvh);
+  }
+  .app-shell--chat {
+    height: 100%;
     padding-bottom: calc(68px + env(safe-area-inset-bottom));
   }
   .app-shell--chat .site-header {
