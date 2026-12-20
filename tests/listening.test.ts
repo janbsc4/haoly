@@ -144,6 +144,15 @@ describe("pinyin options", () => {
     }
   });
 
+  it("never offers a partly raised run of third tones as wrong, since 我很好 is often heard as wǒ hén hǎo", () => {
+    const syllables = parsePinyin("wǒ hěn hǎo") ?? [];
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const options = pinyinOptions(syllables);
+      expect(options).toContain("wǒ hěn hǎo");
+      for (const heard of ["wǒ hén hǎo", "wó hěn hǎo", "wó hén hǎo"]) expect(options).not.toContain(heard);
+    }
+  });
+
   it("never offers the form said aloud as a wrong answer", () => {
     const syllables = parsePinyin("nǐ hǎo") ?? [];
     for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -161,6 +170,20 @@ describe("meaning options", () => {
     expect(new Set(options).size).toBe(4);
     expect(options).toContain("hola");
     expect(options).not.toContain("¿Cómo te llamas?");
+  });
+
+  it("never offers a homophone's meaning, since 他 and 她 sound the same", () => {
+    const he = card("FC011", "他", "tā", "él");
+    const she = card("FC012", "她", "tā", "ella");
+    const it_ = card("FC013", "它", "tā", "pronombre para cosas");
+    const pool = [he, she, it_, nihao, xie, ma, lao].map(listeningItem);
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const options = meaningOptions(listeningItem(he), pool, "es");
+      expect(options).toHaveLength(4);
+      expect(options).toContain("él");
+      expect(options).not.toContain("ella");
+      expect(options).not.toContain("pronombre para cosas");
+    }
   });
 
   it("borrows meanings from closed packs when Open Packs hold fewer than four", () => {

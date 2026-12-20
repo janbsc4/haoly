@@ -29,6 +29,8 @@ Card IDs (`FC001`, ...) and pack IDs (`CP001`, ...) are stable identifiers refer
 
 Catalog order controls recommendation priority only; the first pack is the default.
 
+Pinyin must split into one syllable per Chinese character, since the Listen tab's tone drills line them up; `tests/tones.test.ts` enforces it. Cards with Latin names and erhua (这儿 *zhèr*) are exempt and only get meaning rounds.
+
 ## Proper names
 
 The `nombres_propios` CSV field holds semicolon-separated exact forms (Hanzi, pinyin, Spanish, English) that the interface renders in lilac. Keep study text plain; register every displayed form in `properNamesById` in `scripts/build_flashcards.mjs` instead of adding markup.

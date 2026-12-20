@@ -88,9 +88,11 @@ describe("the card dataset", () => {
     skipEmptyLines: true,
   }).data;
 
-  it("lines up one syllable per character on every card spoken only in Chinese characters", () => {
+  it("lines up one syllable per character on every card spoken only in Chinese characters, except erhua", () => {
     const items = cards.filter((card) => card.tipo !== "concepto").map(listeningItem);
-    const allChinese = items.filter((item) => !/[A-Za-z]/.test(item.hanzi));
+    // Erhua (这儿 zhèr) merges 儿 into the syllable before it; those cards get meaning rounds only.
+    const erhua = /.儿/u;
+    const allChinese = items.filter((item) => !/[A-Za-z]/.test(item.hanzi) && !erhua.test(item.hanzi));
     const misaligned = allChinese
       .filter((item) => item.syllables === null)
       .map((item) => `${item.card.id} ${item.hanzi} ${item.pinyin}`);

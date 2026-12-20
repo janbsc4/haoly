@@ -7,9 +7,9 @@ import { parsePinyin, spokenTones, writePinyin, type Syllable, type Tone } from 
 export type DrillKind = "tones" | "pinyin" | "meaning";
 
 export const DRILL_KINDS: readonly DrillKind[] = ["tones", "pinyin", "meaning"];
-export const DRILL_ROUNDS = 10;
+const DRILL_ROUNDS = 10;
 /** Longer phrases turn tone drills into a memory test, so tones and pinyin stop at four syllables. */
-export const MAX_TONE_SYLLABLES = 4;
+const MAX_TONE_SYLLABLES = 4;
 const CHOICES = 4;
 const HAN = /\p{Script=Han}/gu;
 
@@ -72,18 +72,33 @@ export function toneResults(round: ToneRound, picks: readonly Tone[]): boolean[]
 }
 
 /**
+ * Every mix, slot by slot, of the written tones and the tones said aloud:
+ * 我很好 may be heard as wó hén hǎo or, grouped 我 | 很好, as wǒ hén hǎo.
+ * The tones round accepts the same mixes.
+ */
+function heardForms(syllables: readonly Syllable[]): string[] {
+  const spoken = spokenTones(syllables);
+  let forms: Tone[][] = [[]];
+  syllables.forEach((syllable, index) => {
+    const tones = [...new Set([syllable.tone, spoken[index]])];
+    forms = forms.flatMap((form) => tones.map((tone) => [...form, tone]));
+  });
+  return forms.map((tones) => writePinyin(syllables, tones));
+}
+
+/**
  * Wrong options keep the syllables and change one tone, so only the ear can
- * tell them apart. A one-syllable word offers the four tones. The form said
- * aloud is never offered as wrong, since it is exactly what the learner hears.
+ * tell them apart. A one-syllable word offers the four tones. No form the
+ * learner might hear aloud is offered as wrong.
  */
 export function pinyinOptions(syllables: readonly Syllable[], random: () => number = Math.random): string[] {
   const written = syllables.map((syllable) => syllable.tone);
   const correct = writePinyin(syllables);
-  const taken = new Set([correct, writePinyin(syllables, spokenTones(syllables))]);
+  const taken = new Set(heardForms(syllables));
   const variants = new Set<string>();
   syllables.forEach((syllable, index) => {
-    // A word never starts on a neutral tone, and a lone syllable rarely has one.
-    const canBeNeutral = syllables.length > 1 && syllable.joiner === "" && index > 0;
+    // A word never starts on a neutral tone, and a lone syllable has none.
+    const canBeNeutral = index > 0 && syllable.joiner === "";
     for (const tone of [1, 2, 3, 4, 5] as Tone[]) {
       if (tone === syllable.tone || (tone === 5 && !canBeNeutral)) continue;
       const variant = writePinyin(syllables, written.map((own, at) => (at === index ? tone : own)));
@@ -98,9 +113,15 @@ function normalizedMeaning(card: Flashcard, locale: Locale): string {
   return localizedCardContent(card, locale).meaning.trim().toLocaleLowerCase(locale);
 }
 
+/** Letters with their tone marks: 他, 她 and 它 all sound like "tā". */
+function sound(item: ListeningItem): string {
+  return item.pinyin.normalize("NFC").toLowerCase().replace(/[^\p{L}]/gu, "");
+}
+
 /**
  * Wrong meanings come from other cards of the same type when possible, so a
- * sentence is never the only long option among single words.
+ * sentence is never the only long option among single words. A card that
+ * sounds the same is never one of them: by ear, its meaning is right too.
  */
 export function meaningOptions(
   item: ListeningItem,
@@ -118,7 +139,7 @@ export function meaningOptions(
   for (const other of sameTypeFirst) {
     if (distractors.length === CHOICES - 1) break;
     const meaning = normalizedMeaning(other.card, locale);
-    if (other.hanzi === item.hanzi || meaning === "" || used.has(meaning)) continue;
+    if (other.hanzi === item.hanzi || sound(other) === sound(item) || meaning === "" || used.has(meaning)) continue;
     used.add(meaning);
     distractors.push(localizedCardContent(other.card, locale).meaning);
   }

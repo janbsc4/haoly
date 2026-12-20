@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -152,6 +152,21 @@ describe("Listen tab", () => {
     expect(within(panel).getByRole("heading", { name: "0 de 1 bien" })).toBeInTheDocument();
     expect(within(panel).getByText("Para repasar")).toBeInTheDocument();
     expect(within(panel).getByText("nǐ hǎo")).toBeInTheDocument();
+  });
+
+  it("takes one tone per key press, even when a number key is held down", async () => {
+    stubSpeech();
+    const user = userEvent.setup();
+    renderApp([nihao]);
+    const panel = await openListen(user);
+
+    fireEvent.keyDown(window, { key: "3" });
+    fireEvent.keyDown(window, { key: "3", repeat: true });
+    fireEvent.keyDown(window, { key: "3", repeat: true });
+
+    expect(within(panel).getByText("nǐ")).toBeInTheDocument();
+    expect(within(panel).getByText("hao")).toBeInTheDocument();
+    expect(within(panel).getByRole("status")).toHaveTextContent("");
   });
 
   it("replays the word more slowly on request", async () => {

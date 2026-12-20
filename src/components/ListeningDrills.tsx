@@ -8,6 +8,7 @@ import {
   type DrillKind,
   type DrillRound,
   type ListeningItem,
+  type ToneRound,
 } from "../lib/listening";
 import { listeningMessages, type ListeningMessages } from "../lib/listeningMessages";
 import { localizedCardContent } from "../lib/locale";
@@ -162,7 +163,8 @@ export default function ListeningDrills({
         else play();
         return;
       }
-      if (answered) return;
+      // Holding a key would otherwise fill every remaining slot at once.
+      if (answered || event.repeat) return;
       if (round.kind === "tones") {
         if (event.key === "Backspace") undo();
         else if (/^[0-5]$/.test(event.key)) pickTone((Number(event.key) || 5) as Tone);
@@ -311,7 +313,7 @@ export default function ListeningDrills({
 }
 
 interface ToneInputProps {
-  round: Extract<DrillRound, { kind: "tones" }>;
+  round: ToneRound;
   picks: readonly Tone[];
   answered: boolean;
   onPick: (tone: Tone) => void;
