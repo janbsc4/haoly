@@ -39,7 +39,7 @@ jobs:
         # 7089e1f fixed a header cut off at the status bar during the tab
         # morph in iOS Safari; the pair shows whether a recording catches
         # that kind of bug.
-        ref: ${{ fromJSON(inputs.refs || '["main"]') }}
+        ref: ${{ fromJSON(inputs.refs || '["claude/project-thread-cukfqs"]') }}
         browser: [iPhone Safari, Android Chrome]
         include:
           # Simulators need macOS, and macOS runners are free for public repositories.
