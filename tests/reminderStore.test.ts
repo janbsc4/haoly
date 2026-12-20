@@ -127,6 +127,13 @@ describe("the chosen hour", () => {
     expect(hourOf("a")).toBe(20);
   });
 
+  it("never moves to the day of opting in when a new zone comes with the new hour", () => {
+    store.put(write("a")); // Wednesday 09:00 New York, first reminder Thursday 19:00
+    clock += 10 * 60_000;
+    store.put(write("a", { hour: 20, timeZone: "Europe/Madrid" }));
+    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-14T18:00:00.000Z"); // Thu 20:00 Madrid
+  });
+
   it("keeps a weekly reminder on its weekday when the hour changes", () => {
     store.put(write("a", { frequency: "weekly" })); // Wednesday
     clock += 24 * HOUR;

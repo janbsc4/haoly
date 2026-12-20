@@ -32,7 +32,7 @@ export interface StoredReminders {
 }
 
 export type EnableResult = "enabled" | "denied" | "dismissed" | "failed";
-export type HourResult = "saved" | "failed";
+export type HourResult = "saved" | "denied" | "failed";
 
 function apiUrl(): string | undefined {
   return import.meta.env.PUBLIC_REMINDERS_API_URL || undefined;
@@ -197,7 +197,9 @@ export async function enableReminders(
  */
 export async function changeReminderHour(hour: number): Promise<HourResult> {
   const frequency = readStoredReminders()?.frequency;
-  if (!frequency || !isReminderHour(hour) || Notification.permission !== "granted") return "failed";
+  if (!frequency || !isReminderHour(hour)) return "failed";
+  // Revoked in the browser's settings since reminders were turned on.
+  if (Notification.permission !== "granted") return "denied";
   return (await saveDevice(frequency, hour)) ? "saved" : "failed";
 }
 

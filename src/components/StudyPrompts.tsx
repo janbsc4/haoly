@@ -344,7 +344,7 @@ function ReminderSettingsDialog({ locale, onClose, onHandled }: { locale: Locale
         setSavedHour(hour);
         setStatus("enabled");
       } else {
-        setStatus("time-failed");
+        setStatus(result === "denied" ? "denied" : "time-failed");
       }
     });
   };

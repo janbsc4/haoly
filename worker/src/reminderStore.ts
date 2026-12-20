@@ -144,14 +144,16 @@ export class ReminderStore {
     let schedule: { nextSendAt: number; weekday: number | null };
     if (!existing || existing.frequency !== write.frequency) {
       schedule = firstReminder(now, write.frequency, write.timeZone, hour);
+    } else if (existing.hour !== hour) {
+      // Checked before the zone: the app sends its current zone with every change of time.
+      const scheduled = { at: existing.nextSendAt, timeZone: existing.timeZone };
+      schedule = {
+        nextSendAt: movedReminder(now, scheduled, write.frequency, existing.weekday, write.timeZone, hour),
+        weekday: existing.weekday,
+      };
     } else if (existing.timeZone !== write.timeZone) {
       schedule = {
         nextSendAt: nextReminder(now, write.frequency, existing.weekday, write.timeZone, hour),
-        weekday: existing.weekday,
-      };
-    } else if (existing.hour !== hour) {
-      schedule = {
-        nextSendAt: movedReminder(now, existing.nextSendAt, write.frequency, existing.weekday, write.timeZone, hour),
         weekday: existing.weekday,
       };
     } else {

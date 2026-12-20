@@ -189,29 +189,36 @@ describe("moving a scheduled reminder to another hour", () => {
     // Opted in Wednesday 09:00; the first reminder is Thursday 19:00.
     const now = at("2026-05-13T13:00:00Z");
     const scheduled = firstReminder(now, "daily", zone, 19).nextSendAt;
-    expect(local(movedReminder(now, scheduled, "daily", null, zone, 20), zone)).toBe("Thu 2026-05-14 20:00");
-    expect(local(movedReminder(now, scheduled, "daily", null, zone, 8), zone)).toBe("Thu 2026-05-14 08:00");
+    expect(local(movedReminder(now, { at: scheduled, timeZone: zone }, "daily", null, zone, 20), zone)).toBe("Thu 2026-05-14 20:00");
+    expect(local(movedReminder(now, { at: scheduled, timeZone: zone }, "daily", null, zone, 8), zone)).toBe("Thu 2026-05-14 08:00");
   });
 
   it("moves to the next occurrence when the new hour has already passed on the scheduled day", () => {
     // Wednesday 10:00, today's 19:00 still to come; 08:00 has passed.
     const now = at("2026-05-13T14:00:00Z");
     const scheduled = at("2026-05-13T23:00:00Z");
-    expect(local(movedReminder(now, scheduled, "daily", null, zone, 8), zone)).toBe("Thu 2026-05-14 08:00");
-    expect(local(movedReminder(now, scheduled, "daily", null, zone, 12), zone)).toBe("Wed 2026-05-13 12:00");
+    expect(local(movedReminder(now, { at: scheduled, timeZone: zone }, "daily", null, zone, 8), zone)).toBe("Thu 2026-05-14 08:00");
+    expect(local(movedReminder(now, { at: scheduled, timeZone: zone }, "daily", null, zone, 12), zone)).toBe("Wed 2026-05-13 12:00");
   });
 
   it("never adds a second reminder on a day that already had one", () => {
     // Wednesday 19:30: today's reminder went out, the next is Thursday 19:00.
     const now = at("2026-05-13T23:30:00Z");
     const scheduled = at("2026-05-14T23:00:00Z");
-    expect(local(movedReminder(now, scheduled, "daily", null, zone, 21), zone)).toBe("Thu 2026-05-14 21:00");
+    expect(local(movedReminder(now, { at: scheduled, timeZone: zone }, "daily", null, zone, 21), zone)).toBe("Thu 2026-05-14 21:00");
+  });
+
+  it("keeps the scheduled date when the time zone changes with the hour", () => {
+    // Opted in Wednesday 09:00 in New York, then saves 20:00 with the phone already on Madrid time.
+    const now = at("2026-05-13T13:00:00Z");
+    const scheduled = { at: firstReminder(now, "daily", zone, 19).nextSendAt, timeZone: zone };
+    expect(local(movedReminder(now, scheduled, "daily", null, "Europe/Madrid", 20), "Europe/Madrid")).toBe("Thu 2026-05-14 20:00");
   });
 
   it("keeps a weekly reminder on its weekday", () => {
     // Opted in Wednesday; on Thursday the learner picks 08:00.
     const first = firstReminder(at("2026-05-13T13:00:00Z"), "weekly", zone, 19);
-    const moved = movedReminder(at("2026-05-14T13:00:00Z"), first.nextSendAt, "weekly", first.weekday, zone, 8);
+    const moved = movedReminder(at("2026-05-14T13:00:00Z"), { at: first.nextSendAt, timeZone: zone }, "weekly", first.weekday, zone, 8);
     expect(local(moved, zone)).toBe("Wed 2026-05-20 08:00");
   });
 });

@@ -229,6 +229,15 @@ describe("study reminders client", () => {
       expect(storedReminderHour()).toBe(8);
     });
 
+    it("says the browser blocked notifications when permission was revoked since turning reminders on", async () => {
+      const browser = installPushBrowser("granted");
+      await enableReminders("daily");
+      fetchMock.mockClear();
+      browser.setPermission("denied");
+      await expect(changeReminderHour(8)).resolves.toBe("denied");
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it("sends nothing when reminders are off", async () => {
       installPushBrowser("granted");
       await expect(changeReminderHour(8)).resolves.toBe("failed");

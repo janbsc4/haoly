@@ -125,18 +125,19 @@ export function nextReminder(
 }
 
 /**
- * The scheduled reminder moved to another hour: the new hour on the same local day when that is
- * still ahead, otherwise its next occurrence. Never an earlier day, so changing the time cannot
- * add a reminder: none on the day of opting in, and never two in one day.
+ * The scheduled reminder moved to another hour, perhaps in a new zone: the new hour on the date it
+ * was scheduled for when that is still ahead, otherwise its next occurrence. Never an earlier date,
+ * so changing the time cannot add a reminder: none on the day of opting in, and never two in one day.
+ * The date is read where it was scheduled, which keeps a weekly reminder on its weekday.
  */
 export function movedReminder(
   now: number,
-  scheduledAt: number,
+  scheduled: { at: number; timeZone: string },
   frequency: ReminderFrequency,
   weekday: number | null,
   timeZone: string,
   hour: number,
 ): number {
-  const sameDay = reminderInstant(localDate(scheduledAt, timeZone), timeZone, hour);
-  return sameDay > now ? sameDay : nextReminder(now, frequency, weekday, timeZone, hour);
+  const sameDate = reminderInstant(localDate(scheduled.at, scheduled.timeZone), timeZone, hour);
+  return sameDate > now ? sameDate : nextReminder(now, frequency, weekday, timeZone, hour);
 }
