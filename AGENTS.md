@@ -2,7 +2,7 @@
 
 ## What this is
 
-Haoly turns personal Chinese class notes into flashcards. Static Astro site with a React study interface, hosted on GitHub Pages at the `haoly.app` custom domain, localized to Spanish and English. Content comes from personal class notes, not an authoritative Mandarin reference.
+Haoly turns personal Chinese class notes into flashcards. Static Astro site with a React study interface, hosted on GitHub Pages at the `haoly.app` custom domain, localized to Spanish and English. Content comes from personal class notes, completed with the HSK 3.0 level 1–2 words (2026 syllabus) they don't cover (`docs/hsk-vocabulary.md`); it is not an authoritative Mandarin reference.
 
 ## Architecture
 
@@ -27,6 +27,8 @@ Firestore stores learner state (progress, favorites, Open Packs, Reset Boundary)
 Card IDs (`FC001`, ...) and pack IDs (`CP001`, ...) are stable identifiers referenced by saved user progress. Append new cards and packs at the end; never reorder or remove existing entries. Identity changes are migrations, not edits. `scripts/build_flashcards.mjs` refuses to shrink the dataset or renumber, and requires complete English content per card.
 
 Catalog order controls recommendation priority only; the first pack is the default.
+
+The HSK 1–2 cards (FC247–FC622, tagged `hsk1` or `hsk2`, packs CP012–CP027) follow the class-note cards, then the untagged extra pack CP028 (FC623–FC638) with the HSK 2.0 words the 2026 lists dropped. `tests/hskVocabulary.test.ts` holds the word lists and fails if a listed word loses its card, a card carries the wrong level, or two word cards share a Hanzi. New class-note cards still append at the end.
 
 ## Proper names
 
