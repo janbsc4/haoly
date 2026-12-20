@@ -1126,7 +1126,7 @@ export default function FlashcardApp({
                 className="button sound-toggle"
                 aria-label={m.voice.muteToggle}
                 aria-pressed={speechMuted}
-                title={m.voice.muteToggle}
+                title={speechMuted ? m.voice.unmuteToggle : m.voice.muteToggle}
                 onClick={() => changeSpeechMuted(!speechMuted)}
               >
                 <AppIcon name={speechMuted ? "muted" : "sound"} />

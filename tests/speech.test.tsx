@@ -518,8 +518,10 @@ describe("study toolbar mute button", () => {
     const reveal = await renderStudy();
 
     const toggle = screen.getByRole("button", { name: muteName });
+    expect(toggle).toHaveAttribute("title", muteName);
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).toHaveAttribute("title", "Activar pronunciación");
     expect(window.localStorage.getItem("yuwenke:tts-muted:v1")).toBe("1");
 
     await userEvent.click(reveal);
@@ -567,6 +569,29 @@ describe("study toolbar mute button", () => {
     expect(screen.getByRole("button", { name: muteName })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(reveal);
     expect(speech.speak).not.toHaveBeenCalled();
+  });
+
+  it("is left out of the static page, which cannot know the saved choice", async () => {
+    stubSpeechApi([fakeVoice("zh-CN")]);
+    window.localStorage.setItem("yuwenke:tts-muted:v1", "1");
+    const { renderToString } = await import("react-dom/server");
+    const { default: App } = await import("../src/components/FlashcardApp");
+
+    const html = renderToString(
+      <App
+        cards={[card]}
+        packs={[{
+          id: "CP001",
+          title: { es: "Cartas", en: "Cards" },
+          description: { es: "Para practicar.", en: "For practice." },
+          mark: "文",
+          theme: "cinnabar",
+        }]}
+        packIdByCardId={{ [card.id]: "CP001" }}
+      />,
+    );
+
+    expect(html).not.toContain("sound-toggle");
   });
 
   it("is absent when the browser cannot read text aloud", async () => {

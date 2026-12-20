@@ -53,7 +53,7 @@
 .app-shell .study-toolbar .pack-trigger { color: var(--ink); font-weight: 600; }
 .app-shell .study-toolbar .sound-toggle { min-width: 44px; }
 /* Narrow phones: tighter spacing keeps Packs, sound, Search and Filters on one row. */
-@media (max-width: 370px) {
+@media (max-width: 400px) {
   .app-shell .study-toolbar .button { padding-inline: 8px; }
   .app-shell .study-toolbar-actions { gap: 0; }
 }
