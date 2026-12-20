@@ -17,7 +17,8 @@ const putSchema = z.object({
   frequency: z.enum(["daily", "weekly"]),
   timeZone: z.string(),
   locale: z.enum(["es", "en"]),
-  hour: z.number().int().min(0).max(23).nullable(),
+  // A missing key reads as null, so an older Worker isolate mid-rollout can still store.
+  hour: z.number().int().min(0).max(23).nullable().default(null),
   owner: hash.nullable(),
   networkKey: hash,
 });

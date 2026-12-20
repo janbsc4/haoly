@@ -5,8 +5,16 @@ import { z } from "zod/mini";
 //                               (no hour keeps the stored one, or 19:00 for a new device)
 //   DELETE /reminders          ReminderCancellation   -> 204, also when nothing was stored
 //   DELETE /reminders/account  Firebase bearer token  -> 204, removes the account's devices
+//   GET    /reminders/contract                        -> { version }, no Origin needed
 // PUT accepts an optional Firebase bearer token so deleting an account can find
 // every device that opted in. Guests send no token.
+
+/**
+ * Raise this whenever the site starts sending something an older Worker would reject. Pages
+ * deploys only once the live Worker serves at least this version (scripts/validate_reminders_deployment.mjs),
+ * because the request schema below rejects unknown fields. 2 added `hour`.
+ */
+export const REMINDERS_CONTRACT_VERSION = 2;
 
 export const REMINDER_FREQUENCIES = ["daily", "weekly"] as const;
 export type ReminderFrequency = (typeof REMINDER_FREQUENCIES)[number];
