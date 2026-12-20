@@ -12,6 +12,7 @@ import {
 } from "../src/lib/locale";
 import {
   assertAuditsNotDeployed,
+  assertBuildStampDeployed,
   assertInstallAndServiceWorkerDeployed,
   assertSocialImagesDeployed,
   resolveEntryFromHtml,
@@ -437,5 +438,44 @@ describe("install invitation and service worker deployment guard", () => {
     await expect(
       assertInstallAndServiceWorkerDeployed(await buildOutput({ captureImports: "other.js" })),
     ).rejects.toThrow("comparta el módulo homeScreen");
+  });
+});
+
+describe("build stamp deployment guard", () => {
+  const tempDirs: string[] = [];
+
+  afterEach(async () => {
+    await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+  });
+
+  async function distWith(version: string | null, stamps: Record<"es" | "en", string>) {
+    const dist = await mkdtemp(join(tmpdir(), "haoly-build-stamp-"));
+    tempDirs.push(dist);
+    if (version !== null) await writeFile(join(dist, "version.json"), version);
+    for (const [locale, build] of Object.entries(stamps)) {
+      await mkdir(join(dist, "study", locale), { recursive: true });
+      await writeFile(join(dist, "study", locale, "index.html"), `<html><head><meta name="haoly-build" content="${build}"></head></html>`);
+    }
+    return dist;
+  }
+
+  it("accepts study pages stamped with the build that version.json publishes", async () => {
+    const dist = await distWith('{"build":"abc123"}', { es: "abc123", en: "abc123" });
+    await expect(assertBuildStampDeployed(dist)).resolves.toBeUndefined();
+  });
+
+  it("rejects a build without version.json", async () => {
+    const dist = await distWith(null, { es: "abc123", en: "abc123" });
+    await expect(assertBuildStampDeployed(dist)).rejects.toThrow(/version\.json debe existir/);
+  });
+
+  it("rejects a version.json without a build id", async () => {
+    const dist = await distWith('{"version":1}', { es: "abc123", en: "abc123" });
+    await expect(assertBuildStampDeployed(dist)).rejects.toThrow(/\{"build": "<id>"\}/);
+  });
+
+  it("rejects a study page stamped with another build", async () => {
+    const dist = await distWith('{"build":"abc123"}', { es: "abc123", en: "old999" });
+    await expect(assertBuildStampDeployed(dist)).rejects.toThrow("study/en/ lleva la versión old999; version.json publica abc123.");
   });
 });
