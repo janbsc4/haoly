@@ -1582,3 +1582,38 @@ describe("FlashcardApp morphing into a lazily loaded tab", () => {
     expect(document.querySelector(panel)).not.toBeNull();
   });
 });
+
+// A tab chosen mid-morph replaces the running view transition. WebKit then
+// rejects the old one's `ready` without marking it handled (Chrome marks it
+// handled, as the spec says), so the iPhone Safari check caught an uncaught
+// "AbortError: Old view transition aborted by new view transition.".
+describe("FlashcardApp switching tabs during a morph", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(document, "startViewTransition");
+  });
+
+  it("handles the AbortError WebKit gives the morph that the next one replaces", async () => {
+    const unhandled: unknown[] = [];
+    const recordUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", recordUnhandled);
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: () => ({
+        finished: Promise.resolve(),
+        ready: Promise.reject(new DOMException("Old view transition aborted by new view transition.", "AbortError")),
+        updateCallbackDone: Promise.resolve(),
+      }),
+    });
+    try {
+      renderApp([card]);
+      await waitFor(() => expect(appLoaded()).toBe(true));
+
+      await userEvent.click(screen.getByRole("button", { name: /Dominadas/ }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", recordUnhandled);
+    }
+  });
+});
