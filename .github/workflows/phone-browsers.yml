@@ -121,11 +121,15 @@ jobs:
           disable-animations: false
           script: node check/scripts/android_chrome_check.mjs --url http://localhost:4321/study/en/ --out android-chrome || { mkdir -p android-chrome; adb exec-out screencap -p > android-chrome/failure.png; exit 1; }
 
-      - name: TEMP dump Android output to the log
-        if: always() && matrix.browser == 'Android Chrome'
+      - name: TEMP dump output to the log
+        if: always()
         run: |
+          cd "${{ matrix.out }}" || exit 0
+          files="summary.md sheets"
+          if [ -f failure.png ]; then files="$files failure.png"; fi
+          if [ "${{ matrix.browser }}" = "Android Chrome" ]; then files="$files recording.mp4"; fi
           echo "=====DUMP-BEGIN====="
-          tar -czf - -C android-chrome summary.md sheets recording.mp4 failure.png | base64 -w 0 | fold -w 16000
+          tar -czf - $files | openssl base64 -A | fold -w 16000
           echo
           echo "=====DUMP-END====="
 
