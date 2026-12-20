@@ -1,13 +1,16 @@
 import { AppIcon } from "./AppIcon";
 import {
+  memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type RefObject,
   type SyntheticEvent,
 } from "react";
-import { CHAT_MAX_MESSAGE } from "../../shared/chat";
+import { CHAT_MAX_MESSAGE, type TutorReply } from "../../shared/chat";
 import type { Flashcard, Locale, ProgressMap } from "../types";
 import { guestMessagesRemaining, sendConversation } from "../lib/chatClient";
 import { chatMessages } from "../lib/chatMessages";
@@ -82,11 +85,164 @@ function revealInTranscript(transcript: HTMLElement | null, element: HTMLElement
   if (offset > 0) transcript.scrollTop += offset;
 }
 
+type Aid = "meaning" | "hint";
+
 function fitReplyInput(input: HTMLTextAreaElement | null) {
   if (!input) return;
   input.style.height = "auto";
   input.style.height = `${Math.min(input.scrollHeight, 120)}px`;
 }
+
+interface ChatTurnProps {
+  index: number;
+  user: string;
+  reply: TutorReply;
+  showUser: boolean;
+  pinyinShown: boolean;
+  openAid: Aid | null;
+  listenUnavailable: string | undefined;
+  locale: Locale;
+  transcriptRef: RefObject<HTMLDivElement | null>;
+  onTogglePinyin: (index: number) => void;
+  onToggleAid: (index: number, aid: Aid) => void;
+}
+
+// Memoized so typing a reply re-renders only the composer, not every past turn.
+const ChatTurn = memo(function ChatTurn({
+  index,
+  user,
+  reply,
+  showUser,
+  pinyinShown,
+  openAid,
+  listenUnavailable,
+  locale,
+  transcriptRef,
+  onTogglePinyin,
+  onToggleAid,
+}: ChatTurnProps) {
+  const m = chatMessages[locale];
+  return (
+    <div className="chat-turn">
+      {showUser && (
+        <div className="chat-learner">
+          <p className="chat-user" dir="auto">
+            {user}
+          </p>
+          {reply.naturalness && (
+            <details
+              className="chat-naturalness"
+              data-level={reply.naturalness.level}
+              onToggle={(event) => {
+                if (event.currentTarget.open) revealInTranscript(transcriptRef.current, event.currentTarget);
+              }}
+            >
+              <summary>
+                <span className="chat-disclosure-icon" aria-hidden="true" />
+                <span className="chat-naturalness-meter" aria-hidden="true">
+                  <span /><span /><span />
+                </span>
+                <span>{m.naturalnessLevels[reply.naturalness.level]}</span>
+              </summary>
+              <p>{naturalnessExplanation(reply.naturalness.explanation, reply.naturalness.level, m.naturalnessFallback)}</p>
+              {reply.naturalness.betterChinese && (
+                <div className="chat-better-sentence">
+                  <strong>{m.betterSentence}</strong>
+                  <p lang="zh-CN">{reply.naturalness.betterChinese}</p>
+                </div>
+              )}
+            </details>
+          )}
+        </div>
+      )}
+      <div className="chat-reply-row">
+      <span className="chat-avatar" lang="zh-CN" aria-hidden="true">雷</span>
+      <article className="chat-reply" aria-label="Léi">
+        {reply.kind === "explanation" ? (
+          <p className="chat-explanation" lang={locale}>{reply.explanation}</p>
+        ) : (
+          <>
+            <div className="chat-reply-line">
+              <p className="chat-chinese" lang="zh-CN">
+                {pinyinShown
+                  ? chineseWithPinyin(reply.chinese, reply.pinyin)
+                  : reply.chinese}
+              </p>
+            </div>
+            {reply.feedback && !reply.naturalness && (
+              <div className="chat-correction">
+                <strong>{m.correction}</strong>
+                <p>{reply.feedback}</p>
+              </div>
+            )}
+            <div className="chat-aids">
+              <button
+                type="button"
+                className="chat-listen"
+                aria-label={m.listen}
+                disabled={Boolean(listenUnavailable)}
+                title={listenUnavailable ?? m.listen}
+                onClick={() => speakChinese(reply.chinese)}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                >
+                  <path d="M8 5.5a1 1 0 0 1 1.53-.85l10 6.5a1 1 0 0 1 0 1.7l-10 6.5A1 1 0 0 1 8 18.5v-13Z" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="chat-pinyin-toggle"
+                aria-label={pinyinShown ? m.hidePinyin : m.showPinyin}
+                aria-expanded={pinyinShown}
+                onClick={() => onTogglePinyin(index)}
+              >
+                Pinyin
+              </button>
+              <button
+                type="button"
+                className="chat-aid-toggle"
+                aria-expanded={openAid === "meaning"}
+                aria-controls={
+                  openAid === "meaning"
+                    ? `chat-aid-${index}`
+                    : undefined
+                }
+                onClick={() => onToggleAid(index, "meaning")}
+              >
+                {m.meaning}
+              </button>
+              <button
+                type="button"
+                className="chat-aid-toggle"
+                title={m.hint}
+                aria-expanded={openAid === "hint"}
+                aria-controls={
+                  openAid === "hint"
+                    ? `chat-aid-${index}`
+                    : undefined
+                }
+                onClick={() => onToggleAid(index, "hint")}
+              >
+                {m.hintShort}
+              </button>
+            </div>
+            {openAid && (
+              <p className="chat-aid-panel" id={`chat-aid-${index}`}>
+                {openAid === "meaning"
+                  ? reply.meaning
+                  : reply.hint}
+              </p>
+            )}
+          </>
+        )}
+      </article>
+      </div>
+    </div>
+  );
+});
 
 interface Props {
   cards: Flashcard[];
@@ -133,9 +289,7 @@ export default function Conversation({
   const [autoplay, setAutoplay] = useState(chatAutoplayEnabled);
   const [keyboardHelpOpen, setKeyboardHelpOpen] = useState(false);
   const [revealedPinyin, setRevealedPinyin] = useState<Set<number>>(new Set());
-  const [openAid, setOpenAid] = useState<
-    Record<number, "meaning" | "hint" | null>
-  >({});
+  const [openAid, setOpenAid] = useState<Record<number, Aid | null>>({});
   const mainRef = useRef<HTMLElement>(null);
   const optionsRef = useRef<HTMLDetailsElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -148,16 +302,14 @@ export default function Conversation({
     () => conversationProgress(cards, progress),
     [cards, progress],
   );
-  const topics = [
-    ...new Set(
-      cards
-        .filter((card) => snapshot.some((entry) => entry.cardId === card.id))
-        .map((card) => card.tema),
-    ),
-  ];
-  const practiced = [
-    ...new Set(session.turns.flatMap((turn) => turn.reply.practicedCardIds)),
-  ];
+  const topics = useMemo(() => {
+    const studiedIds = new Set(snapshot.map((entry) => entry.cardId));
+    return [...new Set(cards.filter((card) => studiedIds.has(card.id)).map((card) => card.tema))];
+  }, [cards, snapshot]);
+  const practiced = useMemo(
+    () => [...new Set(session.turns.flatMap((turn) => turn.reply.practicedCardIds))],
+    [session.turns],
+  );
 
   useEffect(() => {
     mounted.current = true;
@@ -362,11 +514,11 @@ export default function Conversation({
     setOpenAid({});
   }
 
-  function toggleAid(index: number, aid: "meaning" | "hint") {
+  const toggleAid = useCallback((index: number, aid: Aid) => {
     const opening = openAid[index] !== aid;
     lastOpenedAid.current = opening ? index : null;
     setOpenAid((current) => ({ ...current, [index]: opening ? aid : null }));
-  }
+  }, [openAid]);
 
   function toggleAutoplay() {
     const next = !autoplay;
@@ -374,14 +526,14 @@ export default function Conversation({
     setChatAutoplayEnabled(next);
   }
 
-  function togglePinyin(index: number) {
+  const togglePinyin = useCallback((index: number) => {
     setRevealedPinyin((current) => {
       const next = new Set(current);
       if (next.has(index)) next.delete(index);
       else next.add(index);
       return next;
     });
-  }
+  }, []);
 
   function cardButtons(ids: string[]) {
     return cards
@@ -646,124 +798,20 @@ export default function Conversation({
               </div>
             )}
             {session.turns.map(({ user, reply }, index) => (
-              <div className="chat-turn" key={index}>
-                {(index > 0 || user !== m.startMessage) && (
-                  <div className="chat-learner">
-                    <p className="chat-user" dir="auto">
-                      {user}
-                    </p>
-                    {reply.naturalness && (
-                      <details
-                        className="chat-naturalness"
-                        data-level={reply.naturalness.level}
-                        onToggle={(event) => {
-                          if (event.currentTarget.open) revealInTranscript(transcriptRef.current, event.currentTarget);
-                        }}
-                      >
-                        <summary>
-                          <span className="chat-disclosure-icon" aria-hidden="true" />
-                          <span className="chat-naturalness-meter" aria-hidden="true">
-                            <span /><span /><span />
-                          </span>
-                          <span>{m.naturalnessLevels[reply.naturalness.level]}</span>
-                        </summary>
-                        <p>{naturalnessExplanation(reply.naturalness.explanation, reply.naturalness.level, m.naturalnessFallback)}</p>
-                        {reply.naturalness.betterChinese && (
-                          <div className="chat-better-sentence">
-                            <strong>{m.betterSentence}</strong>
-                            <p lang="zh-CN">{reply.naturalness.betterChinese}</p>
-                          </div>
-                        )}
-                      </details>
-                    )}
-                  </div>
-                )}
-                <div className="chat-reply-row">
-                <span className="chat-avatar" lang="zh-CN" aria-hidden="true">雷</span>
-                <article className="chat-reply" aria-label="Léi">
-                  {reply.kind === "explanation" ? (
-                    <p className="chat-explanation" lang={locale}>{reply.explanation}</p>
-                  ) : (
-                    <>
-                      <div className="chat-reply-line">
-                        <p className="chat-chinese" lang="zh-CN">
-                          {revealedPinyin.has(index)
-                            ? chineseWithPinyin(reply.chinese, reply.pinyin)
-                            : reply.chinese}
-                        </p>
-                      </div>
-                      {reply.feedback && !reply.naturalness && (
-                        <div className="chat-correction">
-                          <strong>{m.correction}</strong>
-                          <p>{reply.feedback}</p>
-                        </div>
-                      )}
-                      <div className="chat-aids">
-                        <button
-                          type="button"
-                          className="chat-listen"
-                          aria-label={m.listen}
-                          disabled={Boolean(listenUnavailable)}
-                          title={listenUnavailable ?? m.listen}
-                          onClick={() => speakChinese(reply.chinese)}
-                        >
-                          <svg
-                            aria-hidden="true"
-                            viewBox="0 0 24 24"
-                            fill="currentColor"
-                          >
-                            <path d="M8 5.5a1 1 0 0 1 1.53-.85l10 6.5a1 1 0 0 1 0 1.7l-10 6.5A1 1 0 0 1 8 18.5v-13Z" />
-                          </svg>
-                        </button>
-                        <button
-                          type="button"
-                          className="chat-pinyin-toggle"
-                          aria-label={revealedPinyin.has(index) ? m.hidePinyin : m.showPinyin}
-                          aria-expanded={revealedPinyin.has(index)}
-                          onClick={() => togglePinyin(index)}
-                        >
-                          Pinyin
-                        </button>
-                        <button
-                          type="button"
-                          className="chat-aid-toggle"
-                          aria-expanded={openAid[index] === "meaning"}
-                          aria-controls={
-                            openAid[index] === "meaning"
-                              ? `chat-aid-${index}`
-                              : undefined
-                          }
-                          onClick={() => toggleAid(index, "meaning")}
-                        >
-                          {m.meaning}
-                        </button>
-                        <button
-                          type="button"
-                          className="chat-aid-toggle"
-                          title={m.hint}
-                          aria-expanded={openAid[index] === "hint"}
-                          aria-controls={
-                            openAid[index] === "hint"
-                              ? `chat-aid-${index}`
-                              : undefined
-                          }
-                          onClick={() => toggleAid(index, "hint")}
-                        >
-                          {m.hintShort}
-                        </button>
-                      </div>
-                      {openAid[index] && (
-                        <p className="chat-aid-panel" id={`chat-aid-${index}`}>
-                          {openAid[index] === "meaning"
-                            ? reply.meaning
-                            : reply.hint}
-                        </p>
-                      )}
-                    </>
-                  )}
-                </article>
-                </div>
-              </div>
+              <ChatTurn
+                key={index}
+                index={index}
+                user={user}
+                reply={reply}
+                showUser={index > 0 || user !== m.startMessage}
+                pinyinShown={revealedPinyin.has(index)}
+                openAid={openAid[index] ?? null}
+                listenUnavailable={listenUnavailable}
+                locale={locale}
+                transcriptRef={transcriptRef}
+                onTogglePinyin={togglePinyin}
+                onToggleAid={toggleAid}
+              />
             ))}
             {pendingMessage !== null && (
               <div className="chat-learner">

@@ -48,6 +48,8 @@ For visual QA, build and serve the real routes, then screenshot `/` and `/study/
 npm run build && npm run preview -- --host 0.0.0.0 --port 4321
 ```
 
+`npm run build` ends with `scripts/validate_bundle_budget.mjs`, which caps the gzip size of the `FlashcardApp` chunk and of all JavaScript `/study/es/` loads before the first card (the island, React, and every static import; lazy `import()` chunks are excluded). Keep rarely used features behind `lazy()` or `import()` rather than raising the ceiling.
+
 `npm test` excludes `tests/firestore.rules.test.ts`, which needs Java 21 and the Firestore emulator; run it with `npm run test:rules`, or both suites with `npm run test:all`.
 
 Unless otherwise stated build and ship directly on main.

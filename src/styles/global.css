@@ -397,11 +397,6 @@ a {
   text-decoration-color: currentColor;
 }
 
-.align-left {
-  justify-self: start;
-  padding-left: 0;
-}
-
 .study-controls {
   margin: 24px 0 28px;
 }
