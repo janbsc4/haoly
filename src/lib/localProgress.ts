@@ -28,6 +28,9 @@ function parseProgressEntry(value: unknown): ProgressEntry | undefined {
     serverUpdatedAt,
     resetAt,
     schemaVersion,
+    reviewStage,
+    lapses,
+    streak,
   } = value as Record<string, unknown>;
   if (typeof cardId !== "string" || !CARD_ID_PATTERN.test(cardId)) return undefined;
   if (!isStudyDirection(direction)) return undefined;
@@ -37,6 +40,9 @@ function parseProgressEntry(value: unknown): ProgressEntry | undefined {
   if (serverUpdatedAt !== null && !isNonNegativeInt(serverUpdatedAt)) return undefined;
   if (resetAt !== undefined && !isNonNegativeInt(resetAt)) return undefined;
   if (schemaVersion === 2 && resetAt === undefined) return undefined;
+  if (reviewStage !== undefined && !isNonNegativeInt(reviewStage)) return undefined;
+  if (lapses !== undefined && !isNonNegativeInt(lapses)) return undefined;
+  if (streak !== undefined && !isNonNegativeInt(streak)) return undefined;
 
   return {
     cardId,
@@ -46,6 +52,9 @@ function parseProgressEntry(value: unknown): ProgressEntry | undefined {
     serverUpdatedAt,
     ...(resetAt === undefined ? {} : { resetAt }),
     schemaVersion,
+    ...(reviewStage ? { reviewStage } : {}),
+    ...(lapses ? { lapses } : {}),
+    ...(streak ? { streak } : {}),
   };
 }
 

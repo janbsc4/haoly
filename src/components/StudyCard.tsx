@@ -11,6 +11,8 @@ import { speakChinese } from "../lib/speech";
 interface StudyCardProps {
   unit: StudyUnit;
   packTitle: string;
+  /** A mastered unit brought back into Study for spaced review. */
+  review?: boolean;
   revealed: boolean;
   favorite: boolean;
   muted: boolean;
@@ -45,7 +47,7 @@ export function HighlightedText({ text, properNames }: HighlightedTextProps) {
 }
 
 export const StudyCard = forwardRef<HTMLElement, StudyCardProps>(function StudyCard(
-  { unit, packTitle, revealed, favorite, muted, showPromptPinyin, onSkip, onToggleFavorite, promptRef, cardRef, m, locale },
+  { unit, packTitle, review = false, revealed, favorite, muted, showPromptPinyin, onSkip, onToggleFavorite, promptRef, cardRef, m, locale },
   answerRef,
 ) {
   const { card, direction } = unit;
@@ -93,7 +95,7 @@ export const StudyCard = forwardRef<HTMLElement, StudyCardProps>(function StudyC
         <AppIcon name="favorites" />
       </button>
       <div className="card-prompt">
-        <p className="eyebrow">{m.card.promptEyebrow}</p>
+        <p className="eyebrow">{review ? m.card.reviewEyebrow : m.card.promptEyebrow}</p>
         <h2
           className={hanziPrompt ? "prompt-hanzi" : "prompt-spanish"}
           lang={hanziPrompt ? "zh-Hans" : locale}

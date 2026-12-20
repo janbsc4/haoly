@@ -98,6 +98,11 @@ function firestoreData(entry: ProgressEntry) {
     clientUpdatedAt: Timestamp.fromMillis(entry.clientUpdatedAt),
     serverUpdatedAt: serverTimestamp(),
     schemaVersion: entry.schemaVersion,
+    // Stage 0 is left out so a first mastery writes the same document as before.
+    ...(entry.status === "known" && entry.reviewStage ? { reviewStage: entry.reviewStage } : {}),
+    // Counts of 0 are left out too, keeping documents for unrated units unchanged.
+    ...(entry.lapses ? { lapses: entry.lapses } : {}),
+    ...(entry.streak ? { streak: entry.streak } : {}),
   };
   return entry.schemaVersion === 2
     ? { ...data, resetAt: Timestamp.fromMillis(entry.resetAt ?? 0) }
@@ -139,6 +144,10 @@ const ACCEPTED_DIRECTIONS = new Set([
   "concept",
 ]);
 
+function positiveInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0;
+}
+
 export function snapshotProgress(snapshot: QuerySnapshot): ProgressMap {
   const progress: ProgressMap = {};
   for (const document of snapshot.docs) {
@@ -164,6 +173,13 @@ export function snapshotProgress(snapshot: QuerySnapshot): ProgressMap {
       serverUpdatedAt: timestampMillis(data.serverUpdatedAt),
       resetAt: data.schemaVersion === 2 ? timestampMillis(data.resetAt) ?? 0 : undefined,
       schemaVersion: data.schemaVersion,
+      ...(typeof data.reviewStage === "number" &&
+      Number.isInteger(data.reviewStage) &&
+      data.reviewStage > 0
+        ? { reviewStage: data.reviewStage }
+        : {}),
+      ...(positiveInt(data.lapses) ? { lapses: data.lapses } : {}),
+      ...(positiveInt(data.streak) ? { streak: data.streak } : {}),
     };
     progress[unitKey(entry.cardId, entry.direction)] = entry;
   }

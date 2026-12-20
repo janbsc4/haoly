@@ -10,6 +10,8 @@ import {
   type NeutralDirection,
   type ProgressEntry,
   type ProgressMap,
+  type ProgressStatus,
+  type RecallOutcome,
   type PackIdByCardId,
   type StudyDirection,
   type StudyUnit,
@@ -350,4 +352,183 @@ export function mergeLocalEntries<T extends TimestampedEntry>(
     }
   }
   return merged;
+}
+
+// Spaced review of mastered units. Learners only answer "still know it" or
+// "back to Study", so a Leitner-style ladder of expanding intervals fits
+// better than graded schedulers such as SM-2 or FSRS, which need a rating
+// per answer. A unit is due once the interval for its stage has passed
+// since it was last marked known; each successful review climbs one rung.
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const REVIEW_INTERVAL_DAYS = [3, 7, 14, 30, 60, 120, 240] as const;
+export const MAX_REVIEW_STAGE = REVIEW_INTERVAL_DAYS.length - 1;
+/** One review is sprinkled in after this many regular Study cards. */
+export const REVIEW_SPACING = 4;
+export const MAX_REVIEWS_PER_SESSION = 10;
+
+export function reviewDueAt(entry: ProgressEntry): number {
+  const stage = Math.min(entry.reviewStage ?? 0, MAX_REVIEW_STAGE);
+  return entry.clientUpdatedAt + REVIEW_INTERVAL_DAYS[stage] * DAY_MS;
+}
+
+export function isReviewDue(entry: ProgressEntry | undefined, now: number): boolean {
+  return entry?.status === "known" && reviewDueAt(entry) <= now;
+}
+
+/**
+ * The stage a unit carries after being marked with `status`. Confirming a
+ * due unit as known climbs the ladder; confirming it early keeps its stage;
+ * mastering it from Study, or sending it back, starts the ladder again.
+ */
+export function nextReviewStage(
+  previous: ProgressEntry | undefined,
+  status: ProgressStatus,
+  now: number,
+): number {
+  if (status !== "known" || previous?.status !== "known") return 0;
+  const stage = previous.reviewStage ?? 0;
+  return isReviewDue(previous, now) ? Math.min(stage + 1, MAX_REVIEW_STAGE) : stage;
+}
+
+/** Due mastered units, most overdue (relative to their interval) first. */
+export function dueReviewUnits(
+  units: StudyUnit[],
+  progress: ProgressMap,
+  filters: Filters,
+  locale: Locale,
+  now: number,
+): StudyUnit[] {
+  const overdue = (unit: StudyUnit) => {
+    const entry = progress[unit.key];
+    const interval = reviewDueAt(entry) - entry.clientUpdatedAt;
+    return (now - entry.clientUpdatedAt) / interval;
+  };
+  return units
+    .filter(
+      (unit) =>
+        isReviewDue(progress[unit.key], now) &&
+        matchesFilters(unit.card, filters, locale),
+    )
+    .map((unit) => ({ unit, overdue: overdue(unit) }))
+    .sort((a, b) => b.overdue - a.overdue)
+    .map(({ unit }) => unit);
+}
+
+/**
+ * Mixes due reviews into a Study session: one after every REVIEW_SPACING
+ * regular cards, so reviews stay an occasional surprise rather than a
+ * backlog wall. When nothing else is left to study, a session of reviews
+ * alone keeps mastered material fresh. Reviews that do not fit stay due
+ * for a later session.
+ */
+export function sprinkleReviews<T>(regular: readonly T[], reviews: readonly T[]): T[] {
+  const slots =
+    regular.length === 0
+      ? MAX_REVIEWS_PER_SESSION
+      : Math.max(1, Math.floor(regular.length / REVIEW_SPACING));
+  const chosen = reviews.slice(0, Math.min(slots, MAX_REVIEWS_PER_SESSION));
+  if (regular.length === 0) return [...chosen];
+
+  const result: T[] = [];
+  let next = 0;
+  regular.forEach((unit, index) => {
+    result.push(unit);
+    if ((index + 1) % REVIEW_SPACING === 0 && next < chosen.length) {
+      result.push(chosen[next]);
+      next += 1;
+    }
+  });
+  return [...result, ...chosen.slice(next)];
+}
+
+/** The Study session, hard units first, with due reviews sprinkled in. */
+export function studySessionQueue(
+  regular: readonly StudyUnit[],
+  units: StudyUnit[],
+  progress: ProgressMap,
+  filters: Filters,
+  locale: Locale,
+  random: () => number = Math.random,
+  now: number = Date.now(),
+): { queue: StudyUnit[]; reviewKeys: Set<string> } {
+  const queue = sprinkleReviews(
+    weightedShuffle(regular, (unit) => difficultyWeight(progress[unit.key]), random),
+    dueReviewUnits(units, progress, filters, locale, now),
+  );
+  const regularKeys = new Set(regular.map((unit) => unit.key));
+  return {
+    queue,
+    reviewKeys: new Set(
+      queue.filter((unit) => !regularKeys.has(unit.key)).map((unit) => unit.key),
+    ),
+  };
+}
+
+// Difficulty from one simple question. After each reveal the learner says
+// whether they got it; nothing finer than that. Misses (lapses) and recalls
+// in a row (streak) are the same signals Leitner boxes and Duolingo's
+// half-life regression use: units that keep slipping come early and come
+// back within the session, units recalled again and again drift later.
+export const MAX_COUNTED_LAPSES = 5;
+export const MAX_COUNTED_STREAK = 3;
+/** Must match the bound on lapses and streak in firestore.rules. */
+export const MAX_STORED_COUNT = 999;
+/** A missed unit comes back this many cards later in the same session... */
+export const RELEARN_GAP = 3;
+/** ...at most this many extra times, so a hard card cannot take over a session. */
+export const MAX_RELEARNS_PER_SESSION = 2;
+
+/** Lapses and streak after answering, kept as they were without an outcome. */
+export function nextRecallStats(
+  previous: ProgressEntry | undefined,
+  outcome: RecallOutcome | undefined,
+): { lapses: number; streak: number } {
+  const lapses = previous?.lapses ?? 0;
+  const streak = previous?.streak ?? 0;
+  if (outcome === "missed") return { lapses: Math.min(lapses + 1, MAX_STORED_COUNT), streak: 0 };
+  if (outcome === "recalled") return { lapses, streak: Math.min(streak + 1, MAX_STORED_COUNT) };
+  return { lapses, streak };
+}
+
+/**
+ * How strongly a unit should be pulled toward the front of a session: 1 for
+ * an unseen unit, up to 6 for one missed often, halving with each recall in
+ * a row since the last miss.
+ */
+export function difficultyWeight(entry: ProgressEntry | undefined): number {
+  const lapses = Math.min(entry?.lapses ?? 0, MAX_COUNTED_LAPSES);
+  const streak = Math.min(entry?.streak ?? 0, MAX_COUNTED_STREAK);
+  return (1 + lapses) / 2 ** streak;
+}
+
+/**
+ * A random order in which heavier items tend to come first (Efraimidis and
+ * Spirakis): every item still has a chance at every position, so the
+ * session stays varied while hard units surface sooner.
+ */
+export function weightedShuffle<T>(
+  items: readonly T[],
+  weight: (item: T) => number,
+  random: () => number = Math.random,
+): T[] {
+  return items
+    .map((item) => ({ item, key: Math.pow(random(), 1 / weight(item)) }))
+    .sort((a, b) => b.key - a.key)
+    .map(({ item }) => item);
+}
+
+/**
+ * The queue with a missed unit queued again a few cards ahead, or after the
+ * last card when fewer remain. A unit missed on the very last card is not
+ * queued again, since it would come straight back; its lapse still pulls it
+ * forward next session.
+ */
+export function requeueMissedUnit<T>(
+  queue: readonly T[],
+  currentIndex: number,
+  unit: T,
+): T[] | null {
+  if (currentIndex + 1 >= queue.length) return null;
+  const position = Math.min(currentIndex + 1 + RELEARN_GAP, queue.length);
+  return [...queue.slice(0, position), unit, ...queue.slice(position)];
 }

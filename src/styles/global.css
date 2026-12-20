@@ -957,6 +957,10 @@ select {
   gap: 10px;
 }
 
+.decision-buttons.has-missed {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .reveal-button {
   min-width: min(100%, 320px);
 }

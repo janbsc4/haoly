@@ -69,7 +69,15 @@ export interface ProgressEntry {
   serverUpdatedAt: number | null;
   resetAt?: number;
   schemaVersion: 1 | 2;
+  /** Successful spaced reviews since the unit was last mastered; absent means 0. */
+  reviewStage?: number;
+  /** Times the learner missed this unit, including failed reviews; absent means 0. */
+  lapses?: number;
+  /** Recalls in a row since the last miss; absent means 0. */
+  streak?: number;
 }
+
+export type RecallOutcome = "missed" | "recalled";
 
 export type ProgressMap = Record<string, ProgressEntry>;
 
@@ -94,4 +102,6 @@ export interface SessionTally {
   primary: number;
   secondary: number;
   skipped: number;
+  /** Sprinkled reviews confirmed as still known. */
+  reviewed: number;
 }
