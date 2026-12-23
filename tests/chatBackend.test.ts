@@ -81,7 +81,18 @@ it("authenticates before reserving allowance or calling inference", async () => 
   expect(reserve).not.toHaveBeenCalled();
   expect(generateTutorReply).not.toHaveBeenCalled();
 });
-it("accepts a guest only from the app origin with a valid browser identity and edge IP", async () => {
+it("accepts a guest without an Origin, as the Mac app sends it, under the same limits", async () => {
+  const guest = request(data, {
+    Authorization: "",
+    "X-Lei-Guest-Id": crypto.randomUUID(),
+    "CF-Connecting-IP": "203.0.113.9",
+  });
+  guest.headers.delete("Origin");
+  expect((await worker.fetch(guest, env)).status).toBe(200);
+  const [, reservation] = reserve.mock.calls[0] as [string, RequestInit];
+  expect((reservation.headers as Record<string, string>)["X-Lei-Guest-Ip-Key"]).toMatch(/^[a-f0-9]{64}$/);
+});
+it("accepts a guest only with a valid identity and edge IP", async () => {
   const guestId = crypto.randomUUID();
   const response = await worker.fetch(request(data, {
     Authorization: "",

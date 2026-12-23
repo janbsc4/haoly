@@ -376,10 +376,17 @@ describe("DELETE", () => {
   it("requires a valid token to remove an account's devices", async () => {
     expect((await remove("/reminders/account")).status).toBe(401);
     expect((await remove("/reminders/account", undefined, { Authorization: "Bearer junk" })).status).toBe(401);
-    const noOrigin = await mf.dispatchFetch("https://lei.example/reminders/account", {
-      method: "DELETE", headers: { Authorization: `Bearer ${await token()}` },
+    const elsewhere = await mf.dispatchFetch("https://lei.example/reminders/account", {
+      method: "DELETE", headers: { Origin: "https://evil.test", Authorization: `Bearer ${await token()}` },
     });
-    expect(noOrigin.status).toBe(403);
+    expect(elsewhere.status).toBe(403);
+  });
+
+  it("lets the Mac app, which sends no Origin, remove an account's devices with a token", async () => {
+    const fromApp = (headers: Record<string, string>) =>
+      mf.dispatchFetch("https://lei.example/reminders/account", { method: "DELETE", headers });
+    expect((await fromApp({ Authorization: `Bearer ${await token()}` })).status).toBe(204);
+    expect((await fromApp({})).status).toBe(401);
   });
 });
 

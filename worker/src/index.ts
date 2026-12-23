@@ -167,11 +167,10 @@ export default {
       ?.match(/^Bearer (\S+)$/)?.[1];
     const guestId = request.headers.get("X-Lei-Guest-Id");
     if (token && token.length > 16384) return error(401, "unauthenticated");
-    if (!token && (
-      origin !== env.ALLOWED_ORIGIN ||
-      !guestId ||
-      !z.uuid().safeParse(guestId).success
-    )) return error(401, "unauthenticated");
+    // The Mac app sends no Origin, and any program can write one, so the guest
+    // limits per device, network and day are what protects the allowance.
+    if (!token && (!guestId || !z.uuid().safeParse(guestId).success))
+      return error(401, "unauthenticated");
     let uid: string;
     let ipKey: string | null = null;
     if (token) {

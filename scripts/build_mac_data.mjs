@@ -5,10 +5,19 @@
 //     search.json                   the text a search looks at, card by card
 //     listening.json                each card as the Listen drills need it
 //     Pictures/, Packs/             card pictures and pack scenes as SVG files
+//     version.json                  tells newer content from older
 //   mac/Generated/study-rules.json  the web study rules' own answers, which the
 //                                   Swift rules must reproduce (HaolyCoreTests)
 // All of it is gitignored and rebuilt by mac/build.sh and the "Mac app" workflow.
+//
+// With `--publish <directory>`, as `npm run build` runs it, it writes the resources
+// into one file for the site instead. Installed apps download that when its version
+// is newer than theirs, so new cards do not wait for a new app.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { runnerImport } from "vite";
 
 import { cardPictureSvg, packColors, packFrontSvg } from "./mac_art.mjs";
@@ -415,22 +424,35 @@ const rules = {
   ),
 };
 
-const directory = new URL("../mac/Generated/", import.meta.url);
-const resources = new URL("Resources/", directory);
-const write = (path, content) =>
-  writeFile(new URL(path, resources), typeof content === "string" ? content : JSON.stringify(content));
+const resources = {
+  "library.json": JSON.stringify(library),
+  "search.json": JSON.stringify(localized((locale) => cards.map((card) => study.searchText(card, locale)))),
+  "listening.json": JSON.stringify(cards.filter((card) => card.tipo !== "concepto").map(listeningCard)),
+  ...Object.fromEntries(Object.entries(cardPictures).map(([id, picture]) => [`Pictures/${id}.svg`, cardPictureSvg(picture)])),
+  ...Object.fromEntries(packs.map((pack) => [`Packs/${pack.id}.svg`, packFrontSvg(packArt[pack.id], pack.theme)])),
+};
+const version = JSON.stringify({
+  committedAt: Number(execFileSync("git", ["log", "-1", "--format=%ct"], { encoding: "utf8" })),
+  sha256: createHash("sha256").update(JSON.stringify(resources)).digest("hex"),
+});
 
-// A picture removed on the web must not stay in the app.
-await rm(directory, { recursive: true, force: true });
-await Promise.all(["Pictures/", "Packs/"].map((path) => mkdir(new URL(path, resources), { recursive: true })));
-await Promise.all([
-  write("library.json", library),
-  write("search.json", localized((locale) => cards.map((card) => study.searchText(card, locale)))),
-  write("listening.json", cards.filter((card) => card.tipo !== "concepto").map(listeningCard)),
-  writeFile(new URL("study-rules.json", directory), JSON.stringify(rules)),
-  ...Object.entries(cardPictures).map(([id, picture]) => write(`Pictures/${id}.svg`, cardPictureSvg(picture))),
-  ...packs.map((pack) => write(`Packs/${pack.id}.svg`, packFrontSvg(packArt[pack.id], pack.theme))),
-]);
+async function write(directory, files) {
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(directory, path)), { recursive: true });
+    await writeFile(join(directory, path), content);
+  }
+}
+
+const publishTo = process.argv[2] === "--publish" ? process.argv[3] : null;
+if (publishTo) {
+  await write(publishTo, { "content.json": JSON.stringify(resources), "version.json": version });
+} else {
+  const generated = fileURLToPath(new URL("../mac/Generated/", import.meta.url));
+  // A picture removed on the web must not stay in the app.
+  await rm(generated, { recursive: true, force: true });
+  await write(join(generated, "Resources"), { ...resources, "version.json": version });
+  await write(generated, { "study-rules.json": JSON.stringify(rules) });
+}
 const unaligned = library.cards.filter((card) => card.word.readings === null).map((card) => card.id);
 console.log(
   `Mac data: ${cards.length} cards, ${packs.length} packs, ${rules.sessions.length} sessions to reproduce. ` +

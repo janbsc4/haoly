@@ -70,7 +70,11 @@ export async function handleReminders(
     Response.json({ error: { code } }, { status, headers });
   const done = () => new Response(null, { status: 204, headers });
 
-  if (request.headers.get("Origin") !== env.ALLOWED_ORIGIN) return error(403, "permission-denied");
+  const origin = request.headers.get("Origin");
+  // Deleting an account from the Mac app, which sends no Origin, also ends its
+  // web reminders. The token that route requires proves who is asking.
+  const fromNativeApp = origin === null && path === "/reminders/account";
+  if (origin !== env.ALLOWED_ORIGIN && !fromNativeApp) return error(403, "permission-denied");
   if (!["/reminders", "/reminders/account", "/reminders/test"].includes(path)) return error(404, "not-found");
   if (request.method === "OPTIONS")
     return new Response(null, {
