@@ -1,4 +1,5 @@
 @import "./brand.css";
+@import "./packs.css";
 
 /* Shared brand, landing-specific layout. No app component styles are loaded.
    The page is a deck of cards dealt onto a grainy raspberry field. */
@@ -52,8 +53,8 @@ p { margin-top: 0; text-wrap: pretty; }
 
 .lp-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 92px; }
 .lp-brand { display: inline-flex; align-items: center; gap: 12px; font-weight: 700; font-size: 1.35rem; letter-spacing: -0.035em; text-decoration: none; }
-/* The raspberry pocket would melt into the raspberry field, so the mark sits on a white tile like an app icon. */
-.lp-header .lp-brand img { display: block; width: 50px; height: 50px; padding: 4px; border-radius: 13px; background: var(--surface); }
+/* The envelope's body matches the raspberry field, so a hairline of light keeps its edge. */
+.lp-header .lp-brand img { display: block; width: 46px; height: 46px; border-radius: 22.5%; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.55); }
 .lp-brand small { margin-left: 6px; color: var(--lp-on-field-soft); font-family: var(--font-hanzi); font-size: 0.85rem; font-weight: 400; letter-spacing: 0.08em; }
 .lp-nav { display: flex; gap: 4px; margin-left: auto; padding: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
 .lp-nav a { padding: 10px 16px; border-radius: 999px; font-size: 0.95rem; font-weight: 500; text-decoration: none; }
@@ -149,7 +150,7 @@ p { margin-top: 0; text-wrap: pretty; }
 .lp-pack[data-theme="amber"] { --pack-color: var(--amber); --pack-paper: var(--amber-soft); }
 .lp-pack-top { display: flex; justify-content: space-between; gap: 8px; color: var(--pack-color); font-size: 0.84rem; font-weight: 700; }
 .lp-pack-number { font-variant-numeric: tabular-nums; }
-.lp-pack-mark { margin: 22px 0 0; color: var(--pack-color); font-size: 5rem; line-height: 1; }
+.lp-pack .booster-pack { width: min(100%, 172px); margin: 30px auto 0; }
 .lp-pack h3 { margin: auto 0 8px; padding-top: 20px; line-height: 1.15; }
 .lp-pack > p { margin: 0; color: var(--muted); font-size: 0.92rem; line-height: 1.55; }
 .lp-pack > .lp-pack-count { margin-top: 14px; color: var(--pack-color); font-weight: 700; }
