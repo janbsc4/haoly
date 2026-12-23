@@ -10,7 +10,7 @@ Learners can opt in to a daily or weekly reminder at an hour they choose on thei
 
 ## Contract
 
-`shared/reminders.ts` defines the bodies. Every route except `GET /reminders/contract` requires the exact `Origin` the Worker allows (`ALLOWED_ORIGIN`), answers CORS preflight for `PUT, DELETE, POST`, and limits bodies to 8 KiB.
+`shared/reminders.ts` defines the bodies. Every route except `GET /reminders/contract` requires the exact `Origin` the Worker allows (`ALLOWED_ORIGIN`); `DELETE /reminders/account` also accepts a request without one, which is what the Mac app sends. The routes answer CORS preflight for `PUT, DELETE, POST`, and limit bodies to 8 KiB.
 
 | Request | Behaviour |
 | --- | --- |

@@ -59,6 +59,14 @@ outputs["og.jpg"] = await sharp(ogPath.pathname, { density: 72 })
   .jpeg({ quality: 85, mozjpeg: true, chromaSubsampling: "4:4:4" })
   .toBuffer();
 
+// macOS cuts no corners: the icon brings its own shape, on Apple's grid of 824 points in 1024.
+const macShape = Buffer.from('<svg width="824" height="824"><rect width="824" height="824" rx="186"/></svg>');
+const macIcon = await sharp(master).resize(824, 824).composite([{ input: macShape, blend: "dest-in" }]).png().toBuffer();
+outputs["../mac/Icon.png"] = await sharp(macIcon)
+  .extend({ top: 100, bottom: 100, left: 100, right: 100, background: { r: 0, g: 0, b: 0, alpha: 0 } })
+  .png({ compressionLevel: 9 })
+  .toBuffer();
+
 for (const [name, data] of Object.entries(outputs)) {
   await fs.writeFile(new URL(name, publicDir), data);
   console.log(`${name}: ${data.length} bytes`);

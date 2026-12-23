@@ -1,0 +1,181 @@
+import Foundation
+
+public struct SessionTally: Equatable, Sendable {
+    public var primary = 0
+    public var secondary = 0
+    public var skipped = 0
+    /// Sprinkled reviews confirmed as still known.
+    public var reviewed = 0
+}
+
+/// One pass through the cards of a view, following `FlashcardApp.tsx`.
+public struct StudySession: Sendable {
+    /// What the learner says after seeing the answer. `primary` leaves the card
+    /// where it is, and `secondary` moves it between Study and Mastered.
+    public enum Choice: Sendable {
+        case missed, primary, secondary
+    }
+
+    /// What `primary` means for the current card, which names its button.
+    public enum Primary: Sendable {
+        case recalled, stillKnown, `continue`
+    }
+
+    public let view: StudyView
+    public private(set) var queue: [StudyUnit]
+    public private(set) var index = 0
+    public private(set) var isRevealed = false
+    public private(set) var isCompleted = false
+    public private(set) var tally = SessionTally()
+    private var reviewKeys: Set<String> = []
+    private var relearnCounts: [String: Int] = [:]
+
+    /// `matching` holds the cards that pass the filters, or nil when there are none.
+    public init(
+        view: StudyView = .study, units: [StudyUnit], state: LearnerState, matching: Set<String>? = nil, now: Int,
+        random: StudyRules.Random
+    ) {
+        self.view = view
+        let visible = state.visibleUnits(units, view: view, matching: matching)
+        if view == .study {
+            (queue, reviewKeys) = StudyRules.studySessionQueue(
+                regular: visible, units: units, progress: state.progress, matching: matching, now: now, random: random
+            )
+        } else {
+            queue = StudyRules.shuffle(visible, random: random)
+        }
+    }
+
+    public var current: StudyUnit? {
+        isCompleted || index >= queue.count ? nil : queue[index]
+    }
+
+    public var isReview: Bool {
+        current.map { reviewKeys.contains($0.key) } ?? false
+    }
+
+    public var offersMissed: Bool { view == .study && !isReview }
+    public var offersSkip: Bool { view == .study }
+    public var primary: Primary { isReview ? .stillKnown : view == .study ? .recalled : .continue }
+
+    /// Whether the current card counts as mastered, so `secondary` sends it back to Study.
+    public func isMastered(in state: LearnerState) -> Bool {
+        isReview || view == .mastered || (view == .favorites && current.map(state.isKnown) ?? false)
+    }
+
+    public mutating func reveal() {
+        guard current != nil else { return }
+        isRevealed = true
+    }
+
+    /// Saves the answer in `state` and moves on. Does nothing before the answer is shown.
+    @discardableResult
+    public mutating func choose(_ choice: Choice, state: inout LearnerState, now: Int) -> Bool {
+        guard isRevealed, let unit = current, choice != .missed || offersMissed else { return false }
+        let review = isReview
+        let isMastered = isMastered(in: state)
+        let becomesKnown = choice == .missed ? false : isMastered == (choice == .primary)
+        let missed = choice == .missed || (isMastered && choice == .secondary)
+        state.record(
+            unit, status: becomesKnown ? .known : .learning,
+            // Leafing through favorites says nothing about how hard a card is.
+            outcome: view == .favorites ? nil : missed ? .missed : .recalled, now: now
+        )
+
+        switch (review, choice) {
+        case (true, .primary): tally.reviewed += 1
+        case (false, .secondary): tally.secondary += 1
+        default: tally.primary += 1
+        }
+        if review, !becomesKnown { reviewKeys.remove(unit.key) }
+
+        let relearns = relearnCounts[unit.key, default: 0]
+        if missed, view == .study, relearns < StudyRules.maxRelearnsPerSession,
+           let longer = StudyRules.requeueMissedUnit(queue, currentIndex: index, unit: unit) {
+            queue = longer
+            relearnCounts[unit.key] = relearns + 1
+        }
+        advance(state)
+        return true
+    }
+
+    public mutating func skip(_ state: LearnerState) {
+        guard current != nil, offersSkip else { return }
+        tally.skipped += 1
+        advance(state)
+    }
+
+    /// Mixes a newly opened pack into the cards still ahead.
+    public mutating func add(_ additions: [StudyUnit], random: StudyRules.Random) {
+        let queued = Set(queue.map(\.key))
+        let new = additions.filter { !queued.contains($0.key) }
+        guard view == .study, !new.isEmpty else { return }
+        if isCompleted {
+            index = queue.count
+            isCompleted = false
+            isRevealed = false
+        }
+        queue = StudyRules.reshuffleStudyQueueAfterPackOpening(
+            queue, currentIndex: index, additions: new, random: random
+        )
+    }
+
+    /// Moves on when the current card has left the view, for example after its
+    /// star was taken away. Returns whether it did.
+    @discardableResult
+    public mutating func leaveCardOutsideView(_ state: LearnerState) -> Bool {
+        guard let current, !belongs(current, state) else { return false }
+        if view == .favorites, !queue.contains(where: { belongs($0, state) }) {
+            queue = []
+            index = 0
+            isRevealed = false
+        } else {
+            advance(state)
+        }
+        return true
+    }
+
+    /// The session as it will be once the current card is answered, unless the answer changes the queue.
+    public func afterCurrentCard(_ state: LearnerState) -> StudySession {
+        var next = self
+        next.advance(state)
+        return next
+    }
+
+    private func belongs(_ unit: StudyUnit, _ state: LearnerState) -> Bool {
+        reviewKeys.contains(unit.key)
+            || StudyRules.unitBelongsToView(unit, view, progress: state.progress, favorites: state.favorites)
+    }
+
+    private mutating func advance(_ state: LearnerState) {
+        isRevealed = false
+        index += 1
+        // A repeat of a card mastered earlier in this session no longer belongs here.
+        while index < queue.count, !belongs(queue[index], state) { index += 1 }
+        isCompleted = index >= queue.count
+    }
+}
+
+extension LearnerState {
+    func isKnown(_ unit: StudyUnit) -> Bool { progress[unit.key]?.status == .known }
+
+    func visibleUnits(_ units: [StudyUnit], view: StudyView, matching: Set<String>?) -> [StudyUnit] {
+        StudyRules.visibleUnits(
+            units, view: view, progress: progress, favorites: favorites, openPackIds: Set(openPackIds),
+            matching: matching
+        )
+    }
+
+    /// How many units a view offers now.
+    public func count(_ units: [StudyUnit], view: StudyView, matching: Set<String>?) -> Int {
+        visibleUnits(units, view: view, matching: matching).count
+    }
+
+    /// The next pack to suggest, once most of the open cards are mastered.
+    public func suggestedPack(_ packs: [Pack], units: [StudyUnit]) -> Pack? {
+        let open = Set(openPackIds)
+        guard let next = packs.first(where: { !open.contains($0.id) }),
+              StudyRules.packOpeningThresholdReached(units, openPackIds: open, progress: progress) else { return nil }
+        return next
+    }
+}

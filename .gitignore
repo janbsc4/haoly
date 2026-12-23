@@ -58,3 +58,7 @@ worker/dist/
 
 # iPhone Safari check output (scripts/ios_safari_check.mjs)
 ios-safari/
+
+# Mac app: data generated from the web app, and SwiftPM output (mac/build/ is covered above)
+mac/Generated/
+mac/.build/

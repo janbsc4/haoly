@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro check && astro build && node scripts/validate_static_routes.mjs && node scripts/validate_bundle_budget.mjs",
+    "build": "astro check && astro build && node scripts/validate_static_routes.mjs && node scripts/validate_bundle_budget.mjs && node scripts/build_mac_data.mjs --publish dist/mac-app",
     "build:knowledge": "node scripts/build_chinese_knowledge.mjs",
     "preview": "astro preview",
     "check": "astro check",
@@ -14,6 +14,7 @@
     "test": "vitest run --exclude tests/firestore.rules.test.ts",
     "test:watch": "vitest --exclude tests/firestore.rules.test.ts",
     "test:rules": "firebase emulators:exec --project demo-yuwenke --only firestore \"vitest run --config vitest.rules.config.ts\"",
+    "test:mac-sync": "firebase emulators:exec --project demo-yuwenke --only auth,firestore \"swift test --package-path mac --filter AccountTests\"",
     "test:all": "npm test && npm run test:rules",
     "build:chat": "npm run build:chat:catalog && tsc -p worker/tsconfig.json && wrangler deploy --config worker/wrangler.jsonc --dry-run --outdir dist",
     "build:chat:catalog": "node --experimental-strip-types scripts/build_chat_catalog.mjs",
