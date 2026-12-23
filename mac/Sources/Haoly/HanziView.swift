@@ -35,7 +35,7 @@ final class HanziView: NSView {
         let font = Theme.hanziFont(size)
         let readingFont = NSFont.systemFont(ofSize: max(12, (size * 0.3).rounded()), weight: .medium)
         let readings = showsPinyin ? chinese.readings : nil
-        text = chinese.hanzi.attributed(font: font, color: Theme.ink)
+        text = Self.withLatinInInterfaceFont(chinese.hanzi.attributed(font: font, color: Theme.ink), size: size)
         self.centered = centered
         gap = readings == nil ? 0 : (size * 0.12).rounded()
         readingHeight = readings == nil ? 0 : (readingFont.ascender - readingFont.descender).rounded(.up)
@@ -97,6 +97,16 @@ final class HanziView: NSView {
                 characterWidth: isHan ? CTLineGetOffsetForStringIndex(hanzi, character.length, nil) : 0
             )
         }
+    }
+
+    /// The Chinese font sets Latin names in a serif that fits nothing else on the card.
+    private static func withLatinInInterfaceFont(_ text: NSAttributedString, size: CGFloat) -> NSAttributedString {
+        let result = NSMutableAttributedString(attributedString: text)
+        let font = NSFont.systemFont(ofSize: size * 0.92, weight: .semibold)
+        for word in text.string.matches(of: /\p{Latin}[\p{Latin}\d]*/) {
+            result.addAttribute(.font, value: font, range: NSRange(word.range, in: text.string))
+        }
+        return result
     }
 
     private static func startsWord(_ string: NSString, _ range: NSRange) -> Bool {

@@ -21,8 +21,11 @@ final class StudyWindowController: NSWindowController, NSToolbarDelegate, NSMenu
     init(model: StudyModel, remembersFrame: Bool) {
         self.model = model
         screen = StudyScreenView(model: model)
+        // Leaves room for the title bar on small screens.
+        let available = (NSScreen.main?.visibleFrame.height ?? 900) - 60
+        let height = max(HaolyApp.minimumSize.height, min(860, available))
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 820, height: 860),
+            contentRect: NSRect(x: 0, y: 0, width: 820, height: height),
             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
         )
         window.title = "Haoly"
@@ -98,7 +101,7 @@ final class StudyWindowController: NSWindowController, NSToolbarDelegate, NSMenu
             // After the current card has finished appearing.
             try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled, let self, let next = model.upcomingContent else { return }
-            screen.card.prepare(next)
+            await screen.card.prepare(next)
         }
     }
 

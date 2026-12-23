@@ -56,9 +56,13 @@ final class CardFaceView: NSView {
 
     override var isFlipped: Bool { true }
 
-    func show(_ content: CardContent) {
+    /// Lays out `content` to fill `bounds`, unless that is already done.
+    func show(_ content: CardContent, in bounds: NSRect) {
+        let isCurrent = self.content.map { $0.isSameCard(as: content) && !$0.looksDifferent(from: content) } ?? false
         self.content = content
-        rebuild()
+        if !isCurrent { laidOutSize = .zero }
+        frame = bounds
+        if laidOutSize != bounds.size { rebuild() }
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -118,7 +122,7 @@ final class CardFaceView: NSView {
         if content.promptIsChinese {
             let hanzi = hanzi(card.word, sizes: [96, 80, 64, 52, 44], scale: scale, width: width, lines: 2,
                               showsPinyin: content.showsPromptPinyin, centered: true)
-            column.add(hanzi, x: inset, size: hanzi.size(fitting: width), spacing: 20)
+            column.add(hanzi, x: inset, size: NSSize(width: width, height: hanzi.size(fitting: width).height), spacing: 20)
             // A few cards list alternative readings, which cannot sit above single characters.
             if content.showsPromptPinyin, card.word.readings == nil {
                 let pinyin = label(card.word.pinyin.attributed(

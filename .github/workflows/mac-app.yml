@@ -58,6 +58,8 @@ jobs:
       - name: Time and record the app
         run: |
           mkdir -p mac/build/report
+          # The runner's screen is only just tall enough for the window.
+          defaults write com.apple.dock autohide -bool true && killall Dock
           screencapture -v -V 24 -x mac/build/report/recording.mov &
           open -n -W mac/build/Haoly.app --args -measure "$PWD/mac/build/report/measurement.json" -muted YES -AppleLanguages '(en)' &
           app=$!

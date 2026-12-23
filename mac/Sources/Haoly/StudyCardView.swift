@@ -15,17 +15,16 @@ final class StudyCardView: NSView {
     private struct Sides {
         let front, back: CardFaceView
 
-        func isReady(for content: CardContent, size: NSSize) -> Bool {
-            guard let own = back.content else { return false }
-            return own.isSameCard(as: content) && !own.looksDifferent(from: content) && back.frame.size == size
-        }
-
         func show(_ content: CardContent, in bounds: NSRect) {
-            for face in [front, back] {
-                face.frame = bounds
-                face.show(content)
-            }
+            front.show(content, in: bounds)
+            back.show(content, in: bounds)
         }
+    }
+
+    /// Set while measuring, so that Reduce Motion does not replace what is timed.
+    var alwaysFlips = false
+    private var reducesMotion: Bool {
+        !alwaysFlips && NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
     private lazy var shown = makeSides()
@@ -72,10 +71,14 @@ final class StudyCardView: NSView {
 
     // MARK: Content
 
-    /// Lays out and draws a card out of sight.
-    func prepare(_ content: CardContent) {
-        guard !upcoming.isReady(for: content, size: bounds.size) else { return }
-        upcoming.show(content, in: bounds)
+    /// Lays out and draws a card out of sight, one face at a time so that a key
+    /// pressed meanwhile waits for one face at most.
+    func prepare(_ content: CardContent) async {
+        upcoming.front.show(content, in: bounds)
+        try? await Task.sleep(for: .milliseconds(30))
+        // Cancelled when the learner has already moved on.
+        guard !Task.isCancelled else { return }
+        upcoming.back.show(content, in: bounds)
     }
 
     /// Both faces are ready before the card appears, so revealing only animates.
@@ -83,7 +86,8 @@ final class StudyCardView: NSView {
         let previous = shown.back.content
         let isNewCard = previous?.isSameCard(as: content) != true
         if isNewCard {
-            prepare(content)
+            // Only does what `prepare` has not done.
+            upcoming.show(content, in: bounds)
             swap(&shown, &upcoming)
             window?.makeFirstResponder(self)
         } else if previous?.looksDifferent(from: content) == true {
@@ -95,7 +99,7 @@ final class StudyCardView: NSView {
         guard incoming !== outgoing else { return }
         reveal(incoming)
         guard previous != nil else { return }
-        if isNewCard || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if isNewCard || reducesMotion {
             crossfade(from: outgoing, to: incoming)
         } else {
             turn(outgoing, from: 0)

@@ -11,8 +11,8 @@ final class Measurement {
         var launchToFirstCardMs = 0.0
         var revealMainThreadMs: [String: Double] = [:]
         var nextCardMainThreadMs: [String: Double] = [:]
-        /// Laying out and drawing the next card, while the learner reads this one.
-        var prepareMainThreadMs: [String: Double] = [:]
+        /// Laying out and drawing one face of the next card, while the learner reads this one.
+        var prepareFaceMainThreadMs: [String: Double] = [:]
         var displayHz = 0.0
         var framesDuringFlips = 0
         var lateFramesDuringFlips = 0
@@ -61,6 +61,7 @@ final class Measurement {
     }
 
     private func run(_ card: StudyCardView) async {
+        card.alwaysFlips = true
         try? await Task.sleep(for: .seconds(1))
         let link = card.displayLink(target: self, selector: #selector(frame))
         link.add(to: .main, forMode: .common)
@@ -84,7 +85,7 @@ final class Measurement {
         report.displayHz = (frames.last.map { 1 / $0.interval } ?? 0).rounded()
         report.revealMainThreadMs = Self.summary(reveals)
         report.nextCardMainThreadMs = Self.summary(answers)
-        report.prepareMainThreadMs = Self.summary(await preparations(card))
+        report.prepareFaceMainThreadMs = Self.summary(await preparations(card))
         report.memoryMB = Self.memoryFootprintMB()
 
         let before = Self.processorSeconds()
@@ -121,11 +122,26 @@ final class Measurement {
 
     private func preparations(_ card: StudyCardView) async -> [Double] {
         var times: [Double] = []
-        for unit in StudyRules.createStudyUnits(model.library.cards).prefix(Self.flips) {
-            times.append(await timeToCommit { card.prepare(content(unit, locale: model.locale)) })
-            try? await Task.sleep(for: .milliseconds(50))
+        for face in offscreenFaces(in: card) {
+            for unit in StudyRules.createStudyUnits(model.library.cards).prefix(Self.flips) {
+                times.append(await timeToCommit {
+                    face.show(content(unit, locale: model.locale), in: card.bounds)
+                })
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            face.removeFromSuperview()
         }
         return times
+    }
+
+    /// A front and a back that nobody sees, drawn like those of the next card.
+    private func offscreenFaces(in card: StudyCardView) -> [CardFaceView] {
+        [CardFaceView.Side.front, .back].map { side in
+            let face = CardFaceView(side: side, onSpeak: #selector(NSView.layout), target: card)
+            face.alphaValue = 0
+            card.addSubview(face)
+            return face
+        }
     }
 
     private func content(_ unit: StudyUnit, locale: AppLocale) -> CardContent {
@@ -141,9 +157,7 @@ final class Measurement {
         window.setContentSize(HaolyApp.minimumSize)
         window.layoutIfNeeded()
         let size = card.bounds.size
-        let faces = [CardFaceView.Side.front, .back].map { side in
-            CardFaceView(side: side, onSpeak: #selector(NSView.layout), target: card)
-        }
+        let faces = offscreenFaces(in: card)
         return AppLocale.allCases.flatMap { locale in
             StudyRules.createStudyUnits(model.library.cards).flatMap { unit -> [String] in
                 faces.filter { !$0.fits(content(unit, locale: locale), in: size) }
