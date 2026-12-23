@@ -23,6 +23,7 @@ final class StudyScreenView: NSView {
         subviews = [warning, header, card, decisions]
 
         card.onSpeak = { model.speakCurrentCard() }
+        card.chineseOnShow = { model.chineseOnShow }
         card.onKey = { key in
             switch key {
             case .space: model.session.isRevealed ? model.choose(.primary) : model.reveal()
@@ -52,7 +53,7 @@ final class StudyScreenView: NSView {
         sessionEnd?.removeFromSuperview()
         sessionEnd = nil
         header.show(content, session: session)
-        decisions.show(session, isMastered: session.isMastered(in: model.state), strings: content.strings)
+        decisions.show(session, strings: content.strings)
         card.update(content, isRevealed: session.isRevealed)
     }
 
@@ -152,10 +153,12 @@ private final class DecisionBarView: NSView {
 
     static let height: CGFloat = 46
 
+    private let model: StudyModel
     private let rows: [Step: [PillButton]]
     private var shown: Step?
 
     init(model: StudyModel) {
+        self.model = model
         rows = [
             .question: [
                 PillButton(key: "3") { model.skip() },
@@ -181,23 +184,17 @@ private final class DecisionBarView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Not used from a nib") }
 
-    func show(_ session: StudySession, isMastered: Bool, strings: Strings) {
+    func show(_ session: StudySession, strings: Strings) {
         let step: Step = switch (session.isRevealed, session.offersMissed) {
         case (false, _): session.offersSkip ? .question : .questionWithoutSkip
         case (true, true): .rating
         case (true, false): .keeping
         }
-        let primary = switch session.primary {
-        case .recalled: strings.decisions.recalled
-        case .stillKnown: strings.decisions.stillKnown
-        case .continue: strings.decisions.continue
-        }
-        let move = isMastered ? strings.decisions.moveToStudy : strings.decisions.moveToMastered
         let titles = switch step {
         case .question: [strings.skip, strings.reveal]
         case .questionWithoutSkip: [strings.reveal]
-        case .rating: [strings.decisions.missed, primary, move]
-        case .keeping: [primary, move]
+        case .rating: [model.title(of: .missed), model.title(of: .primary), model.title(of: .secondary)]
+        case .keeping: [model.title(of: .primary), model.title(of: .secondary)]
         }
         for (button, title) in zip(rows[step] ?? [], titles) { button.setTitle(title, spaceKey: strings.spaceKey) }
 

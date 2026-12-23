@@ -11,22 +11,23 @@ final class Tour {
     /// Where the conversation in the pictures is kept.
     static let folder = URL.temporaryDirectory.appending(path: "Haoly tour")
 
-    private let model: StudyModel
+    private let learner: Learner
     private let account: AccountModel
     private let directory: URL
 
-    init(model: StudyModel, account: AccountModel, directory: URL) {
-        self.model = model
+    init(learner: Learner, account: AccountModel, directory: URL) {
+        self.learner = learner
         self.account = account
         self.directory = directory
     }
 
-    func run(_ window: NSWindow) async throws {
+    func run(_ main: MainWindowController) async throws {
+        guard let window = main.window else { return }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try saveConversation()
         for locale in AppLocale.allCases {
-            model.locale = locale
-            try await visitEveryScreen(window, locale.rawValue)
+            learner.locale = locale
+            try await visitEveryScreen(main.model, window, locale.rawValue)
         }
         NSApp.terminate(nil)
     }
@@ -41,7 +42,7 @@ final class Tour {
         ]
         var session = ChatSession()
         for (index, turn) in turns.enumerated() {
-            let message = index == 0 ? model.library.strings[.es].chat.startMessage : turn.0
+            let message = index == 0 ? learner.library.strings[.es].chat.startMessage : turn.0
             session.add(message, try JSONDecoder().decode(ChatReply.self, from: Data(turn.1.utf8)))
         }
         try JSONEncoder().encode(session).write(to: Self.folder.appending(path: "chat-guest-es.json"))
@@ -57,8 +58,8 @@ final class Tour {
         window.sendEvent(event)
     }
 
-    private func visitEveryScreen(_ window: NSWindow, _ prefix: String) async throws {
-        model.resetStudy()
+    private func visitEveryScreen(_ model: StudyModel, _ window: NSWindow, _ prefix: String) async throws {
+        learner.resetStudy()
         model.show(.study(.study))
         // 口 has a picture, and its pack is open from the start.
         model.apply(CardFilter(query: "口"))
@@ -85,13 +86,13 @@ final class Tour {
         model.packToOpen = model.library.packs.first { !model.state.openPackIds.contains($0.id) }
         try await save(window, "\(prefix)-pack", ofSheet: true)
         model.packToOpen = nil
-        model.isMuted = false
+        learner.isMuted = false
         model.show(.listen)
         try await save(window, "\(prefix)-listen")
         // The first tone for each of up to four syllables.
         for _ in 0..<4 { press("1", in: window) }
         try await save(window, "\(prefix)-listen-answer")
-        model.isMuted = true
+        learner.isMuted = true
         model.show(.chat)
         try await save(window, "\(prefix)-lei")
         account.isSigningIn = true
@@ -106,6 +107,10 @@ final class Tour {
             guard let panel = NSApp.orderedWindows.first(where: { $0 !== window && $0.isVisible }) else { continue }
             try await save(panel, "\(prefix)-\(name)")
             panel.close()
+        }
+        if let own = (NSApp.delegate as? AppDelegate)?.windows.open(.packs, from: window, showsSidebar: false).window {
+            try await save(own, "\(prefix)-own-window")
+            own.close()
         }
         window.makeKeyAndOrderFront(nil)
     }

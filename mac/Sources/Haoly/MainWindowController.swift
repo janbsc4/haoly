@@ -3,20 +3,22 @@ import HaolyCore
 import Observation
 import SwiftUI
 
-/// The main window: the sidebar, the toolbar, and the one place that turns the
-/// model's state into what is on screen.
+/// A main window: the sidebar, the toolbar, and the one place that turns the
+/// model's state into what is on screen. There can be several, in tabs too.
 ///
 /// The study screen is AppKit because SwiftUI spent most of a frame budget
 /// updating the buttons and toolbar around the card on every reveal. The other
 /// screens are SwiftUI, built when they open and dropped when they close.
-final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuDelegate, NSSearchFieldDelegate {
-    private let model: StudyModel
+final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSMenuDelegate,
+    NSMenuItemValidation, NSSearchFieldDelegate {
+    let model: StudyModel
     private let account: AccountModel
-    private let makeChat: () -> ChatModel
-    private lazy var chat = makeChat()
+    private unowned let windows: Windows
     private let sidebar = SidebarViewController()
+    private let sidebarItem: NSSplitViewItem
     private let content = ContentViewController()
-    private let studyScreen: StudyScreenView
+    /// Built when it is first shown, which in a window for something else may be never.
+    private lazy var studyScreen = makeStudyScreen()
     private let muteItem = NSToolbarItem(itemIdentifier: .init("mute"))
     private let favoriteItem = NSToolbarItem(itemIdentifier: .init("favorite"))
     private let filterItem = NSMenuToolbarItem(itemIdentifier: .init("filter"))
@@ -27,13 +29,12 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
     private var shownLocale: AppLocale?
     private var shownSymbols: [NSToolbarItem.Identifier: String] = [:]
     private var preparation: Task<Void, Never>?
-    private var signInSheet: NSWindow?
 
-    init(model: StudyModel, account: AccountModel, chat: @escaping () -> ChatModel, remembersFrame: Bool) {
+    /// `frameName` is for the one window that opens where it was last time.
+    init(model: StudyModel, account: AccountModel, windows: Windows, showsSidebar: Bool, frameName: String?) {
         self.model = model
         self.account = account
-        makeChat = chat
-        studyScreen = StudyScreenView(model: model)
+        self.windows = windows
         // Leaves room for the menu bar and the Dock on small screens.
         let available = (NSScreen.main?.visibleFrame.height ?? 900) - 20
         let height = max(HaolyApp.minimumSize.height, min(900, available))
@@ -44,10 +45,10 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
         )
         window.titlebarAppearsTransparent = true
         window.backgroundColor = Theme.paper
-        window.tabbingMode = .disallowed
+        window.tabbingIdentifier = "main"
 
         let split = NSSplitViewController()
-        let sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
+        sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
         sidebarItem.minimumThickness = 190
         sidebarItem.maximumThickness = 260
         let contentItem = NSSplitViewItem(viewController: content)
@@ -56,16 +57,19 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
         split.addSplitViewItem(contentItem)
         window.contentViewController = split
         // Taking a content view controller shrinks the window to fit it.
-        window.setContentSize(NSSize(width: 1020, height: height))
+        window.setContentSize(NSSize(width: showsSidebar ? 1020 : 800, height: height))
+        sidebarItem.isCollapsed = !showsSidebar
         window.contentMinSize = HaolyApp.minimumSize
         window.center()
         super.init(window: window)
-        if remembersFrame {
-            window.setFrameAutosaveName("main")
-            split.splitView.autosaveName = "main"
+        window.delegate = self
+        if let frameName {
+            window.setFrameAutosaveName(frameName)
+            split.splitView.autosaveName = frameName
         }
 
         sidebar.onSelect = { [weak self] in self?.model.show($0) }
+        sidebar.onOpen = { [weak self] in self?.open($0, in: $1, wasJustSelected: $2) }
         sidebar.onAccount = { [weak self] in
             guard let self else { return }
             if account.account == nil || account.mustSignInAgain {
@@ -74,7 +78,6 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
                 NSApp.sendAction(#selector(AppDelegate.showSettings), to: nil, from: self)
             }
         }
-        studyScreen.card.onSearch = { [weak self] in self?.beginSearch(nil) }
         muteItem.action = #selector(toggleMute)
         favoriteItem.action = #selector(toggleFavorite)
         for item in [muteItem, favoriteItem] {
@@ -90,6 +93,8 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
         let toolbar = NSToolbar(identifier: "main")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
+        toolbar.allowsUserCustomization = true
+        toolbar.autosavesConfiguration = windows.remembers
         window.toolbar = toolbar
 
         render()
@@ -97,6 +102,13 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Not used from a nib") }
+
+    private func makeStudyScreen() -> StudyScreenView {
+        let screen = StudyScreenView(model: model)
+        screen.card.onSearch = { [weak self] in self?.beginSearch(nil) }
+        screen.card.makeMenu = { [weak self] in self.map { MainMenu.cardMenu($0.model) } ?? NSMenu() }
+        return screen
+    }
 
     // MARK: Rendering
 
@@ -114,19 +126,20 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
         let isNewLocale = shownLocale != model.locale
         if isNewLocale {
             shownLocale = model.locale
-            NSApp.mainMenu = MainMenu.make(strings, locale: model.locale)
             searchItem.searchField.placeholderString = strings.search.placeholder
             searchItem.label = strings.search.trigger
         }
-        sidebar.show(model.screen, counts: model.counts, strings: strings)
+        sidebar.show(model.screen, counts: model.counts, strings: strings, locale: model.locale)
         showAccount(strings.account)
         if shownScreen != model.screen || isNewLocale {
             showScreen(model.screen, strings: strings)
             shownScreen = model.screen
+            window?.invalidateRestorableState()
         }
         showToolbar(strings)
 
-        studyScreen.show(model.content, session: model.session, savingFailed: model.savingFailed)
+        guard case .study = model.screen else { return }
+        studyScreen.show(model.content, session: model.session, savingFailed: model.learner.savingFailed)
         if shownPresentation != model.presentation {
             shownPresentation = model.presentation
             prepareNextCard()
@@ -134,20 +147,9 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
     }
 
     private func showAccount(_ copy: AccountStrings) {
-        if account.isAvailable {
-            let status = account.mustSignInAgain ? copy.sync.error : account.engine.map { copy.sync[$0.status] }
-            sidebar.showAccount(account.account?.email ?? copy.signInButton, status: status ?? copy.sync.local)
-        }
-        guard account.isSigningIn != (signInSheet != nil) else { return }
-        if let sheet = signInSheet {
-            signInSheet = nil
-            window?.endSheet(sheet)
-        } else {
-            let sheet = NSWindow(contentViewController: NSHostingController(rootView: SignInView(study: model, model: account)))
-            signInSheet = sheet
-            window?.makeKeyAndOrderFront(nil)
-            window?.beginSheet(sheet)
-        }
+        guard account.isAvailable else { return }
+        let status = account.mustSignInAgain ? copy.sync.error : account.engine.map { copy.sync[$0.status] }
+        sidebar.showAccount(account.account?.email ?? copy.signInButton, status: status ?? copy.sync.local)
     }
 
     private func showScreen(_ screen: Screen, strings: Strings) {
@@ -161,7 +163,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
             let view = switch screen {
             case .packs: hosting(PacksView(model: model))
             case .listen: hosting(ListenView(app: model))
-            default: hosting(ChatView(model: chat))
+            default: hosting(ChatView(model: windows.chat, study: model))
             }
             content.show(view)
             window?.makeFirstResponder(view)
@@ -173,7 +175,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
             model.isMuted ? strings.voice.unmute : strings.voice.mute,
             model.isMuted ? "speaker.slash" : "speaker.wave.2", on: muteItem
         )
-        let isFavorite = model.session.current.map { model.state.isFavorite($0.card) } ?? false
+        let isFavorite = model.isFavorite
         show(
             isFavorite ? strings.favoriteRemove : strings.favoriteAdd,
             isFavorite ? "star.fill" : "star", on: favoriteItem
@@ -183,7 +185,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
             strings.filters.title,
             isNarrowed ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease", on: filterItem
         )
-        let studies = if case .study = model.screen { true } else { false }
+        let studies = isStudying
         hide(favoriteItem, !studies || model.session.current == nil)
         hide(filterItem, !studies)
         hide(searchItem, !studies)
@@ -217,19 +219,108 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
         if item.isHidden != isHidden { item.isHidden = isHidden }
     }
 
+    // MARK: Windows
+
+    private func open(_ screen: Screen, in place: SidebarViewController.Place, wasJustSelected: Bool = false) {
+        if wasJustSelected {
+            // This window goes back to what it showed, now that the screen gets its own.
+            model.showPrevious()
+            showCurrentState()
+        }
+        windows.open(screen, from: window, asTab: place == .tab, showsSidebar: place == .tab)
+    }
+
+    @objc func newWindow(_ sender: Any?) { windows.open(from: window) }
+
+    /// Also what the + button in the tab bar does.
+    override func newWindowForTab(_ sender: Any?) { windows.open(from: window, asTab: true) }
+
+    func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? { model.undoManager }
+
+    func windowWillClose(_ notification: Notification) {
+        preparation?.cancel()
+        content.clear()
+        // Free for the next window that opens as the only one.
+        window?.setFrameAutosaveName("")
+        windows.closed(self)
+    }
+
+    func window(_ window: NSWindow, willEncodeRestorableState state: NSCoder) {
+        state.encode(model.screen.id, forKey: Windows.RestorableState.screen)
+        state.encode(sidebarItem.isCollapsed, forKey: Windows.RestorableState.hidesSidebar)
+    }
+
     // MARK: Actions
 
+    private var isStudying: Bool { if case .study = model.screen { true } else { false } }
+
     @objc func openScreen(_ sender: NSMenuItem) { model.show(Screen.all[sender.tag]) }
+    @objc func openScreenInNewWindow(_ sender: NSMenuItem) { open(Screen.all[sender.tag], in: .window) }
     @objc func restartSession(_ sender: Any?) { model.restartSession() }
-    @objc private func toggleMute(_ sender: Any?) { model.isMuted.toggle() }
-    @objc private func toggleFavorite(_ sender: Any?) { model.toggleFavorite() }
+    @objc func revealAnswer(_ sender: Any?) { model.reveal() }
+    @objc func chooseMissed(_ sender: Any?) { model.choose(.missed) }
+    @objc func choosePrimary(_ sender: Any?) { model.choose(.primary) }
+    @objc func chooseSecondary(_ sender: Any?) { model.choose(.secondary) }
+    @objc func skipCard(_ sender: Any?) { model.skip() }
+    @objc func toggleFavorite(_ sender: Any?) { model.toggleFavorite() }
+    @objc func speakWord(_ sender: Any?) { model.speakCurrentCard() }
+    @objc func lookUpWord(_ sender: Any?) { studyScreen.card.lookUp() }
+    @objc func toggleMute(_ sender: Any?) { model.learner.isMuted.toggle() }
+    @objc func togglePromptPinyin(_ sender: Any?) { model.learner.showsPromptPinyin.toggle() }
+
+    /// The card's Chinese. Selected text copies itself before this is asked.
+    @objc func copy(_ sender: Any?) {
+        guard let word = model.chineseOnShow else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(word, forType: .string)
+    }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        let session = model.session
+        let hasCard = isStudying && session.current != nil
+        switch item.action {
+        case #selector(openScreen):
+            item.state = Screen.all[item.tag] == model.screen ? .on : .off
+        case #selector(toggleMute):
+            item.state = model.isMuted ? .on : .off
+        case #selector(togglePromptPinyin):
+            item.state = model.learner.showsPromptPinyin ? .on : .off
+        case #selector(toggleFavorite):
+            item.title = model.isFavorite ? model.strings.favoriteRemove : model.strings.favoriteAdd
+            return hasCard
+        case #selector(revealAnswer):
+            return hasCard && !session.isRevealed
+        case #selector(chooseMissed):
+            return hasCard && session.isRevealed && session.offersMissed
+        case #selector(choosePrimary):
+            item.title = model.title(of: .primary)
+            return hasCard && session.isRevealed
+        case #selector(chooseSecondary):
+            item.title = model.title(of: .secondary)
+            return hasCard && session.isRevealed
+        case #selector(skipCard):
+            return hasCard && session.offersSkip && !session.isRevealed
+        case #selector(speakWord):
+            return isStudying && model.chineseOnShow != nil && !model.isMuted
+        case #selector(lookUpWord), #selector(copy(_:)):
+            return isStudying && model.chineseOnShow != nil
+        case #selector(restartSession):
+            return isStudying
+        default: break
+        }
+        return true
+    }
 
     // MARK: Search and filters
 
     private var isSearching: Bool { searchItem.searchField.currentEditor() != nil }
 
     @objc func beginSearch(_ sender: Any?) {
-        if case .study = model.screen {} else { model.show(.study(model.session.view)) }
+        if !isStudying { model.show(.study(model.session.view)) }
+        // The learner may have taken it off the toolbar.
+        if let toolbar = window?.toolbar, !toolbar.items.contains(searchItem) {
+            toolbar.insertItem(withItemIdentifier: searchItem.itemIdentifier, at: toolbar.items.count)
+        }
         searchItem.beginSearchInteraction()
     }
 
@@ -289,14 +380,16 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        toolbarDefaultItemIdentifiers(toolbar)
+        toolbarDefaultItemIdentifiers(toolbar) + [.space]
     }
 
     func toolbar(
         _ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
         willBeInsertedIntoToolbar flag: Bool
     ) -> NSToolbarItem? {
-        [muteItem, favoriteItem, filterItem, searchItem].first { $0.itemIdentifier == identifier }
+        let item = [muteItem, favoriteItem, filterItem, searchItem].first { $0.itemIdentifier == identifier }
+        // The customization sheet shows copies.
+        return flag ? item : item?.copy() as? NSToolbarItem
     }
 }
 
@@ -322,30 +415,15 @@ extension Screen {
     }
 }
 
-/// Lets a menu item run a closure. The item keeps it alive.
-private final class MenuAction: NSObject {
-    private let perform: () -> Void
-
-    private init(_ perform: @escaping () -> Void) { self.perform = perform }
-
-    static func item(_ title: String, perform: @escaping () -> Void) -> NSMenuItem {
-        let action = MenuAction(perform)
-        let item = NSMenuItem(title: title, action: #selector(run), keyEquivalent: "")
-        item.target = action
-        item.representedObject = action
-        return item
-    }
-
-    @objc private func run() { perform() }
-}
-
 /// The part beside the sidebar. Shows one view at a time, below the toolbar.
 private final class ContentViewController: NSViewController {
     override func loadView() { view = NSView() }
 
+    func clear() { view.subviews.forEach { $0.removeFromSuperview() } }
+
     func show(_ screen: NSView) {
         guard screen.superview !== view else { return }
-        view.subviews.forEach { $0.removeFromSuperview() }
+        clear()
         screen.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(screen)
         NSLayoutConstraint.activate([

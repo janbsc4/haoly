@@ -70,6 +70,31 @@ public struct LearnerState: Codable, Equatable, Sendable {
         unsynced.progress.insert(unit.key)
     }
 
+    /// What is saved about one unit, kept to take a later answer back.
+    public struct SavedAnswer: Sendable {
+        public let unitKey: String
+        fileprivate let entry: ProgressEntry?
+        fileprivate let isUnsynced: Bool
+    }
+
+    public func savedAnswer(_ unitKey: String) -> SavedAnswer {
+        SavedAnswer(unitKey: unitKey, entry: progress[unitKey], isUnsynced: unsynced.progress.contains(unitKey))
+    }
+
+    /// Puts back exactly what was saved, dates included, so a review that was due is due again.
+    ///
+    /// An answer that already reached the account stays there until the card is answered
+    /// again. That comes next, because undoing shows the card; the older answer is not
+    /// sent, since the database refuses anything older than what it has.
+    public mutating func restore(_ saved: SavedAnswer) {
+        progress[saved.unitKey] = saved.entry
+        if saved.isUnsynced {
+            unsynced.progress.insert(saved.unitKey)
+        } else {
+            unsynced.progress.remove(saved.unitKey)
+        }
+    }
+
     public mutating func toggleFavorite(_ card: Card, now: Int) {
         favorites[card.id] = FavoriteEntry(
             cardId: card.id,

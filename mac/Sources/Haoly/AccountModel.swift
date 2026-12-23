@@ -15,7 +15,7 @@ final class AccountModel {
 
     @ObservationIgnored let client: AccountClient?
     @ObservationIgnored private let backend: Backend?
-    @ObservationIgnored private let study: StudyModel
+    @ObservationIgnored private let study: Learner
     @ObservationIgnored private let directory: URL?
     @ObservationIgnored private let google = GoogleSignIn()
     @ObservationIgnored private let connection = NWPathMonitor()
@@ -23,7 +23,7 @@ final class AccountModel {
     @ObservationIgnored private var refreshing: Task<Void, Never>?
 
     /// Without a directory there are no accounts, for measuring and for pictures.
-    init(study: StudyModel, backend: Backend?, directory: URL?) {
+    init(study: Learner, backend: Backend?, directory: URL?) {
         self.study = study
         let backend = directory == nil ? nil : backend
         self.backend = backend

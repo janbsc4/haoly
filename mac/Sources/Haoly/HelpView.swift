@@ -2,7 +2,7 @@ import HaolyCore
 import SwiftUI
 
 struct HelpView: View {
-    let model: StudyModel
+    let model: Learner
 
     var body: some View {
         let help = model.strings.help

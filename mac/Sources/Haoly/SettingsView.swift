@@ -2,7 +2,7 @@ import HaolyCore
 import SwiftUI
 
 struct SettingsView: View {
-    @Bindable var model: StudyModel
+    @Bindable var model: Learner
     let account: AccountModel
     @ViewState private var reminders = Reminders()
     @ViewState private var voices: [SpeechEngine.Voice] = []

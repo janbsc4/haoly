@@ -107,7 +107,7 @@ struct OpenPackView: View {
         isOpen = true
         Task {
             if !reduceMotion { try? await Task.sleep(for: .seconds(PackEnvelope.openingDuration)) }
-            model.open(pack)
+            model.learner.open(pack)
             isDone = true
         }
     }

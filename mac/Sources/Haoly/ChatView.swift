@@ -4,11 +4,13 @@ import SwiftUI
 /// Talking with Léi, using the words the learner studies.
 struct ChatView: View {
     @Bindable var model: ChatModel
+    /// The window it is in.
+    let study: StudyModel
     @FocusState private var isWriting: Bool
     @ViewState private var isClearing = false
     @ViewState private var note: String?
 
-    private var copy: ChatStrings { model.app.strings.chat }
+    private var copy: ChatStrings { model.learner.strings.chat }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,8 +27,8 @@ struct ChatView: View {
             model.open()
             isWriting = true
         }
-        .onChange(of: model.app.locale) { model.open() }
-        .onChange(of: model.app.uid) { model.open() }
+        .onChange(of: model.learner.locale) { model.open() }
+        .onChange(of: model.learner.uid) { model.open() }
     }
 
     // MARK: Header
@@ -50,7 +52,7 @@ struct ChatView: View {
                 if !practiced.isEmpty {
                     Menu(copy.recap) {
                         ForEach(practiced) { card in
-                            Button("\(card.word.hanzi.text)  \(card.word.pinyin.text)") { model.app.review(card) }
+                            Button("\(card.word.hanzi.text)  \(card.word.pinyin.text)") { study.review(card) }
                         }
                     }
                 }
@@ -69,7 +71,7 @@ struct ChatView: View {
         .padding(.horizontal, 28)
         .padding(.vertical, 12)
         .confirmationDialog(
-            model.app.locale.text("¿Borrar esta conversación?", "Delete this conversation?"), isPresented: $isClearing
+            model.learner.locale.text("¿Borrar esta conversación?", "Delete this conversation?"), isPresented: $isClearing
         ) {
             Button(copy.clear, role: .destructive) { model.startOver() }
             Button(copy.cancel, role: .cancel) {}
@@ -129,8 +131,8 @@ struct ChatView: View {
                 .disabled(model.isBusy || model.isOutOfMessages)
             VStack(spacing: 8) {
                 if model.isGuest { Text(copy.guestIntro) }
-                if model.app.state.progress.isEmpty { Text(copy.emptyProgress) }
-                Text(model.app.locale.text(
+                if model.learner.state.progress.isEmpty { Text(copy.emptyProgress) }
+                Text(model.learner.locale.text(
                     "Tus mensajes y el material de aprendizaje seleccionado se envían a nuestro proveedor de IA. El historial se guarda en este Mac. La IA puede equivocarse; el chat no cambia el progreso de tus tarjetas.",
                     "Your messages and selected learning material are sent to our AI provider. History stays on this Mac. AI corrections can be wrong; chat does not change your card progress."
                 ))
@@ -281,6 +283,13 @@ private struct TurnView: View {
 
     @ViewBuilder private func reply(_ line: ChatReply.Line) -> some View {
         ChineseLine(text: model.pinyin.text(line.chinese, line.pinyin), showsPinyin: showsPinyin)
+            .contextMenu {
+                Button(copy.listen) { model.learner.speak(line.chinese) }.disabled(model.learner.isMuted)
+                Button(model.learner.locale.text("Copiar", "Copy")) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(line.chinese, forType: .string)
+                }
+            }
         if !line.feedback.isEmpty, line.naturalness == nil {
             VStack(alignment: .leading, spacing: 2) {
                 Text(copy.correction).font(.headline)
@@ -288,9 +297,9 @@ private struct TurnView: View {
             }
         }
         HStack(spacing: 8) {
-            Button { model.app.speak(line.chinese) } label: { Image(systemName: "speaker.wave.2.fill") }
-                .disabled(model.app.isMuted)
-                .help(model.app.isMuted ? copy.speechMuted : copy.listen)
+            Button { model.learner.speak(line.chinese) } label: { Image(systemName: "speaker.wave.2.fill") }
+                .disabled(model.learner.isMuted)
+                .help(model.learner.isMuted ? copy.speechMuted : copy.listen)
                 .accessibilityLabel(copy.listen)
             Button("Pinyin") { showsPinyin.toggle() }.help(showsPinyin ? copy.hidePinyin : copy.showPinyin)
             Button(copy.meaning) { aid = aid == .meaning ? nil : .meaning }

@@ -28,7 +28,7 @@ struct ListenView: View {
 
                 if model.app.isMuted {
                     message(copy.muted, button: copy.unmute) {
-                        model.app.isMuted = false
+                        model.app.learner.isMuted = false
                         model.play()
                     }
                 } else if model.session.rounds.isEmpty {
@@ -51,11 +51,11 @@ struct ListenView: View {
         .onKeyPress(phases: .down, action: press)
         .task {
             hasKeyboard = true
-            hasVoice = await !model.app.voices().isEmpty
+            hasVoice = await !model.app.learner.voices().isEmpty
         }
         // A new language needs new options.
         .onChange(of: model.app.locale) { model.start(model.session.kind) }
-        .onDisappear { model.app.stopSpeaking() }
+        .onDisappear { model.stop() }
     }
 
     private func press(_ press: KeyPress) -> KeyPress.Result {
@@ -304,10 +304,10 @@ private struct DrillSummary: View {
                 VStack(spacing: 0) {
                     ForEach(session.missed, id: \.card.id) { item in
                         HStack(spacing: 14) {
-                            Button { model.app.speak(item.hanzi) } label: { Image(systemName: "speaker.wave.2.fill") }
+                            Button { model.app.learner.speak(item.hanzi) } label: { Image(systemName: "speaker.wave.2.fill") }
                                 .buttonStyle(.borderless)
                                 .accessibilityLabel("\(copy.play): \(item.hanzi)")
-                            Text(item.hanzi).font(Font(Theme.hanziFont(22)))
+                            Text(item.hanzi).font(Font(Theme.hanziFont(22))).textSelection(.enabled)
                             Text(item.pinyin).foregroundStyle(Color(nsColor: Theme.cinnabarDark))
                             Spacer()
                             Text(item.card.meaning[model.app.locale].text).multilineTextAlignment(.trailing)

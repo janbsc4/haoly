@@ -8,6 +8,7 @@ final class ListenModel {
     let app: StudyModel
     private(set) var session: DrillSession
     @ObservationIgnored private let drills: DrillMaker
+    @ObservationIgnored private var playing = 0
 
     init(app: StudyModel) {
         self.app = app
@@ -23,8 +24,10 @@ final class ListenModel {
     }
 
     func play(slowly: Bool = false) {
-        if let item = session.current?.item { app.speak(item.hanzi, slowly: slowly) }
+        if let item = session.current?.item { playing = app.learner.speak(item.hanzi, slowly: slowly) }
     }
+
+    func stop() { app.learner.stopSpeaking(playing) }
 
     func pick(_ tone: Tone) { answer { $0.pick(tone) } }
     func choose(_ option: Int) { answer { $0.choose(option) } }

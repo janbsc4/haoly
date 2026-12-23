@@ -18,13 +18,13 @@ enum HaolyApp {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let model: StudyModel
+    private let learner: Learner
     private let account: AccountModel
     /// Where everything is saved, or nil when nothing should be.
     private let directory: URL?
     private let measurement: Measurement?
     private let tour: Tour?
-    private var main: MainWindowController?
+    private(set) lazy var windows = makeWindows()
     private var settings: NSWindow?
     private var help: NSWindow?
     private let updater = Updater()
@@ -34,17 +34,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let pictures = UserDefaults.standard.string(forKey: "tour").map { URL(filePath: $0) }
         let isRealUse = report == nil && pictures == nil
         let directory = isRealUse ? URL.applicationSupportDirectory.appending(path: "Haoly") : nil
-        let model = StudyModel(
+        let learner = Learner(
             library: Content.library, directory: directory,
             uid: directory.flatMap(AccountModel.savedAccount)?.uid
         )
         self.directory = directory
-        self.model = model
+        self.learner = learner
         // The pictures show the sign-in sheet and a conversation, from a folder of their own.
         let accounts = pictures == nil ? directory : Tour.folder
-        account = AccountModel(study: model, backend: Content.backend, directory: accounts)
-        measurement = report.map { Measurement(model: model, report: $0) }
-        tour = pictures.map { [account] in Tour(model: model, account: account, directory: $0) }
+        account = AccountModel(study: learner, backend: Content.backend, directory: accounts)
+        measurement = report.map { Measurement(library: learner.library, report: $0) }
+        tour = pictures.map { [account] in Tour(learner: learner, account: account, directory: $0) }
         super.init()
     }
 
@@ -55,17 +55,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // A measuring run resizes the window, which must not become the learner's size.
-        let main = MainWindowController(
-            model: model, account: account,
-            chat: { [model, account, directory, tour] in
-                let folder = tour == nil ? directory : Tour.folder
-                return ChatModel(app: model, account: account, backend: Content.backend, directory: folder)
-            },
-            remembersFrame: directory != nil
-        )
-        main.showWindow(nil)
-        self.main = main
+        // macOS may have brought back the windows of last time by now.
+        if windows.isEmpty { windows.open() }
+        measurement?.model = windows.front?.model
         if directory != nil {
             account.start()
             Task(priority: .utility) {
@@ -75,10 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 updater.start()
             }
         }
-        guard let tour, let window = main.window else { return }
+        guard let tour, let main = windows.front else { return }
         Task {
             do {
-                try await tour.run(window)
+                try await tour.run(main)
             } catch {
                 fatalError("The tour failed: \(error)")
             }
@@ -88,20 +80,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ notification: Notification) { account.refresh() }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        main?.showWindow(nil)
-        return false
+        // Minimized windows come back by themselves.
+        if windows.isEmpty { windows.open() }
+        return !hasVisibleWindows
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        for screen in Screen.all {
+            menu.addItem(MenuAction.item(screen.title(learner.strings)) { [windows] in
+                NSApp.activate()
+                windows.show(screen)
+            })
+        }
+        menu.addItem(.separator())
+        menu.addItem(MenuAction.item(learner.locale.text("Nueva ventana", "New Window")) { [windows] in
+            NSApp.activate()
+            windows.open()
+        })
+        return menu
+    }
+
+    // MARK: Menu items that work without a window
+
+    @objc func newWindow(_ sender: Any?) { windows.open() }
+    @objc func newWindowForTab(_ sender: Any?) { windows.open() }
+    @objc func openScreen(_ sender: NSMenuItem) { windows.show(Screen.all[sender.tag]) }
+    @objc func openScreenInNewWindow(_ sender: NSMenuItem) { windows.open(Screen.all[sender.tag]) }
+    @objc func closeAllWindows(_ sender: Any?) { NSApp.windows.filter(\.isVisible).forEach { $0.performClose(sender) } }
+
+    // MARK: Other windows
 
     func applicationWillTerminate(_ notification: Notification) {
-        model.finishSaving()
+        learner.finishSaving()
     }
 
     @objc func showSettings(_ sender: Any?) {
-        let window = settings ?? panel(SettingsView(model: model, account: account), styleMask: [.titled, .closable])
+        let window = settings ?? panel(SettingsView(model: learner, account: account), styleMask: [.titled, .closable])
         settings = window
-        window.title = MainMenu.settingsTitle(model.locale)
+        window.title = MainMenu.settingsTitle(learner.locale)
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -109,14 +128,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Not `showHelp`: NSApplication has its own, which answers first and only says that there is no help.
     @objc func showHaolyHelp(_ sender: Any?) {
-        let window = help ?? panel(HelpView(model: model), styleMask: [.titled, .closable, .resizable])
+        let window = help ?? panel(HelpView(model: learner), styleMask: [.titled, .closable, .resizable])
         if help == nil {
             window.setContentSize(NSSize(width: 520, height: 640))
             window.center()
         }
         help = window
-        window.title = model.strings.help.title
+        window.title = learner.strings.help.title
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// A measuring run resizes the window, which must not become the learner's size.
+    private func makeWindows() -> Windows {
+        Windows(learner: learner, account: account, remembers: directory != nil) { [learner, account, directory, tour] in
+            let folder = tour == nil ? directory : Tour.folder
+            return ChatModel(learner: learner, account: account, backend: Content.backend, directory: folder)
+        }
     }
 
     /// Kept after closing, so that it opens again where it was.

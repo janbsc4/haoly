@@ -24,15 +24,17 @@ final class Measurement {
 
     private static let flips = 40
 
-    private let model: StudyModel
+    /// The window to measure, once it is open.
+    var model: StudyModel?
+    private let library: Library
     private let file: URL
     private var report = Report()
     private var observer: CFRunLoopObserver?
     private var onCommit: (() -> Void)?
     private var frames: [(at: CFTimeInterval, interval: CFTimeInterval)] = []
 
-    init(model: StudyModel, report: URL) {
-        self.model = model
+    init(library: Library, report: URL) {
+        self.library = library
         file = report
     }
 
@@ -54,13 +56,13 @@ final class Measurement {
     }
 
     private func checkFirstCard() {
-        guard let card = Self.cardView(), card.window?.isVisible == true, card.visibleFace.content != nil else { return }
+        guard let model, let card = Self.cardView(), card.window?.isVisible == true, card.visibleFace.content != nil else { return }
         onCommit = nil
         report.launchToFirstCardMs = Self.millisecondsSinceProcessStart()
-        Task { await run(card) }
+        Task { await run(card, model) }
     }
 
-    private func run(_ card: StudyCardView) async {
+    private func run(_ card: StudyCardView, _ model: StudyModel) async {
         card.alwaysFlips = true
         try? await Task.sleep(for: .seconds(1))
         let link = card.displayLink(target: self, selector: #selector(frame))
@@ -85,7 +87,7 @@ final class Measurement {
         report.displayHz = (frames.last.map { 1 / $0.interval } ?? 0).rounded()
         report.revealMainThreadMs = Self.summary(reveals)
         report.nextCardMainThreadMs = Self.summary(answers)
-        report.prepareFaceMainThreadMs = Self.summary(await preparations(card))
+        report.prepareFaceMainThreadMs = Self.summary(await preparations(card, model.locale))
         report.memoryMB = Self.memoryFootprintMB()
 
         let before = Self.processorSeconds()
@@ -120,12 +122,12 @@ final class Measurement {
         return (CACurrentMediaTime() - start) * 1000
     }
 
-    private func preparations(_ card: StudyCardView) async -> [Double] {
+    private func preparations(_ card: StudyCardView, _ locale: AppLocale) async -> [Double] {
         var times: [Double] = []
         for face in offscreenFaces(in: card) {
-            for unit in StudyRules.createStudyUnits(model.library.cards).prefix(Self.flips) {
+            for unit in StudyRules.createStudyUnits(library.cards).prefix(Self.flips) {
                 times.append(await timeToCommit {
-                    face.show(content(unit, locale: model.locale), in: card.bounds)
+                    face.show(content(unit, locale: locale), in: card.bounds)
                 })
                 try? await Task.sleep(for: .milliseconds(50))
             }
@@ -147,7 +149,7 @@ final class Measurement {
     private func content(_ unit: StudyUnit, locale: AppLocale) -> CardContent {
         CardContent(
             presentation: -1, unit: unit, packTitle: "", isReview: false, locale: locale,
-            strings: model.library.strings[locale], showsPromptPinyin: true, isMuted: false
+            strings: library.strings[locale], showsPromptPinyin: true, isMuted: false
         )
     }
 
@@ -161,7 +163,7 @@ final class Measurement {
         let size = card.bounds.size
         let faces = offscreenFaces(in: card)
         return AppLocale.allCases.flatMap { locale in
-            StudyRules.createStudyUnits(model.library.cards).flatMap { unit -> [String] in
+            StudyRules.createStudyUnits(library.cards).flatMap { unit -> [String] in
                 faces.filter { !$0.fits(content(unit, locale: locale), in: size) }
                     .map { "\(unit.key) \(locale.rawValue) \($0.side)" }
             }

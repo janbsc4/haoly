@@ -6,7 +6,7 @@ import Observation
 /// the learner looks at a card.
 @Observable
 final class ChatModel {
-    let app: StudyModel
+    let learner: Learner
     let account: AccountModel
     private(set) var session = ChatSession()
     var draft = ""
@@ -25,26 +25,26 @@ final class ChatModel {
     /// Whose conversation this is, and in which language.
     @ObservationIgnored private var owner: String?
 
-    init(app: StudyModel, account: AccountModel, backend: Backend?, directory: URL?) {
-        self.app = app
+    init(learner: Learner, account: AccountModel, backend: Backend?, directory: URL?) {
+        self.learner = learner
         self.account = account
         self.directory = directory
         client = backend?.chatURL.map { ChatClient(url: $0) }
-        pinyin = app.library.pinyinReadings
+        pinyin = learner.library.pinyinReadings
         open()
     }
 
     var isAvailable: Bool { client != nil }
-    var isGuest: Bool { app.uid == nil }
+    var isGuest: Bool { learner.uid == nil }
     var isOutOfMessages: Bool { isGuest && remaining == 0 }
-    private var copy: ChatStrings { app.strings.chat }
+    private var copy: ChatStrings { learner.strings.chat }
 
     // MARK: Saving
 
     private static func prefix(_ uid: String?) -> String { "chat-\(uid ?? "guest")-" }
 
     private var file: URL? {
-        directory?.appending(path: "\(Self.prefix(app.uid))\(app.locale.rawValue).json")
+        directory?.appending(path: "\(Self.prefix(learner.uid))\(learner.locale.rawValue).json")
     }
 
     static func deleteConversations(of uid: String, in directory: URL) {
@@ -54,7 +54,7 @@ final class ChatModel {
 
     /// Reads the conversation of whoever is studying now, unless it is already open.
     func open() {
-        let owner = Self.prefix(app.uid) + app.locale.rawValue
+        let owner = Self.prefix(learner.uid) + learner.locale.rawValue
         guard owner != self.owner else { return }
         self.owner = owner
         session = file.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(ChatSession.self, from: $0) }
@@ -77,9 +77,9 @@ final class ChatModel {
 
     /// Only topics the learner has cards of, in the order of the cards.
     var topics: [Strings.Filters.Topic] {
-        let studied = Set(app.state.progress.values.map(\.cardId))
-        let topics = Set(app.library.cards.filter { studied.contains($0.id) }.map(\.topic))
-        return app.strings.filters.topics.filter { topics.contains($0.id) }
+        let studied = Set(learner.state.progress.values.map(\.cardId))
+        let topics = Set(learner.library.cards.filter { studied.contains($0.id) }.map(\.topic))
+        return learner.strings.filters.topics.filter { topics.contains($0.id) }
     }
 
     var topic: String {
@@ -89,7 +89,7 @@ final class ChatModel {
 
     var practicedCards: [Card] {
         let ids = session.practicedCardIds
-        return app.library.cards.filter { ids.contains($0.id) }
+        return learner.library.cards.filter { ids.contains($0.id) }
     }
 
     func start() { send(copy.startMessage, isShown: false) }
@@ -108,7 +108,7 @@ final class ChatModel {
         draft = ""
         let owner = owner
         let learner: ChatClient.Learner = if !isGuest, let account = account.client { .account(account) } else { .guest(Guest.id) }
-        let request = session.request(message, locale: app.locale, state: app.state, cards: app.library.cards)
+        let request = session.request(message, locale: learner.locale, state: learner.state, cards: learner.library.cards)
         Task {
             let result = await Result { try await client.send(request, as: learner) }
             isBusy = false
@@ -120,7 +120,7 @@ final class ChatModel {
                 session.add(message, response.reply)
                 save()
                 count(response.remaining)
-                if autoplays, let line = response.reply.line { app.speak(line.chinese) }
+                if autoplays, let line = response.reply.line { learner.speak(line.chinese) }
             case .failure(let error):
                 failure = (error as? ChatError)?.failure ?? .unavailable
                 if isShown, draft.isEmpty { draft = message }

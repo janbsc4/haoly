@@ -5,7 +5,7 @@ import SwiftUI
 struct SignInView: View {
     private enum Mode { case signIn, create, reset, created }
 
-    let study: StudyModel
+    let study: Learner
     let model: AccountModel
 
     @ViewState private var mode = Mode.signIn

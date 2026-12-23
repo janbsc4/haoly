@@ -83,6 +83,40 @@ private struct Learner {
         }
     }
 
+    @Test func anAnswerCanBeTakenBackAndGivenAgain() throws {
+        var learner = try Learner()
+        learner.answer(.missed)
+        let unit = try #require(learner.session.current)
+        let (session, state) = (learner.session, learner.state)
+        let saved = learner.state.savedAnswer(unit.key)
+
+        learner.answer(.secondary)
+        let answered = learner.state.savedAnswer(unit.key)
+        #expect(learner.state.progress[unit.key]?.status == .known)
+
+        learner.state.restore(saved)
+        learner.session = session
+        #expect(learner.state == state)
+        #expect(learner.session.current?.key == unit.key)
+
+        learner.state.restore(answered)
+        #expect(learner.state.progress[unit.key]?.status == .known)
+        #expect(!learner.state.isSynced)
+    }
+
+    @Test func takingBackAReviewKeepsItDue() throws {
+        let reviewed = now - 60 * day
+        var learner = try Learner { state, units in
+            state.record(units[0], status: .known, outcome: nil, now: reviewed)
+        }
+        let key = learner.units[0].key
+        let saved = learner.state.savedAnswer(key)
+        learner.state.record(learner.units[0], status: .learning, outcome: .missed, now: now)
+        learner.state.restore(saved)
+        #expect(learner.state.progress[key]?.clientUpdatedAt == reviewed)
+        #expect(learner.state.progress[key]?.status == .known)
+    }
+
     @Test func skippingEveryCardEndsTheSessionWithoutProgress() throws {
         var learner = try Learner()
         for _ in 0..<51 { learner.session.skip(learner.state) }

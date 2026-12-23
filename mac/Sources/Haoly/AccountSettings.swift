@@ -5,7 +5,7 @@ import SwiftUI
 struct AccountSettings: View {
     private enum Dialog { case password, delete }
 
-    let study: StudyModel
+    let study: Learner
     let model: AccountModel
 
     @ViewState private var dialog: Dialog?

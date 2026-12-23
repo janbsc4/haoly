@@ -13,6 +13,9 @@ final class StudyCardView: NSView {
     var onSpeak: (() -> Void)?
     /// The / key, as on the web.
     var onSearch: (() -> Void)?
+    /// The word to look up or copy, or nil while it would give the answer away.
+    var chineseOnShow: (() -> String?)?
+    var makeMenu: (() -> NSMenu)?
 
     private struct Sides {
         let front, back: CardFaceView
@@ -204,4 +207,18 @@ final class StudyCardView: NSView {
     }
 
     @objc private func speak() { onSpeak?() }
+
+    override func menu(for event: NSEvent) -> NSMenu? { makeMenu?() }
+
+    /// A force click, or a tap with three fingers.
+    override func quickLook(with event: NSEvent) {
+        lookUp(at: convert(event.locationInWindow, from: nil))
+    }
+
+    /// Shows the word in the system's dictionaries.
+    func lookUp(at point: NSPoint? = nil) {
+        guard let word = chineseOnShow?() else { return }
+        let text = NSAttributedString(string: word, attributes: [.font: Theme.hanziFont(40), .foregroundColor: Theme.ink])
+        showDefinition(for: text, at: point ?? NSPoint(x: bounds.midX, y: bounds.midY))
+    }
 }

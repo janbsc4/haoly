@@ -2,13 +2,20 @@ import AppKit
 import HaolyCore
 
 /// The list of screens, with how many cards each study view offers.
-final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
+final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
+    enum Place { case window, tab }
+
     var onSelect: ((Screen) -> Void)?
+    /// `wasJustSelected` tells that the first click of a double-click had already opened the screen here.
+    var onOpen: ((_ screen: Screen, _ place: Place, _ wasJustSelected: Bool) -> Void)?
     var onAccount: (() -> Void)?
 
     private let table = NSTableView()
     private let accountButton = NSButton()
     private var shownAccount: [String] = []
+    private var shownLocale = AppLocale.en
+    /// When a click last chose another screen.
+    private var selectedAt: TimeInterval = 0
     private let rows = Screen.all.map { SidebarRowView($0) }
 
     override func loadView() {
@@ -20,6 +27,10 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         table.delegate = self
         // The card keeps the keyboard, so Space always answers it. The menu has a shortcut for each screen.
         table.refusesFirstResponder = true
+        table.target = self
+        table.doubleAction = #selector(openClickedRow)
+        table.menu = NSMenu()
+        table.menu?.delegate = self
 
         let scroll = NSScrollView()
         scroll.documentView = table
@@ -74,8 +85,9 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         accountButton.isHidden = false
     }
 
-    func show(_ screen: Screen, counts: [StudyView: Int], strings: Strings) {
+    func show(_ screen: Screen, counts: [StudyView: Int], strings: Strings, locale: AppLocale) {
         loadViewIfNeeded()
+        shownLocale = locale
         for row in rows {
             let count: Int? = if case .study(let view) = row.screen { counts[view] } else { nil }
             row.show(row.screen.title(strings), count: count)
@@ -90,7 +102,28 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? { rows[row] }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
-        if rows.indices.contains(table.selectedRow) { onSelect?(rows[table.selectedRow].screen) }
+        guard rows.indices.contains(table.selectedRow) else { return }
+        selectedAt = NSApp.currentEvent?.timestamp ?? 0
+        onSelect?(rows[table.selectedRow].screen)
+    }
+
+    // MARK: Windows of their own
+
+    @objc private func openClickedRow() {
+        guard let event = NSApp.currentEvent, rows.indices.contains(table.clickedRow) else { return }
+        onOpen?(rows[table.clickedRow].screen, .window, event.timestamp - selectedAt < NSEvent.doubleClickInterval)
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        guard rows.indices.contains(table.clickedRow) else { return }
+        let screen = rows[table.clickedRow].screen
+        menu.addItem(MenuAction.item(shownLocale.text("Abrir en una ventana nueva", "Open in New Window")) { [weak self] in
+            self?.onOpen?(screen, .window, false)
+        })
+        menu.addItem(MenuAction.item(shownLocale.text("Abrir en una pestaña nueva", "Open in New Tab")) { [weak self] in
+            self?.onOpen?(screen, .tab, false)
+        })
     }
 }
 
