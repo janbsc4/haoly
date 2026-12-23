@@ -11,8 +11,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     var onAccount: (() -> Void)?
 
     private let table = NSTableView()
-    private let accountButton = NSButton()
-    private var shownAccount: [String] = []
+    private let accountButton = AccountButton()
     private var shownLocale = AppLocale.en
     /// When a click last chose another screen.
     private var selectedAt: TimeInterval = 0
@@ -38,18 +37,9 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
 
-        accountButton.isBordered = false
         accountButton.isHidden = true
-        accountButton.alignment = .left
-        accountButton.imagePosition = .imageLeading
-        accountButton.imageHugsTitle = true
-        accountButton.image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 20, weight: .regular))
-        accountButton.contentTintColor = Theme.primary
-        accountButton.refusesFirstResponder = true
         accountButton.target = self
         accountButton.action = #selector(openAccount)
-        accountButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         view = NSView()
         for part in [scroll, accountButton] {
@@ -61,9 +51,10 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: accountButton.topAnchor, constant: -8),
-            accountButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 18),
-            accountButton.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -14),
-            accountButton.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16),
+            // As far from the edges as the highlight of a selected row.
+            accountButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10),
+            accountButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
+            accountButton.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -10),
         ])
     }
 
@@ -71,17 +62,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
 
     /// Who is studying, and whether their progress has reached their account.
     func showAccount(_ name: String, status: String) {
-        guard shownAccount != [name, status] else { return }
-        shownAccount = [name, status]
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byTruncatingTail
-        let title = NSMutableAttributedString(string: name, attributes: [
-            .font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: Theme.ink, .paragraphStyle: paragraph,
-        ])
-        title.append(NSAttributedString(string: "\n\(status)", attributes: [
-            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: Theme.muted, .paragraphStyle: paragraph,
-        ]))
-        accountButton.attributedTitle = title
+        accountButton.show(name, status: status)
         accountButton.isHidden = false
     }
 
@@ -155,7 +136,7 @@ private final class SidebarRowView: NSTableCellView {
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
             icon.widthAnchor.constraint(equalToConstant: 20),
-            title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
+            title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
             count.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: 6),
             count.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
         ])
@@ -169,4 +150,70 @@ private final class SidebarRowView: NSTableCellView {
         let label = number.map(String.init) ?? ""
         if count.stringValue != label { count.stringValue = label }
     }
+}
+
+/// Who is studying, as a row of its own that lights up under the pointer.
+private final class AccountButton: NSButton {
+    private let name = NSTextField(labelWithString: "")
+    private let status = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(frame: .zero)
+        title = ""
+        isBordered = false
+        refusesFirstResponder = true
+        wantsLayer = true
+        layer?.cornerRadius = 10
+        layer?.cornerCurve = .continuous
+
+        let image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: nil) ?? NSImage()
+        let icon = NSImageView(image: image)
+        icon.symbolConfiguration = .init(pointSize: 24, weight: .light)
+        icon.contentTintColor = Theme.primary
+        icon.setContentHuggingPriority(.required, for: .horizontal)
+        for (label, font, color) in [
+            (name, NSFont.systemFont(ofSize: 13, weight: .medium), Theme.ink), (status, .systemFont(ofSize: 11), Theme.muted),
+        ] {
+            label.font = font
+            label.textColor = color
+            label.lineBreakMode = .byTruncatingTail
+            label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        }
+
+        let words = NSStackView(views: [name, status])
+        words.orientation = .vertical
+        words.alignment = .leading
+        words.spacing = 3
+        let row = NSStackView(views: [icon, words])
+        row.spacing = 12
+        row.edgeInsets = NSEdgeInsets(top: 10, left: 8, bottom: 10, right: 8)
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        NSLayoutConstraint.activate([
+            row.topAnchor.constraint(equalTo: topAnchor),
+            row.bottomAnchor.constraint(equalTo: bottomAnchor),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor),
+            row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+        ])
+        addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self
+        ))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Not used from a nib") }
+
+    func show(_ name: String, status: String) {
+        guard self.name.stringValue != name || self.status.stringValue != status else { return }
+        self.name.stringValue = name
+        self.status.stringValue = status
+        toolTip = name
+        setAccessibilityLabel("\(name), \(status)")
+    }
+
+    /// The labels are only drawing; the whole row is the button.
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+
+    override func mouseEntered(with event: NSEvent) { layer?.backgroundColor = Theme.ink.withAlphaComponent(0.06).cgColor }
+    override func mouseExited(with event: NSEvent) { layer?.backgroundColor = nil }
 }
