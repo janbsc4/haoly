@@ -4,14 +4,18 @@ import HaolyCore
 /// The menu bar. Actions without a target go to whoever answers them: the
 /// window, its controller or the app delegate.
 enum MainMenu {
+    private static var shown: NSMenu?
+
     /// A new language only changes the titles: macOS adds its own items, such as those
     /// for tabs, once.
     static func show(_ strings: Strings, locale: AppLocale) {
         let bar = make(strings, locale: locale)
-        if let shown = NSApp.mainMenu {
+        // Not whether there is a menu bar: macOS starts with one of its own.
+        if let shown {
             translate(shown, like: bar)
             return
         }
+        shown = bar
         NSApp.servicesMenu = bar.items.first?.submenu?.items.first { $0.submenu != nil }?.submenu
         NSApp.windowsMenu = bar.items.dropLast().last?.submenu
         NSApp.helpMenu = bar.items.last?.submenu

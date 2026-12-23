@@ -316,11 +316,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private var isSearching: Bool { searchItem.searchField.currentEditor() != nil }
 
     @objc func beginSearch(_ sender: Any?) {
-        if !isStudying { model.show(.study(model.session.view)) }
+        if !isStudying {
+            model.show(.study(model.session.view))
+            showCurrentState()
+        }
         // The learner may have taken it off the toolbar.
         if let toolbar = window?.toolbar, !toolbar.items.contains(searchItem) {
             toolbar.insertItem(withItemIdentifier: searchItem.itemIdentifier, at: toolbar.items.count)
         }
+        // An item that was not showing gets its place in the window with the next layout.
+        window?.layoutIfNeeded()
         searchItem.beginSearchInteraction()
     }
 
