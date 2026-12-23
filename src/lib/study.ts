@@ -104,7 +104,7 @@ export function progressForStudyUnits(
   return { ...progress, ...canonicalProgressForCards(cards, progress) };
 }
 
-function normalizeSearch(value: string, locale: Locale): string {
+export function normalizeSearch(value: string, locale: Locale): string {
   return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -112,17 +112,8 @@ function normalizeSearch(value: string, locale: Locale): string {
     .trim();
 }
 
-export function matchesFilters(
-  card: Flashcard,
-  filters: Filters,
-  locale: Locale,
-): boolean {
-  if (filters.topic !== "all" && card.tema !== filters.topic) return false;
-  if (filters.type !== "all" && card.tipo !== filters.type) return false;
-
-  const query = normalizeSearch(filters.query, locale);
-  if (!query) return true;
-
+/** Everything a search looks at on a card. */
+export function searchText(card: Flashcard, locale: Locale): string {
   const content = localizedCardContent(card, locale);
   return normalizeSearch(
     [
@@ -138,7 +129,19 @@ export function matchesFilters(
       messages[locale].cardTypes[card.tipo],
     ].join(" "),
     locale,
-  ).includes(query);
+  );
+}
+
+export function matchesFilters(
+  card: Flashcard,
+  filters: Filters,
+  locale: Locale,
+): boolean {
+  if (filters.topic !== "all" && card.tema !== filters.topic) return false;
+  if (filters.type !== "all" && card.tipo !== filters.type) return false;
+
+  const query = normalizeSearch(filters.query, locale);
+  return !query || searchText(card, locale).includes(query);
 }
 
 export function unitBelongsToView(

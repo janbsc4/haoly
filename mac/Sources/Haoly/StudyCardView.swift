@@ -11,6 +11,8 @@ final class StudyCardView: NSView {
 
     var onKey: ((Key) -> Void)?
     var onSpeak: (() -> Void)?
+    /// The / key, as on the web.
+    var onSearch: (() -> Void)?
 
     private struct Sides {
         let front, back: CardFaceView
@@ -89,7 +91,8 @@ final class StudyCardView: NSView {
             // Only does what `prepare` has not done.
             upcoming.show(content, in: bounds)
             swap(&shown, &upcoming)
-            window?.makeFirstResponder(self)
+            // Searching changes the card while the learner types.
+            if !(window?.firstResponder is NSText) { window?.makeFirstResponder(self) }
         } else if previous?.looksDifferent(from: content) == true {
             shown.show(content, in: bounds)
         }
@@ -181,6 +184,11 @@ final class StudyCardView: NSView {
     // MARK: Input
 
     override func keyDown(with event: NSEvent) {
+        // Shift types the slash on some keyboards.
+        if event.characters == "/", event.modifierFlags.isDisjoint(with: [.command, .option, .control]) {
+            onSearch?()
+            return
+        }
         let key: Key? = switch event.charactersIgnoringModifiers {
         case " ": .space
         case "1": .one

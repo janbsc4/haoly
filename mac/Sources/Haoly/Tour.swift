@@ -1,0 +1,76 @@
+import AppKit
+import HaolyCore
+
+/// Saves a picture of every screen, to look at after a change, then quits:
+///
+///     open -n mac/build/Haoly.app --args -tour /tmp/haoly -muted YES
+///
+/// It starts from an empty state and saves nothing. The app draws itself, so
+/// this needs no permission to record the screen.
+final class Tour {
+    private let model: StudyModel
+    private let directory: URL
+
+    init(model: StudyModel, directory: URL) {
+        self.model = model
+        self.directory = directory
+    }
+
+    func run(_ window: NSWindow) async throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for locale in AppLocale.allCases {
+            model.locale = locale
+            try await visitEveryScreen(window, locale.rawValue)
+        }
+        NSApp.terminate(nil)
+    }
+
+    private func visitEveryScreen(_ window: NSWindow, _ prefix: String) async throws {
+        model.show(.study(.study))
+        // 火 has a picture.
+        model.apply(CardFilter(query: "火"))
+        try await save(window, "\(prefix)-question")
+        model.reveal()
+        try await save(window, "\(prefix)-answer")
+        model.choose(.secondary)
+        model.toggleFavorite()
+        model.apply(CardFilter(query: "nothing like this"))
+        try await save(window, "\(prefix)-no-matches")
+        model.apply(CardFilter())
+
+        model.show(.study(.mastered))
+        model.reveal()
+        try await save(window, "\(prefix)-mastered")
+        model.choose(.primary)
+        try await save(window, "\(prefix)-mastered-done")
+        model.show(.study(.favorites))
+        model.reveal()
+        try await save(window, "\(prefix)-favorites")
+
+        model.show(.packs)
+        try await save(window, "\(prefix)-packs")
+        model.packToOpen = model.library.packs.first { !model.state.openPackIds.contains($0.id) }
+        try await save(window, "\(prefix)-pack", ofSheet: true)
+        model.packToOpen = nil
+
+        for (name, action) in [("settings", #selector(AppDelegate.showSettings)), ("help", #selector(AppDelegate.showHelp))] {
+            NSApp.sendAction(action, to: nil, from: nil)
+            try await Task.sleep(for: .milliseconds(600))
+            guard let panel = NSApp.keyWindow, panel !== window else { continue }
+            try await save(panel, "\(prefix)-\(name)")
+            panel.close()
+        }
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func save(_ window: NSWindow, _ name: String, ofSheet: Bool = false) async throws {
+        // Long enough for animations to end.
+        try await Task.sleep(for: .milliseconds(900))
+        let shown = ofSheet ? window.attachedSheet ?? window : window
+        // The frame view, so that the title bar and toolbar are in the picture.
+        guard let view = shown.contentView?.superview, let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)
+        else { return }
+        view.cacheDisplay(in: view.bounds, to: image)
+        try image.representation(using: .png, properties: [:])?.write(to: directory.appending(path: "\(name).png"))
+    }
+}

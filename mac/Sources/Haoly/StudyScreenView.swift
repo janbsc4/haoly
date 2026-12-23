@@ -52,13 +52,13 @@ final class StudyScreenView: NSView {
         sessionEnd?.removeFromSuperview()
         sessionEnd = nil
         header.show(content, session: session)
-        decisions.show(!session.isRevealed ? .question : content.isReview ? .review : .answer, strings: content.strings)
+        decisions.show(session, isMastered: session.isMastered(in: model.state), strings: content.strings)
         card.update(content, isRevealed: session.isRevealed)
     }
 
     private func showSessionEnd() {
         guard sessionEnd == nil else { return }
-        let view = NSHostingView(rootView: SessionEnd(model: model))
+        let view = hosting(SessionEndView(model: model))
         view.frame = bounds
         view.autoresizingMask = [.width, .height]
         addSubview(view)
@@ -146,29 +146,32 @@ private final class SessionHeaderView: NSView {
     }
 }
 
-/// The answer buttons. All three sets exist from the start and take turns.
+/// The answer buttons. Every set exists from the start and they take turns.
 private final class DecisionBarView: NSView {
-    enum Step: CaseIterable { case question, answer, review }
+    private enum Step: CaseIterable { case question, questionWithoutSkip, rating, keeping }
 
     static let height: CGFloat = 46
 
     private let rows: [Step: [PillButton]]
-    private var shown: (step: Step, language: String)?
+    private var shown: Step?
 
     init(model: StudyModel) {
         rows = [
             .question: [
-                PillButton { model.skip() },
+                PillButton(key: "3") { model.skip() },
                 PillButton(isMain: true) { model.reveal() },
             ],
-            .answer: [
-                PillButton { model.choose(.missed) },
-                PillButton(isMain: true) { model.choose(.primary) },
-                PillButton { model.choose(.secondary) },
+            .questionWithoutSkip: [
+                PillButton(isMain: true) { model.reveal() },
             ],
-            .review: [
+            .rating: [
+                PillButton(key: "1") { model.choose(.missed) },
                 PillButton(isMain: true) { model.choose(.primary) },
-                PillButton { model.choose(.secondary) },
+                PillButton(key: "2") { model.choose(.secondary) },
+            ],
+            .keeping: [
+                PillButton(isMain: true) { model.choose(.primary) },
+                PillButton(key: "2") { model.choose(.secondary) },
             ],
         ]
         super.init(frame: .zero)
@@ -178,25 +181,31 @@ private final class DecisionBarView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Not used from a nib") }
 
-    func show(_ step: Step, strings: Strings) {
-        if shown?.language != strings.language {
-            let titles: [Step: [(String, String)]] = [
-                .question: [(strings.skip, "3"), (strings.reveal, strings.spaceKey)],
-                .answer: [
-                    (strings.missed, "1"), (strings.recalled, strings.spaceKey), (strings.moveToMastered, "2"),
-                ],
-                .review: [(strings.stillKnown, strings.spaceKey), (strings.moveToStudy, "2")],
-            ]
-            for (step, buttons) in rows {
-                for (button, (title, key)) in zip(buttons, titles[step] ?? []) { button.setTitle(title, key: key) }
-            }
+    func show(_ session: StudySession, isMastered: Bool, strings: Strings) {
+        let step: Step = switch (session.isRevealed, session.offersMissed) {
+        case (false, _): session.offersSkip ? .question : .questionWithoutSkip
+        case (true, true): .rating
+        case (true, false): .keeping
         }
-        if shown?.step != step {
-            for (candidate, buttons) in rows {
-                for button in buttons { button.isHidden = candidate != step }
-            }
+        let primary = switch session.primary {
+        case .recalled: strings.decisions.recalled
+        case .stillKnown: strings.decisions.stillKnown
+        case .continue: strings.decisions.continue
         }
-        shown = (step, strings.language)
+        let move = isMastered ? strings.decisions.moveToStudy : strings.decisions.moveToMastered
+        let titles = switch step {
+        case .question: [strings.skip, strings.reveal]
+        case .questionWithoutSkip: [strings.reveal]
+        case .rating: [strings.decisions.missed, primary, move]
+        case .keeping: [primary, move]
+        }
+        for (button, title) in zip(rows[step] ?? [], titles) { button.setTitle(title, spaceKey: strings.spaceKey) }
+
+        guard shown != step else { return }
+        shown = step
+        for (candidate, buttons) in rows {
+            for button in buttons { button.isHidden = candidate != step }
+        }
     }
 
     override func layout() {
@@ -214,10 +223,13 @@ private final class DecisionBarView: NSView {
 /// The web app's pill button, with the key that presses it.
 private final class PillButton: NSButton {
     private let isMain: Bool
+    /// Nil for the space bar, whose name depends on the language.
+    private let key: String?
     private let perform: () -> Void
 
-    init(isMain: Bool = false, perform: @escaping () -> Void) {
+    init(isMain: Bool = false, key: String? = nil, perform: @escaping () -> Void) {
         self.isMain = isMain
+        self.key = key
         self.perform = perform
         super.init(frame: .zero)
         isBordered = false
@@ -236,12 +248,13 @@ private final class PillButton: NSButton {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Not used from a nib") }
 
-    func setTitle(_ title: String, key: String) {
+    func setTitle(_ title: String, spaceKey: String) {
+        guard accessibilityLabel() != title else { return }
         let color = isMain ? Theme.surface : Theme.primary
         let text = NSMutableAttributedString(string: title, attributes: [
             .font: NSFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: color,
         ])
-        text.append(NSAttributedString(string: "  \(key)", attributes: [
+        text.append(NSAttributedString(string: "  \(key ?? spaceKey)", attributes: [
             .font: NSFont.systemFont(ofSize: 11), .foregroundColor: color.withAlphaComponent(0.75),
         ]))
         attributedTitle = text
@@ -253,36 +266,4 @@ private final class PillButton: NSButton {
     }
 
     @objc private func press() { perform() }
-}
-
-private struct SessionEnd: View {
-    let model: StudyModel
-
-    var body: some View {
-        let strings = model.strings
-        let tally = model.session.tally
-        VStack(spacing: 14) {
-            if model.session.queue.isEmpty {
-                Text(strings.emptyTitle).font(.title2.weight(.semibold))
-                Text(strings.emptyBody).foregroundStyle(Color(nsColor: Theme.muted))
-            } else {
-                Text(strings.summaryEyebrow).foregroundStyle(Color(nsColor: Theme.muted))
-                Text(strings.summaryTitle).font(.largeTitle.weight(.semibold))
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(strings.summaryPrimary(tally.primary))
-                    Text(strings.summarySecondary(tally.secondary))
-                    if tally.reviewed > 0 { Text(strings.summaryReviewed(tally.reviewed)) }
-                    if tally.skipped > 0 { Text(strings.summarySkipped(tally.skipped)) }
-                }
-                Button(strings.summaryRestart) { model.startSession() }
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.extraLarge)
-                    .keyboardShortcut(.defaultAction)
-            }
-        }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .foregroundStyle(Color(nsColor: Theme.ink))
-        .tint(Color(nsColor: Theme.primary))
-    }
 }

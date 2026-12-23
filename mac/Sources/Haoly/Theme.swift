@@ -1,5 +1,6 @@
 import AppKit
 import HaolyCore
+import SwiftUI
 
 /// The web app's colors, from `src/styles/brand.css`.
 enum Theme {
@@ -14,6 +15,12 @@ enum Theme {
     static let cinnabarDark = color(0xA32C10)
     static let properName = color(0x75428F)
 
+    /// A color written as in CSS, such as `#df4526`.
+    static func color(_ css: String) -> NSColor {
+        guard let hex = Int(css.dropFirst(), radix: 16) else { fatalError("Not a color: \(css)") }
+        return color(hex)
+    }
+
     private static func color(_ hex: Int) -> NSColor {
         let channel = { (shift: Int) in CGFloat((hex >> shift) & 0xFF) / 255 }
         return NSColor(srgbRed: channel(16), green: channel(8), blue: channel(0), alpha: 1)
@@ -22,6 +29,49 @@ enum Theme {
     static func hanziFont(_ size: CGFloat) -> NSFont {
         NSFont(name: "STSongti-SC-Bold", size: size) ?? .systemFont(ofSize: size, weight: .semibold)
     }
+}
+
+/// The web app's drawings, exported as SVG files by `scripts/build_mac_data.mjs`.
+enum Artwork {
+    private static var packs: [String: NSImage] = [:]
+
+    /// Not kept: a card's picture is drawn once, while the card before it is on screen.
+    static func picture(_ cardId: String) -> NSImage? { load("Pictures", cardId) }
+
+    static func pack(_ id: String) -> NSImage? {
+        if let image = packs[id] { return image }
+        let image = load("Packs", id)
+        packs[id] = image
+        return image
+    }
+
+    private static func load(_ folder: String, _ name: String) -> NSImage? {
+        Bundle.main.url(forResource: name, withExtension: "svg", subdirectory: folder).flatMap(NSImage.init)
+    }
+}
+
+extension Color {
+    static let paper = Color(nsColor: Theme.paper)
+    static let surface = Color(nsColor: Theme.surface)
+    static let surfaceWarm = Color(nsColor: Theme.surfaceWarm)
+    static let ink = Color(nsColor: Theme.ink)
+    static let muted = Color(nsColor: Theme.muted)
+    static let hairline = Color(nsColor: Theme.border)
+    static let raspberry = Color(nsColor: Theme.primary)
+
+    init(css: String) { self.init(nsColor: Theme.color(css)) }
+}
+
+/// A SwiftUI screen as a view that does not decide how large its window is.
+func hosting(_ screen: some View) -> NSView {
+    let view = NSHostingView(rootView: screen.foregroundStyle(Color.ink).tint(.raspberry))
+    view.sizingOptions = []
+    return view
+}
+
+extension AppLocale {
+    /// Copy that only the Mac app has.
+    func text(_ es: String, _ en: String) -> String { self == .es ? es : en }
 }
 
 extension StyledText {

@@ -2,25 +2,58 @@ import Foundation
 import HaolyCore
 import Observation
 
+/// What the window shows. The raw value is what the app remembers between launches.
+enum Screen: Hashable {
+    case study(StudyView)
+    case packs
+
+    static let all: [Screen] = StudyView.allCases.map(Screen.study) + [.packs]
+}
+
 @Observable
 final class StudyModel {
     let library: Library
-    @ObservationIgnored private let units: [StudyUnit]
+    @ObservationIgnored let units: [StudyUnit]
     @ObservationIgnored private let store: LearnerStore?
     @ObservationIgnored private let speech = SpeechEngine()
+    /// Read on the first search or filter.
+    @ObservationIgnored private lazy var search = Self.loadSearch(library)
 
     private(set) var state: LearnerState
     private(set) var session: StudySession
     /// Counts the cards shown, so the card view can tell a new card from a changed one.
     private(set) var presentation = 0
     private(set) var savingFailed = false
+    /// How many cards each view offers under the current filter.
+    private(set) var counts: [StudyView: Int] = [:]
 
-    var locale: AppLocale { didSet { UserDefaults.standard.set(locale.rawValue, forKey: Preference.locale) } }
-    var showsPromptPinyin: Bool { didSet { UserDefaults.standard.set(showsPromptPinyin, forKey: Preference.pinyin) } }
+    private(set) var screen: Screen
+    /// The pack whose opening sheet is showing.
+    var packToOpen: Pack?
+    private(set) var filter = CardFilter()
+    /// The cards that pass `filter`, or nil when it is empty.
+    @ObservationIgnored private var matching: Set<String>?
+
+    var locale: AppLocale {
+        didSet {
+            remember(locale.rawValue, Preference.locale)
+            matching = matches(filter)
+            updateCounts()
+        }
+    }
+    var showsPromptPinyin: Bool { didSet { remember(showsPromptPinyin, Preference.pinyin) } }
     var isMuted: Bool {
         didSet {
-            UserDefaults.standard.set(isMuted, forKey: Preference.muted)
+            remember(isMuted, Preference.muted)
             if isMuted { speech.stop() }
+        }
+    }
+    /// Nil follows the best voice installed.
+    var voiceId: String? {
+        didSet {
+            remember(voiceId, Preference.voice)
+            speech.use(voiceId)
+            speech.speak("你好，很高兴认识你。")
         }
     }
 
@@ -28,37 +61,85 @@ final class StudyModel {
         static let locale = "locale"
         static let pinyin = "promptPinyin"
         static let muted = "muted"
+        static let voice = "voice"
+        static let view = "view"
     }
 
-    /// Without a directory nothing is saved, for measuring.
+    private func remember(_ value: Any?, _ key: String) {
+        if store != nil { UserDefaults.standard.set(value, forKey: key) }
+    }
+
+    /// Without a directory nothing is saved, for measuring and for pictures.
     init(library: Library, directory: URL?) {
         self.library = library
         units = StudyRules.createStudyUnits(library.cards)
 
         let defaults = UserDefaults.standard
+        defaults.register(defaults: [Preference.pinyin: true])
         let language = Locale.preferredLanguages.lazy.compactMap { AppLocale(rawValue: String($0.prefix(2))) }.first
         locale = defaults.string(forKey: Preference.locale).flatMap(AppLocale.init) ?? language ?? .en
         showsPromptPinyin = defaults.bool(forKey: Preference.pinyin)
         isMuted = defaults.bool(forKey: Preference.muted)
+        voiceId = defaults.string(forKey: Preference.voice)
 
         let failure = SaveFailure()
         store = directory.map { LearnerStore(directory: $0, onFailure: failure.report) }
         let state = store?.load() ?? LearnerState(firstPackId: library.packs[0].id)
         self.state = state
-        session = Self.newSession(units: units, state: state)
+
+        // Come back to the last view, unless it has nothing to show.
+        let saved = directory == nil ? nil : defaults.string(forKey: Preference.view).flatMap(StudyView.init)
+        let view = saved.flatMap { state.count(units, view: $0, matching: nil) > 0 ? $0 : nil } ?? .study
+        screen = .study(view)
+        session = StudySession(view: view, units: units, state: state, now: Self.now, random: Self.random)
         failure.model = self
-        speech.prepare()
+        updateCounts()
+        speech.prepare(voiceId)
     }
 
     var strings: Strings { library.strings[locale] }
+
+    // MARK: Moving around
+
+    func show(_ screen: Screen) {
+        guard screen != self.screen else { return }
+        self.screen = screen
+        // Coming back from another screen continues the session where it was.
+        guard case .study(let view) = screen, view != session.view else { return }
+        remember(view.rawValue, Preference.view)
+        startSession(view)
+    }
+
+    func apply(_ filter: CardFilter) {
+        guard filter != self.filter else { return }
+        self.filter = filter
+        matching = matches(filter)
+        updateCounts()
+        startSession(session.view)
+    }
+
+    private func matches(_ filter: CardFilter) -> Set<String>? {
+        filter.isActive ? search.matches(filter, locale: locale) : nil
+    }
+
+    private static func loadSearch(_ library: Library) -> CardSearch {
+        guard let url = Bundle.main.url(forResource: "search", withExtension: "json") else {
+            fatalError("search.json is missing: build the app with mac/build.sh")
+        }
+        do {
+            return try CardSearch(contentsOf: url, cards: library.cards)
+        } catch {
+            fatalError("search.json could not be read: \(error)")
+        }
+    }
+
+    // MARK: The current card
 
     var content: CardContent? { content(of: session, presentation: presentation) }
 
     /// The card that follows this one, unless the answer changes the queue.
     var upcomingContent: CardContent? {
-        var next = session
-        next.skip(progress: state.progress)
-        return content(of: next, presentation: presentation + 1)
+        content(of: session.afterCurrentCard(state), presentation: presentation + 1)
     }
 
     private func content(of session: StudySession, presentation: Int) -> CardContent? {
@@ -82,36 +163,73 @@ final class StudyModel {
     func choose(_ choice: StudySession.Choice) {
         guard session.choose(choice, state: &state, now: Self.now) else { return }
         presentation += 1
-        store?.save(state)
+        stateChanged()
     }
 
     func skip() {
-        session.skip(progress: state.progress)
+        guard session.offersSkip else { return }
+        session.skip(state)
         presentation += 1
     }
 
-    func startSession() {
-        session = Self.newSession(units: units, state: state)
+    func restartSession() { startSession(session.view) }
+
+    private func startSession(_ view: StudyView) {
+        session = StudySession(
+            view: view, units: units, state: state, matching: matching, now: Self.now, random: Self.random
+        )
         presentation += 1
     }
 
     func speakCurrentCard() {
-        guard !isMuted, let card = session.current?.card else { return }
-        speech.speak(card.word.hanzi.text)
+        guard let card = session.current?.card else { return }
+        speak(card.word.hanzi.text)
     }
+
+    func speak(_ text: String) {
+        if !isMuted { speech.speak(text) }
+    }
+
+    /// Every Chinese voice on this Mac, best first.
+    func voices() async -> [SpeechEngine.Voice] { await speech.voices() }
 
     func toggleFavorite() {
         guard let card = session.current?.card else { return }
         state.toggleFavorite(card, now: Self.now)
-        store?.save(state)
+        if session.leaveCardOutsideView(state) { presentation += 1 }
+        stateChanged()
     }
+
+    // MARK: Packs
+
+    var suggestedPack: Pack? { state.suggestedPack(library.packs, units: units) }
 
     func open(_ pack: Pack) {
         let wasCompleted = session.current == nil
         state.openPack(pack.id, now: Self.now)
-        session.add(units.filter { $0.card.packId == pack.id }, random: Self.random)
+        session.add(
+            units.filter { $0.card.packId == pack.id && matching?.contains($0.card.id) ?? true }, random: Self.random
+        )
         if wasCompleted { presentation += 1 }
+        stateChanged()
+    }
+
+    func resetStudy() {
+        state.reset(firstPackId: library.packs[0].id, now: Self.now)
+        stateChanged()
+        restartSession()
+    }
+
+    private func stateChanged() {
+        updateCounts()
         store?.save(state)
+    }
+
+    private func updateCounts() {
+        for view in StudyView.allCases {
+            let count = state.count(units, view: view, matching: matching)
+            if counts[view] != count { counts[view] = count }
+        }
     }
 
     func finishSaving() {
@@ -120,10 +238,6 @@ final class StudyModel {
 
     private static var now: Int { Int(Date.now.timeIntervalSince1970 * 1000) }
     nonisolated private static func random() -> Double { .random(in: 0..<1) }
-
-    private static func newSession(units: [StudyUnit], state: LearnerState) -> StudySession {
-        StudySession(units: units, state: state, now: now, random: random)
-    }
 
     /// Carries a failed save from the store's queue to the interface.
     private final class SaveFailure {

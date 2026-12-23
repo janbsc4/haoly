@@ -12,12 +12,12 @@ private struct Learner {
     var state: LearnerState
     var session: StudySession
 
-    init(at time: Int = now, prepare: (inout LearnerState, [StudyUnit]) -> Void = { _, _ in }) throws {
+    init(_ view: StudyView = .study, at time: Int = now, prepare: (inout LearnerState, [StudyUnit]) -> Void = { _, _ in }) throws {
         let library = try loadLibrary()
         units = StudyRules.createStudyUnits(library.cards)
         state = LearnerState(firstPackId: library.packs[0].id)
         prepare(&state, units)
-        session = StudySession(units: units, state: state, now: time, random: { 0.5 })
+        session = StudySession(view: view, units: units, state: state, now: time, random: { 0.5 })
     }
 
     mutating func answer(_ choice: StudySession.Choice) {
@@ -75,7 +75,7 @@ private struct Learner {
                 reviewed = units[0].key
                 state.record(units[0], status: .known, outcome: .recalled, now: now - 4 * day)
             }
-            while !learner.session.isReview { learner.session.skip(progress: learner.state.progress) }
+            while !learner.session.isReview { learner.session.skip(learner.state) }
             #expect(learner.session.current?.key == reviewed)
             learner.answer(choice)
             #expect(learner.state.progress[reviewed]?.status == status)
@@ -85,15 +85,68 @@ private struct Learner {
 
     @Test func skippingEveryCardEndsTheSessionWithoutProgress() throws {
         var learner = try Learner()
-        for _ in 0..<51 { learner.session.skip(progress: learner.state.progress) }
+        for _ in 0..<51 { learner.session.skip(learner.state) }
         #expect(learner.session.isCompleted)
         #expect(learner.session.tally.skipped == 51)
         #expect(learner.state.progress.isEmpty)
     }
 
+    @Test func masteredCardsStayOrGoBackToStudy() throws {
+        var learner = try Learner(.mastered) { state, units in
+            for unit in units.prefix(3) { state.record(unit, status: .known, outcome: nil, now: now - day) }
+        }
+        #expect(learner.session.queue.count == 3)
+        #expect(!learner.session.offersSkip && !learner.session.offersMissed)
+        let kept = try #require(learner.session.current?.key)
+        learner.answer(.primary)
+        #expect(learner.state.progress[kept]?.status == .known)
+        let moved = try #require(learner.session.current?.key)
+        learner.answer(.secondary)
+        #expect(learner.state.progress[moved]?.status == .learning)
+        #expect(learner.state.progress[moved]?.lapses == 1)
+        // A miss comes back only in Study.
+        #expect(learner.session.queue.count == 3)
+        #expect(learner.session.tally == SessionTally(primary: 1, secondary: 1))
+    }
+
+    @Test func favoritesKeepTheirStatusAndAreNotRated() throws {
+        var learner = try Learner(.favorites) { state, units in
+            state.toggleFavorite(units[0].card, now: now)
+            state.record(units[0], status: .known, outcome: nil, now: now - day)
+        }
+        #expect(learner.session.queue.count == 2)
+        for _ in 0..<2 {
+            let unit = try #require(learner.session.current)
+            let known = learner.state.isKnown(unit)
+            #expect(learner.session.isMastered(in: learner.state) == known)
+            learner.answer(.primary)
+            #expect(learner.state.isKnown(unit) == known)
+            #expect(learner.state.progress[unit.key]?.streak == nil)
+        }
+        #expect(learner.session.isCompleted)
+    }
+
+    @Test func takingTheLastStarAwayEmptiesFavorites() throws {
+        var learner = try Learner(.favorites) { state, units in state.toggleFavorite(units[0].card, now: now) }
+        learner.state.toggleFavorite(learner.units[0].card, now: now)
+        let left = learner.session.leaveCardOutsideView(learner.state)
+        #expect(left)
+        #expect(learner.session.queue.isEmpty && !learner.session.isCompleted)
+    }
+
+    @Test func resettingLeavesOnlyTheFirstPack() throws {
+        var learner = try Learner()
+        learner.answer(.primary)
+        learner.state.openPack("CP002", now: now)
+        learner.state.reset(firstPackId: "CP001", now: now)
+        #expect(learner.state.progress.isEmpty)
+        #expect(learner.state.openPackIds == ["CP001"])
+        #expect(learner.state.resetAt == now)
+    }
+
     @Test func aPackOpenedAfterTheLastCardContinuesTheSession() throws {
         var learner = try Learner()
-        for _ in 0..<51 { learner.session.skip(progress: learner.state.progress) }
+        for _ in 0..<51 { learner.session.skip(learner.state) }
         learner.session.add(learner.units.filter { $0.card.packId == "CP002" }, random: { 0.5 })
         #expect(learner.session.current?.card.packId == "CP002")
     }

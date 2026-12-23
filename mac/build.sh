@@ -12,7 +12,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build --package-path mac --configuration release --show-bin-path)/Haoly" "$app/Contents/MacOS/"
 cp mac/Info.plist "$app/Contents/"
-cp mac/Generated/library.json "$app/Contents/Resources/"
+cp -R mac/Generated/Resources/ "$app/Contents/Resources/"
 
 iconset="$(mktemp -d)/Haoly.iconset"
 mkdir "$iconset"

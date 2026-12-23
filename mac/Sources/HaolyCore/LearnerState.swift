@@ -4,7 +4,7 @@ import Foundation
 public struct LearnerState: Codable, Equatable, Sendable {
     public private(set) var schemaVersion = 1
     public private(set) var progress: ProgressMap = [:]
-    public private(set) var favorites: [String: FavoriteEntry] = [:]
+    public private(set) var favorites: FavoriteMap = [:]
     public private(set) var openPackIds: [String]
     public private(set) var packsUpdatedAt = 0
     /// Study state older than this must not come back after a reset.
@@ -16,6 +16,14 @@ public struct LearnerState: Codable, Equatable, Sendable {
 
     public func isFavorite(_ card: Card) -> Bool {
         favorites[card.id]?.favorite ?? false
+    }
+
+    /// Forgets everything studied. Entries older than `resetAt` must not come back.
+    public mutating func reset(firstPackId: String, now: Int) {
+        let resetAt = max(now, self.resetAt + 1)
+        self = LearnerState(firstPackId: firstPackId)
+        self.resetAt = resetAt
+        packsUpdatedAt = resetAt
     }
 
     mutating func record(_ unit: StudyUnit, status: ProgressStatus, outcome: RecallOutcome?, now: Int) {

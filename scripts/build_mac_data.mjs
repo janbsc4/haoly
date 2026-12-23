@@ -1,16 +1,23 @@
 // Writes what the Mac app (mac/) takes from the web app, so neither side is
 // maintained twice:
-//   mac/Generated/library.json      cards, packs and interface copy
+//   mac/Generated/Resources/        what ships in the app:
+//     library.json                  cards, packs and interface copy
+//     search.json                   the text a search looks at, card by card
+//     Pictures/, Packs/             card pictures and pack scenes as SVG files
 //   mac/Generated/study-rules.json  the web study rules' own answers, which the
 //                                   Swift rules must reproduce (HaolyCoreTests)
-// Both are gitignored and rebuilt by mac/build.sh and the "Mac app" workflow.
-import { mkdir, writeFile } from "node:fs/promises";
+// All of it is gitignored and rebuilt by mac/build.sh and the "Mac app" workflow.
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { runnerImport } from "vite";
+
+import { cardPictureSvg, packColors, packFrontSvg } from "./mac_art.mjs";
 
 const load = async (path) => (await runnerImport(path)).module;
 const { loadFlashcards } = await load("./src/data/loadFlashcards.ts");
 const { loadCardPackData } = await load("./src/data/loadCardPacks.ts");
-const { messages } = await load("./src/lib/messages.ts");
+const { messages, topicDisplayLabel } = await load("./src/lib/messages.ts");
+const { cardPictures } = await load("./src/components/cardPictures.tsx");
+const { packArt } = await load("./src/components/packArt.tsx");
 const { highlightProperNames } = await load("./src/lib/properNames.ts");
 const { rubyReadings } = await load("./src/lib/pinyinRuby.ts");
 const study = await load("./src/lib/study.ts");
@@ -48,7 +55,9 @@ function libraryCard(card) {
   return {
     id: card.id,
     kind: card.tipo,
+    topic: card.tema,
     packId: packIdByCardId[card.id],
+    hasPicture: Object.hasOwn(cardPictures, card.id),
     word: chinese(card.hanzi, card.pinyin, card.nombres_propios),
     meaning: text(card.espanol, card.ingles),
     explanation: text(card.explicacion, card.explicacion_ingles),
@@ -62,19 +71,34 @@ function libraryPack(pack) {
   return {
     id: pack.id,
     title: pack.title,
-    unitCount,
+    description: pack.description,
+    mark: pack.mark,
+    colors: packColors(pack.theme),
+    size: localized((locale) => messages[locale].packs.cardCount(unitCount)),
+    openedNotice: localized((locale) => messages[locale].packs.openedNotice(pack.title[locale])),
     confirmTitle: localized((locale) => messages[locale].packs.confirmTitle(pack.title[locale])),
     confirmBody: localized((locale) => messages[locale].packs.confirmBody(unitCount)),
     confirmOpen: localized((locale) => messages[locale].packs.confirmOpen(pack.title[locale])),
   };
 }
 
+/** The topics in the order the filter lists them. */
+function topics(locale) {
+  return [...new Set(cards.map((card) => card.tema))]
+    .map((id) => ({ id, label: topicDisplayLabel(locale, id) }))
+    .sort((a, b) => a.label.localeCompare(b.label, locale));
+}
+
 function strings(locale) {
   const m = messages[locale];
   const plural = (label) => ({ one: label(1), other: label(2) });
+  // Labels that include their own number, such as "3 cards", as templates.
+  const counted = (label) => ({ one: label(1).replace("1", "{count}"), other: label(2).replace("2", "{count}") });
   return {
     language: m.localeSwitcher.aria,
-    study: m.views.study,
+    views: m.views,
+    viewDescriptions: m.viewDescriptions,
+    goToStudy: m.nav.goToStudy,
     toMeaning: m.directions.toMeaning,
     toHanzi: m.directions.toHanzi,
     concept: m.directions.concept,
@@ -91,29 +115,76 @@ function strings(locale) {
     reveal: m.session.reveal,
     spaceKey: m.session.spaceKey,
     skip: m.session.skip,
-    missed: m.decisions.missed,
-    recalled: m.decisions.recalled,
-    stillKnown: m.decisions.stillKnown,
-    moveToStudy: m.decisions.moveToStudy,
-    moveToMastered: m.decisions.moveToMastered,
-    mute: m.voice.muteToggle,
-    unmute: m.voice.unmuteToggle,
+    decisions: m.decisions,
     promptPinyin: m.account.promptPinyin,
-    packs: m.packs.button,
-    unopenedPacks: m.packs.unopenedTitle,
-    openedPacks: m.packs.openedTitle,
-    cancel: m.packs.cancel,
-    emptyTitle: m.empty.studyTitle,
-    emptyBody: m.empty.studyBody,
     storageWarning: m.storageWarning,
-    summaryEyebrow: m.summary.eyebrow,
-    summaryTitle: m.summary.title("study"),
-    summaryRestart: m.summary.restart("study"),
-    summaryPrimary: plural(m.summary.studyPrimary),
-    summarySecondary: plural(m.summary.studySecondary),
-    summarySkipped: plural(m.summary.skipped),
-    summaryReviewed: plural(m.summary.reviewed),
+    cancel: m.packs.cancel,
+    voice: {
+      title: m.voice.title,
+      label: m.voice.label,
+      systemDefault: m.voice.defaultOption,
+      mute: m.voice.muteToggle,
+      unmute: m.voice.unmuteToggle,
+      empty: m.voice.empty,
+    },
+    search: { trigger: m.search.trigger, placeholder: m.search.placeholder },
+    filters: {
+      title: m.filters.sheetTitle,
+      topic: m.filters.topicLabel,
+      allTopics: m.filters.allTopics,
+      topics: topics(locale),
+      kind: m.filters.typeLabel,
+      allKinds: m.filters.allTypes,
+      kinds: m.cardTypes,
+      clear: m.filters.clear,
+    },
+    packs: {
+      button: m.packs.button,
+      title: m.packs.panelTitle,
+      intro: m.packs.intro,
+      unopened: m.packs.unopenedTitle,
+      opened: m.packs.openedTitle,
+    },
+    empty: {
+      filtered: m.empty.filteredTitle,
+      study: { title: m.empty.studyTitle, body: m.empty.studyBody },
+      mastered: { title: m.empty.masteredTitle },
+      favorites: { title: m.empty.favoritesTitle, body: m.empty.favoritesBody },
+      viewMastered: m.empty.viewMastered,
+    },
+    summary: {
+      eyebrow: m.summary.eyebrow,
+      titles: byView(m.summary.title),
+      restarts: byView(m.summary.restart),
+      keptInStudy: plural(m.summary.studyPrimary),
+      movedToMastered: plural(m.summary.studySecondary),
+      skipped: plural(m.summary.skipped),
+      reviewed: plural(m.summary.reviewed),
+      stayedMastered: plural(m.summary.masteredPrimary),
+      movedToStudy: plural(m.summary.masteredSecondary),
+      practiced: plural(m.summary.favoritesPracticed),
+      remaining: counted(m.summary.studyRemaining),
+      suggestion: m.summary.suggestionEyebrow,
+    },
+    reset: {
+      button: m.account.resetStudy,
+      guestDescription: m.packs.resetDescription(packs[0].title[locale], false),
+      accountDescription: m.packs.resetDescription(packs[0].title[locale], true),
+      confirm: m.packs.resetConfirm,
+      done: m.notices.localResetDone,
+    },
+    help: {
+      trigger: m.help.trigger,
+      title: m.help.title,
+      steps: Object.values(m.help.steps),
+      flow: m.help.detailsFlow,
+      account: m.help.detailsAccount,
+    },
   };
+}
+
+function byView(label) {
+  return Object.fromEntries(["study", "mastered", "favorites"].map((view) => [view, label(view)]));
 }
 
 const library = {
@@ -172,20 +243,32 @@ function someEntry(unit, random) {
 
 const noFilters = { query: "", topic: "all", type: "all" };
 
-function sessionCase(seed, studiedShare, openPackCount) {
+function sessionCase(seed, studiedShare, openPackCount, filters = noFilters) {
   const random = seeded(seed);
   const progress = {};
+  const favorites = {};
   for (const unit of units) {
     if (random() < studiedShare) progress[unit.key] = someEntry(unit, random);
+    if (random() < studiedShare / 4) {
+      favorites[unit.cardId] = {
+        cardId: unit.cardId, favorite: random() < 0.8, clientUpdatedAt: NOW, serverUpdatedAt: null, schemaVersion: 2,
+      };
+    }
   }
   const openPackIds = packs.slice(0, openPackCount).map((pack) => pack.id);
-  const regular = study.visibleUnits(
-    units, "study", progress, noFilters, {}, new Set(openPackIds), packIdByCardId, "en",
-  );
+  const visible = (view) =>
+    study.visibleUnits(units, view, progress, filters, favorites, new Set(openPackIds), packIdByCardId, "en");
   return withRecordedRandom(seed + 1, (draw) => {
-    const { queue, reviewKeys } = study.studySessionQueue(regular, units, progress, noFilters, "en", draw, NOW);
+    const { queue, reviewKeys } = study.studySessionQueue(
+      visible("study"), units, progress, filters, "en", draw, NOW,
+    );
     return {
       openPackIds,
+      filters,
+      favorites,
+      mastered: visible("mastered").map((unit) => unit.key),
+      favorite: visible("favorites").map((unit) => unit.key),
+      suggestsPack: study.packOpeningThresholdReached(units, new Set(openPackIds), packIdByCardId, progress),
       progress,
       now: NOW,
       queue: queue.map((unit) => unit.key),
@@ -235,14 +318,42 @@ const rules = {
     sessionCase(200, 0.05, 2),
     sessionCase(300, 0.5, 6),
     sessionCase(400, 1, packs.length),
+    sessionCase(500, 0.5, packs.length, { query: "", topic: "comida", type: "all" }),
+    sessionCase(600, 0.5, packs.length, { query: "ni", topic: "all", type: "palabra" }),
   ],
+  thresholds: [0.7, 0.79, 0.8, 0.9].map((share) => {
+    const open = units.filter((unit) => packIdByCardId[unit.cardId] === packs[0].id);
+    const known = open.slice(0, Math.ceil(open.length * share)).map((unit) => unit.key);
+    return {
+      known,
+      suggestsPack: study.packOpeningThresholdReached(
+        units, new Set([packs[0].id]), packIdByCardId, Object.fromEntries(known.map((key) => [key, { status: "known" }])),
+      ),
+    };
+  }),
+  searches: locales.flatMap((locale) =>
+    ["", "ni", "NǏ hǎo", "你", "  Adiós ", "animales", "animals", "concept", "ü", "zzz"].map((query) => ({
+      locale,
+      query,
+      cards: cards.filter((card) => study.matchesFilters(card, { ...noFilters, query }, locale)).map((card) => card.id),
+    })),
+  ),
 };
 
 const directory = new URL("../mac/Generated/", import.meta.url);
-await mkdir(directory, { recursive: true });
+const resources = new URL("Resources/", directory);
+const write = (path, content) =>
+  writeFile(new URL(path, resources), typeof content === "string" ? content : JSON.stringify(content));
+
+// A picture removed on the web must not stay in the app.
+await rm(directory, { recursive: true, force: true });
+await Promise.all(["Pictures/", "Packs/"].map((path) => mkdir(new URL(path, resources), { recursive: true })));
 await Promise.all([
-  writeFile(new URL("library.json", directory), JSON.stringify(library)),
+  write("library.json", library),
+  write("search.json", localized((locale) => cards.map((card) => study.searchText(card, locale)))),
   writeFile(new URL("study-rules.json", directory), JSON.stringify(rules)),
+  ...Object.entries(cardPictures).map(([id, picture]) => write(`Pictures/${id}.svg`, cardPictureSvg(picture))),
+  ...packs.map((pack) => write(`Packs/${pack.id}.svg`, packFrontSvg(packArt[pack.id], pack.theme))),
 ]);
 const unaligned = library.cards.filter((card) => card.word.readings === null).map((card) => card.id);
 console.log(

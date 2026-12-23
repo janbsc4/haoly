@@ -11,6 +11,10 @@ on:
       - .github/workflows/mac-app.yml
       - mac/**
       - scripts/build_mac_data.mjs
+      - scripts/mac_art.mjs
+      - src/components/cardPictures.tsx
+      - src/components/packArt.tsx
+      - src/styles/**
       - src/data/**
       - src/lib/messages.ts
       - src/lib/pinyinRuby.ts
@@ -71,6 +75,9 @@ jobs:
           node -e '
             const { cardsThatDoNotFit } = JSON.parse(require("fs").readFileSync("mac/build/report/measurement.json", "utf8"));
             if (cardsThatDoNotFit.length > 0) throw new Error(`Cards cut off in the smallest window: ${cardsThatDoNotFit.join(", ")}`);'
+
+      - name: Take a picture of every screen
+        run: open -n -W mac/build/Haoly.app --args -tour "$PWD/mac/build/report/screens" -muted YES
 
       - name: Package the app
         run: ditto -c -k --keepParent mac/build/Haoly.app mac/build/Haoly.zip

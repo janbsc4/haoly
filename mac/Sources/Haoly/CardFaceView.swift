@@ -199,7 +199,10 @@ final class CardFaceView: NSView {
     ) {
         let card = content.unit.card
         let button: CGFloat = 40
-        let textWidth = content.canSpeak ? width - button - 16 : width
+        let picture = card.hasPicture ? Artwork.picture(card.id) : nil
+        let pictureSide = (104 * scale).rounded()
+        let wordWidth = picture == nil ? width : width - pictureSide - 20
+        let textWidth = content.canSpeak ? wordWidth - button - 16 : wordWidth
 
         let hanzi = hanzi(card.word, sizes: [68, 56, 46, 38], scale: scale, width: textWidth, lines: 2,
                           showsPinyin: true, centered: false)
@@ -213,6 +216,16 @@ final class CardFaceView: NSView {
             speakButton.setAccessibilityLabel(content.strings.speak)
             column.views.append(speakButton)
         }
+        if let picture {
+            // The answer already says what the word means, so VoiceOver skips the drawing.
+            let image = NSImageView(image: picture)
+            image.imageScaling = .scaleProportionallyUpOrDown
+            image.setAccessibilityElement(false)
+            image.frame = NSRect(
+                x: inset + width - pictureSide, y: hanzi.frame.minY + 4 * scale, width: pictureSide, height: pictureSide
+            )
+            column.views.append(image)
+        }
         if card.word.readings == nil {
             let pinyin = label(card.word.pinyin.attributed(
                 font: .systemFont(ofSize: 18 * scale, weight: .medium), color: Theme.cinnabarDark
@@ -222,7 +235,8 @@ final class CardFaceView: NSView {
         let meaning = label(card.meaning[content.locale].attributed(
             font: .systemFont(ofSize: 27 * scale, weight: .semibold), color: Theme.ink
         ))
-        column.add(meaning, x: inset, size: fit(meaning, width), spacing: 8 * scale)
+        column.add(meaning, x: inset, size: fit(meaning, wordWidth), spacing: 8 * scale)
+        if picture != nil { column.y = max(column.y, hanzi.frame.minY + 4 * scale + pictureSide) }
     }
 
     private func exampleBlock(_ content: CardContent, width: CGFloat, scale: CGFloat) -> NSView {

@@ -5,7 +5,7 @@ import SwiftUI
 @main
 enum HaolyApp {
     /// Large enough for the longest card in either language (checked by `Measurement`).
-    static let minimumSize = CGSize(width: 640, height: 680)
+    static let minimumSize = CGSize(width: 640, height: 732)
 
     // NSApplication does not keep its delegate alive.
     private static let delegate = AppDelegate()
@@ -19,8 +19,10 @@ enum HaolyApp {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model: StudyModel
     private let measurement: Measurement?
-    private var study: StudyWindowController?
+    private let tour: Tour?
+    private var main: MainWindowController?
     private var settings: NSWindow?
+    private var help: NSWindow?
 
     override init() {
         guard let url = Bundle.main.url(forResource: "library", withExtension: "json") else {
@@ -28,10 +30,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         do {
             let report = UserDefaults.standard.string(forKey: "measure").map { URL(filePath: $0) }
+            let pictures = UserDefaults.standard.string(forKey: "tour").map { URL(filePath: $0) }
+            let isRealUse = report == nil && pictures == nil
             let saved = URL.applicationSupportDirectory.appending(path: "Haoly")
-            let model = StudyModel(library: try Library(contentsOf: url), directory: report == nil ? saved : nil)
+            let model = StudyModel(library: try Library(contentsOf: url), directory: isRealUse ? saved : nil)
             self.model = model
             measurement = report.map { Measurement(model: model, report: $0) }
+            tour = pictures.map { Tour(model: model, directory: $0) }
         } catch {
             fatalError("library.json could not be read: \(error)")
         }
@@ -46,13 +51,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A measuring run resizes the window, which must not become the learner's size.
-        let study = StudyWindowController(model: model, remembersFrame: measurement == nil)
-        study.showWindow(nil)
-        self.study = study
+        let main = MainWindowController(model: model, remembersFrame: measurement == nil && tour == nil)
+        main.showWindow(nil)
+        self.main = main
+        guard let tour, let window = main.window else { return }
+        Task {
+            do {
+                try await tour.run(window)
+            } catch {
+                fatalError("The tour failed: \(error)")
+            }
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        study?.showWindow(nil)
+        main?.showWindow(nil)
         return false
     }
 
@@ -63,33 +76,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func showSettings(_ sender: Any?) {
-        let window = settings ?? makeSettings()
+        let window = settings ?? panel(SettingsView(model: model), styleMask: [.titled, .closable])
         settings = window
         window.title = MainMenu.settingsTitle(model.locale)
         window.makeKeyAndOrderFront(nil)
     }
 
-    private func makeSettings() -> NSWindow {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model)))
-        window.styleMask = [.titled, .closable]
+    @objc func showHelp(_ sender: Any?) {
+        let window = help ?? panel(HelpView(model: model), styleMask: [.titled, .closable, .resizable])
+        help = window
+        window.title = model.strings.help.title
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Kept after closing, so that it opens again where it was.
+    private func panel(_ content: some View, styleMask: NSWindow.StyleMask) -> NSWindow {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: content))
+        window.styleMask = styleMask
         window.isReleasedWhenClosed = false
         window.center()
         return window
-    }
-}
-
-private struct SettingsView: View {
-    @Bindable var model: StudyModel
-
-    var body: some View {
-        Form {
-            Picker(model.strings.language, selection: $model.locale) {
-                Text("Español").tag(AppLocale.es)
-                Text("English").tag(AppLocale.en)
-            }
-            Toggle(model.strings.promptPinyin, isOn: $model.showsPromptPinyin)
-        }
-        .formStyle(.grouped)
-        .frame(width: 380)
     }
 }

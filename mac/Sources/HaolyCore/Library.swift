@@ -31,16 +31,20 @@ public struct ChineseText: Decodable, Sendable {
     public let readings: [String]?
 }
 
-public enum CardKind: String, Decodable, Sendable {
+public enum CardKind: String, CaseIterable, Decodable, Sendable {
     case word = "palabra"
     case phrase = "frase"
     case concept = "concepto"
 }
 
-public struct Card: Decodable, Sendable, Identifiable {
+/// A class, so that queues of cards copy references instead of whole cards.
+public final class Card: Decodable, Sendable, Identifiable {
     public let id: String
     public let kind: CardKind
+    public let topic: String
     public let packId: String
+    /// Whether the app ships `Pictures/<id>.svg`.
+    public let hasPicture: Bool
     public let word: ChineseText
     public let meaning: Localized<StyledText>
     public let explanation: Localized<StyledText>
@@ -51,35 +55,132 @@ public struct Card: Decodable, Sendable, Identifiable {
 public struct Pack: Decodable, Sendable, Identifiable {
     public let id: String
     public let title: Localized<String>
-    public let unitCount: Int
+    public let description: Localized<String>
+    /// The Hanzi on the seal.
+    public let mark: String
+    public let colors: Colors
+    /// "24 cards"
+    public let size: Localized<String>
+    public let openedNotice: Localized<String>
     public let confirmTitle: Localized<String>
     public let confirmBody: Localized<String>
     public let confirmOpen: Localized<String>
+
+    /// Hex colors of the envelope, such as `#df4526`.
+    public struct Colors: Decodable, Sendable {
+        public let body, flap, deep, light, seal, mark: String
+    }
 }
 
+/// A label that follows its number, except where it holds `{count}` itself.
 public struct PluralLabel: Decodable, Sendable {
     let one: String
     let other: String
 
     public func callAsFunction(_ count: Int) -> String {
-        "\(count) \(count == 1 ? one : other)"
+        let label = count == 1 ? one : other
+        return label.contains("{count}") ? label.replacing("{count}", with: String(count)) : "\(count) \(label)"
+    }
+}
+
+/// Copy that differs between Study, Mastered and Favorites.
+public struct ByView<Value: Decodable & Sendable>: Decodable, Sendable {
+    let study, mastered, favorites: Value
+
+    public subscript(view: StudyView) -> Value {
+        switch view {
+        case .study: study
+        case .mastered: mastered
+        case .favorites: favorites
+        }
     }
 }
 
 /// Interface copy, exported from the web app's `messages.ts`.
 public struct Strings: Decodable, Sendable {
-    public let language, study: String
+    public let language, goToStudy: String
+    public let views, viewDescriptions: ByView<String>
     public let toMeaning, toHanzi, concept: String
     let progressTemplate: String
     public let promptEyebrow, reviewEyebrow, answerTitle, pinyin, explanation, example: String
     public let speak, favoriteAdd, favoriteRemove: String
     public let reveal, spaceKey, skip: String
-    public let missed, recalled, stillKnown, moveToStudy, moveToMastered: String
-    public let mute, unmute, promptPinyin: String
-    public let packs, unopenedPacks, openedPacks, cancel: String
-    public let emptyTitle, emptyBody, storageWarning: String
-    public let summaryEyebrow, summaryTitle, summaryRestart: String
-    public let summaryPrimary, summarySecondary, summarySkipped, summaryReviewed: PluralLabel
+    public let promptPinyin, storageWarning, cancel: String
+    public let decisions: Decisions
+    public let voice: Voice
+    public let search: Search
+    public let filters: Filters
+    public let packs: Packs
+    public let empty: Empty
+    public let summary: Summary
+    public let reset: Reset
+    public let help: Help
+
+    public struct Decisions: Decodable, Sendable {
+        public let missed, recalled, `continue`, stillKnown, moveToStudy, moveToMastered: String
+    }
+
+    public struct Voice: Decodable, Sendable {
+        public let title, label, systemDefault, mute, unmute, empty: String
+    }
+
+    public struct Search: Decodable, Sendable {
+        public let trigger, placeholder: String
+    }
+
+    public struct Filters: Decodable, Sendable {
+        public struct Topic: Decodable, Sendable, Identifiable {
+            public let id, label: String
+        }
+
+        public let title, topic, allTopics, kind, allKinds, clear: String
+        public let topics: [Topic]
+        let kinds: [String: String]
+
+        public func label(_ kind: CardKind) -> String { kinds[kind.rawValue] ?? kind.rawValue }
+    }
+
+    public struct Packs: Decodable, Sendable {
+        public let button, title, intro, unopened, opened: String
+    }
+
+    public struct Empty: Decodable, Sendable {
+        public struct Message: Decodable, Sendable {
+            public let title: String
+            public let body: String?
+        }
+
+        public let filtered, viewMastered: String
+        let study, mastered, favorites: Message
+
+        public subscript(view: StudyView) -> Message {
+            switch view {
+            case .study: study
+            case .mastered: mastered
+            case .favorites: favorites
+            }
+        }
+    }
+
+    public struct Summary: Decodable, Sendable {
+        public let eyebrow, suggestion: String
+        public let titles, restarts: ByView<String>
+        public let keptInStudy, movedToMastered, skipped, reviewed: PluralLabel
+        public let stayedMastered, movedToStudy, practiced, remaining: PluralLabel
+    }
+
+    public struct Reset: Decodable, Sendable {
+        public let button, guestDescription, accountDescription, confirm, done: String
+    }
+
+    public struct Help: Decodable, Sendable {
+        public struct Step: Decodable, Sendable {
+            public let title, body: String
+        }
+
+        public let trigger, title, flow, account: String
+        public let steps: [Step]
+    }
 
     public func progress(index: Int, total: Int) -> String {
         progressTemplate

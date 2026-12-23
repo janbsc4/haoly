@@ -10,6 +10,10 @@ public enum ProgressStatus: String, Codable, Sendable {
     case learning, known
 }
 
+public enum StudyView: String, CaseIterable, Decodable, Sendable {
+    case study, mastered, favorites
+}
+
 public enum RecallOutcome: Sendable {
     case missed, recalled
 }
@@ -54,3 +58,4 @@ public struct FavoriteEntry: Codable, Equatable, Sendable {
 }
 
 public typealias ProgressMap = [String: ProgressEntry]
+public typealias FavoriteMap = [String: FavoriteEntry]

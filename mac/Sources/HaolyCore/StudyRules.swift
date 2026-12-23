@@ -24,15 +24,36 @@ public enum StudyRules {
         }
     }
 
-    /// Unseen units from Open Packs and every unit still being learned.
-    static func studyUnits(_ units: [StudyUnit], progress: ProgressMap, openPackIds: Set<String>) -> [StudyUnit] {
-        units.filter { unit in
-            switch progress[unit.key]?.status {
-            case .known: false
-            case .learning: true
-            case nil: openPackIds.contains(unit.card.packId)
-            }
+    static func unitBelongsToView(
+        _ unit: StudyUnit, _ view: StudyView, progress: ProgressMap, favorites: FavoriteMap
+    ) -> Bool {
+        switch view {
+        case .study: progress[unit.key]?.status != .known
+        case .mastered: progress[unit.key]?.status == .known
+        case .favorites: favorites[unit.card.id]?.favorite ?? false
         }
+    }
+
+    /// The units a view offers. Study shows unseen units only from Open Packs.
+    /// `matching` holds the cards that pass the filters, or nil when there are none.
+    static func visibleUnits(
+        _ units: [StudyUnit], view: StudyView, progress: ProgressMap, favorites: FavoriteMap,
+        openPackIds: Set<String>, matching: Set<String>?
+    ) -> [StudyUnit] {
+        units.filter { unit in
+            unitBelongsToView(unit, view, progress: progress, favorites: favorites)
+                && (view != .study || openPackIds.contains(unit.card.packId) || progress[unit.key] != nil)
+                && matching?.contains(unit.card.id) ?? true
+        }
+    }
+
+    /// Whether most of the open cards are mastered, so another pack is worth suggesting.
+    static func packOpeningThresholdReached(
+        _ units: [StudyUnit], openPackIds: Set<String>, progress: ProgressMap
+    ) -> Bool {
+        let open = units.filter { openPackIds.contains($0.card.packId) }
+        let mastered = open.count { progress[$0.key]?.status == .known }
+        return !open.isEmpty && Double(mastered) / Double(open.count) >= 0.8
     }
 
     // MARK: Spaced review
@@ -53,9 +74,12 @@ public enum StudyRules {
     }
 
     /// Due mastered units, most overdue relative to their interval first.
-    static func dueReviewUnits(_ units: [StudyUnit], progress: ProgressMap, now: Int) -> [StudyUnit] {
+    static func dueReviewUnits(
+        _ units: [StudyUnit], progress: ProgressMap, matching: Set<String>?, now: Int
+    ) -> [StudyUnit] {
         let due = units.compactMap { unit -> (item: StudyUnit, rank: Double)? in
-            guard let entry = progress[unit.key], isReviewDue(entry, now: now) else { return nil }
+            guard let entry = progress[unit.key], isReviewDue(entry, now: now),
+                  matching?.contains(unit.card.id) ?? true else { return nil }
             return (unit, Double(now - entry.clientUpdatedAt) / Double(reviewInterval(entry)))
         }
         return sortedDescending(due)
@@ -102,11 +126,12 @@ public enum StudyRules {
     // MARK: Queue
 
     static func studySessionQueue(
-        regular: [StudyUnit], units: [StudyUnit], progress: ProgressMap, now: Int, random: Random
+        regular: [StudyUnit], units: [StudyUnit], progress: ProgressMap, matching: Set<String>?, now: Int,
+        random: Random
     ) -> (queue: [StudyUnit], reviewKeys: Set<String>) {
         let queue = sprinkleReviews(
             weightedShuffle(regular, weight: { difficultyWeight(progress[$0.key]) }, random: random),
-            dueReviewUnits(units, progress: progress, now: now)
+            dueReviewUnits(units, progress: progress, matching: matching, now: now)
         )
         let regularKeys = Set(regular.map(\.key))
         return (queue, Set(queue.map(\.key)).subtracting(regularKeys))

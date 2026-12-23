@@ -154,6 +154,8 @@ final class Measurement {
     /// Lays out every card in both languages at the smallest window size.
     private func cardsThatDoNotFit(_ card: StudyCardView) -> [String] {
         guard let window = card.window else { return ["no window"] }
+        // The sidebar gives way when the window is this narrow.
+        (window.contentViewController as? NSSplitViewController)?.splitViewItems.first?.isCollapsed = true
         window.setContentSize(HaolyApp.minimumSize)
         window.layoutIfNeeded()
         let size = card.bounds.size
