@@ -100,7 +100,7 @@ final class StudyCardView: NSView {
         reveal(incoming)
         guard previous != nil else { return }
         if isNewCard || reducesMotion {
-            crossfade(from: outgoing, to: incoming)
+            fadeIn(incoming)
         } else {
             turn(outgoing, from: 0)
             turn(incoming, from: -.pi)
@@ -148,24 +148,30 @@ final class StudyCardView: NSView {
         layer.add(visibility, forKey: "visibility")
     }
 
-    private func crossfade(from outgoing: CardFaceView, to incoming: CardFaceView) {
-        for (face, start, end) in [(outgoing, 1.0, 0.0), (incoming, 0.0, 1.0)] {
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = start
-            fade.toValue = end
-            fade.duration = 0.14
-            fade.preferredFrameRateRange = Self.frameRate
-            face.layer?.add(fade, forKey: "visibility")
-        }
+    /// Only the words fade in: the surface stays, and the old words leave at
+    /// once, so the two are never read through each other.
+    private func fadeIn(_ face: CardFaceView) {
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.duration = 0.14
+        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        fade.preferredFrameRateRange = Self.frameRate
+        for part in face.subviews { part.layer?.add(fade, forKey: "arrive") }
     }
 
+    /// A turn that also moves the card back a little, so that its near edge stays
+    /// clear of the progress bar and the buttons.
+    ///
     /// AppKit anchors view layers at a corner, so move the center there and back.
     private static func rotation(_ angle: Double, around layer: CALayer) -> CATransform3D {
         let x = layer.bounds.width * (0.5 - layer.anchorPoint.x)
         let y = layer.bounds.height * (0.5 - layer.anchorPoint.y)
         var perspective = CATransform3DIdentity
-        perspective.m34 = -1 / 1600
-        let turn = CATransform3DConcat(CATransform3DMakeRotation(angle, 0, 1, 0), perspective)
+        perspective.m34 = -1 / 3000
+        let scale = 1 - 0.1 * abs(sin(angle))
+        let turn = CATransform3DConcat(
+            CATransform3DScale(CATransform3DMakeRotation(angle, 0, 1, 0), scale, scale, scale), perspective
+        )
         return CATransform3DConcat(
             CATransform3DConcat(CATransform3DMakeTranslation(-x, -y, 0), turn),
             CATransform3DMakeTranslation(x, y, 0)
