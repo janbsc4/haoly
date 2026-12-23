@@ -16,7 +16,7 @@ struct ListenView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                Picker("", selection: Binding(get: { model.session.kind }, set: model.start)) {
+                Picker("", selection: Binding(get: { model.session.kind }, set: { model.start($0) })) {
                     ForEach(DrillKind.allCases, id: \.self) { Text(copy.name($0)) }
                 }
                 .pickerStyle(.segmented)

@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var main: MainWindowController?
     private var settings: NSWindow?
     private var help: NSWindow?
+    private let updater = Updater()
 
     override init() {
         let report = UserDefaults.standard.string(forKey: "measure").map { URL(filePath: $0) }
@@ -69,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Not while the first card is appearing.
                 try? await Task.sleep(for: .seconds(10))
                 await Content.update()
+                updater.start()
             }
         }
         guard let tour, let window = main.window else { return }
@@ -100,6 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.title = MainMenu.settingsTitle(model.locale)
         window.makeKeyAndOrderFront(nil)
     }
+
+    @objc func checkForUpdates(_ sender: Any?) { updater.check() }
 
     /// Not `showHelp`: NSApplication has its own, which answers first and only says that there is no help.
     @objc func showHaolyHelp(_ sender: Any?) {

@@ -1,0 +1,82 @@
+name: Release the Mac app
+
+# Builds the app for Apple silicon and Intel, and publishes it as a GitHub release with
+# the feed that installed apps read to update themselves. See docs/mac-app.md.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version number, such as 1.0 (must be higher than the last)
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-release
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      PUBLIC_CHAT_ENABLED: ${{ vars.PUBLIC_CHAT_ENABLED }}
+      PUBLIC_CHAT_API_URL: ${{ vars.PUBLIC_CHAT_API_URL }}
+      PUBLIC_REMINDERS_API_URL: ${{ vars.PUBLIC_REMINDERS_API_URL }}
+      PUBLIC_FIREBASE_API_KEY: ${{ vars.PUBLIC_FIREBASE_API_KEY }}
+      PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.PUBLIC_FIREBASE_PROJECT_ID }}
+      PUBLIC_MAC_GOOGLE_CLIENT_ID: ${{ vars.PUBLIC_MAC_GOOGLE_CLIENT_ID }}
+      MAC_UPDATE_PUBLIC_KEY: ${{ vars.MAC_UPDATE_PUBLIC_KEY }}
+    steps:
+      - name: Check the settings a release needs
+        env:
+          MAC_UPDATE_PRIVATE_KEY: ${{ secrets.MAC_UPDATE_PRIVATE_KEY }}
+        run: |
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Release from main."; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "::error::Not a version number: $VERSION"; exit 1; }
+          for name in MAC_UPDATE_PUBLIC_KEY MAC_UPDATE_PRIVATE_KEY PUBLIC_FIREBASE_API_KEY PUBLIC_CHAT_API_URL; do
+            [[ -n "${!name}" ]] || { echo "::error::$name is not set. See docs/mac-app.md."; exit 1; }
+          done
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the app
+        run: MAC_VERSION="$VERSION" MAC_UNIVERSAL=1 mac/build.sh
+
+      - name: Check the study rules against the web app's answers
+        run: swift test --package-path mac
+
+      - name: Put it in a disk image
+        run: |
+          mkdir -p disk release
+          ditto mac/build/Haoly.app disk/Haoly.app
+          ln -s /Applications disk/Applications
+          hdiutil create -volname Haoly -srcfolder disk -fs HFS+ -format UDZO release/Haoly.dmg
+
+      - name: Sign it for the apps already installed
+        env:
+          MAC_UPDATE_PRIVATE_KEY: ${{ secrets.MAC_UPDATE_PRIVATE_KEY }}
+        run: |
+          printf '%s' "$MAC_UPDATE_PRIVATE_KEY" | mac/.build/artifacts/sparkle/Sparkle/bin/generate_appcast \
+            --ed-key-file - \
+            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/mac-v$VERSION/" \
+            release
+          grep -q 'sparkle:edSignature' release/appcast.xml
+
+      - name: Publish the release
+        run: |
+          gh release create "mac-v$VERSION" release/Haoly.dmg release/appcast.xml \
+            --target "$GITHUB_SHA" --title "Haoly for Mac $VERSION" --latest \
+            --notes "Download **Haoly.dmg**. How to open it the first time: https://haoly.app/en/mac/ · https://haoly.app/es/mac/"

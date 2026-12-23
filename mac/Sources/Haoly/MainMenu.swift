@@ -29,6 +29,10 @@ enum MainMenu {
         let menu = NSMenu()
         menu.addItem(withTitle: text("Acerca de Haoly", "About Haoly"),
                      action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        if Updater.isAvailable {
+            menu.addItem(withTitle: text("Buscar actualizaciones…", "Check for Updates…"),
+                         action: #selector(AppDelegate.checkForUpdates), keyEquivalent: "")
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: settingsTitle(locale) + "…", action: #selector(AppDelegate.showSettings), keyEquivalent: ",")
         menu.addItem(.separator())

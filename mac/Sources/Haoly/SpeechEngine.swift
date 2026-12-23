@@ -10,7 +10,7 @@ nonisolated final class SpeechEngine: @unchecked Sendable {
     }
 
     // Only touched on `queue`.
-    nonisolated(unsafe) private lazy var synthesizer = AVSpeechSynthesizer()
+    private lazy var synthesizer = AVSpeechSynthesizer()
     nonisolated(unsafe) private var voice: AVSpeechSynthesisVoice?
     private let queue = DispatchQueue(label: "app.haoly.mac.speech", qos: .userInitiated)
 
