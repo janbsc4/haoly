@@ -100,7 +100,7 @@ jobs:
         run: open -n -W mac/build/Haoly.app --args -tour "$PWD/mac/build/report/screens" -muted YES
 
       - name: Package the app
-        run: ditto -c -k --keepParent mac/build/Haoly.app mac/build/Haoly.zip
+        run: mac/disk_image.sh mac/build/Haoly.dmg
 
       - name: Upload the app and its report
         if: always()
@@ -108,7 +108,7 @@ jobs:
         with:
           name: haoly-mac
           path: |
-            mac/build/Haoly.zip
+            mac/build/Haoly.dmg
             mac/build/report/
             ~/Library/Logs/DiagnosticReports/Haoly*
           if-no-files-found: warn

@@ -24,7 +24,7 @@ Firestore stores learner state (progress, favorites, Open Packs, Reset Boundary)
 * Landing page: `src/components/NoBsLanding.astro`, rendered by `src/pages/index.astro` (`locale="both"`), `src/pages/es/index.astro`, and `src/pages/en/index.astro`; styles only in `src/styles/landing.css`.
 * UI copy per locale: `src/lib/messages.ts`, `src/lib/chatMessages.ts`, `src/lib/listeningMessages.ts`.
 * Pack images: every pack is a red envelope with its Hanzi on a seal (`src/components/PackEnvelope.tsx` + `src/styles/packs.css`, shared by the app and the landing page) and one scene per pack ID in `src/components/packArt.tsx`, loaded lazily. A new pack needs a scene drawn only with the `art-*` palette classes; `tests/packArt.test.tsx` enforces both.
-* Logo: `src/assets/haoly-logo.svg` (the same envelope, sealed with 好) is the source; `npm run build:icons` renders the PNG icons, `favicon.ico`, and the social preview `og.jpg` (from `src/assets/haoly-og.svg`) in `public/`. All text in both is outlined, so any machine renders them alike.
+* Logo: `src/assets/haoly-logo.svg` (the same envelope, sealed with 好) is the source; `npm run build:icons` renders the PNG icons, `favicon.ico`, the social preview `og.jpg` (from `src/assets/haoly-og.svg`) in `public/`, and the background of the Mac download's window (from `src/assets/haoly-disk-image.svg`) in `mac/DiskImage/`. All text in them is outlined, so any machine renders them alike.
 
 ## Card identity and packs
 

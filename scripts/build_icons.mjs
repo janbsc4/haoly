@@ -1,4 +1,5 @@
-// Renders every Haoly icon from src/assets/haoly-logo.svg, and the social preview from src/assets/haoly-og.svg.
+// Renders every Haoly icon from src/assets/haoly-logo.svg, the social preview from src/assets/haoly-og.svg,
+// and the background of the Mac app's disk image from src/assets/haoly-disk-image.svg.
 // App icons stay square and opaque, since each platform cuts its own corners; the mark and favicons
 // are shown as they are, so they get rounded corners here.
 import { Buffer } from "node:buffer";
@@ -7,6 +8,7 @@ import sharp from "sharp";
 
 const logoPath = new URL("../src/assets/haoly-logo.svg", import.meta.url);
 const ogPath = new URL("../src/assets/haoly-og.svg", import.meta.url);
+const diskImagePath = new URL("../src/assets/haoly-disk-image.svg", import.meta.url);
 const publicDir = new URL("../public/", import.meta.url);
 const logo = await fs.readFile(logoPath);
 
@@ -66,6 +68,15 @@ outputs["../mac/Icon.png"] = await sharp(macIcon)
   .extend({ top: 100, bottom: 100, left: 100, right: 100, background: { r: 0, g: 0, b: 0, alpha: 0 } })
   .png({ compressionLevel: 9 })
   .toBuffer();
+
+// Finder shows an image at its size in points, so Retina screens need a second one.
+for (const [suffix, density] of [["", 72], ["@2x", 144]]) {
+  outputs[`../mac/DiskImage/background${suffix}.png`] = await sharp(diskImagePath.pathname, { density })
+    .removeAlpha()
+    .withMetadata({ density })
+    .png({ compressionLevel: 9 })
+    .toBuffer();
+}
 
 for (const [name, data] of Object.entries(outputs)) {
   await fs.writeFile(new URL(name, publicDir), data);
