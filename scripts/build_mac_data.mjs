@@ -37,6 +37,8 @@ const { listeningMessages } = await load("./src/lib/listeningMessages.ts");
 const { spokenTones } = await load("./src/lib/tones.ts");
 const { accountMessages } = await load("./src/lib/accountMessages.ts");
 const { chatMessages } = await load("./src/lib/chatMessages.ts");
+const { studyPromptMessages } = await load("./src/lib/studyPromptMessages.ts");
+const { reminderMessage } = await load("./worker/src/reminderConfig.ts");
 const { chatRequestSchema, chatResponseSchema } = await load("./shared/chat.ts");
 const { conversationMessages } = await load("./src/lib/conversation.ts");
 
@@ -194,6 +196,7 @@ function strings(locale) {
     listening: listeningStrings(listeningMessages[locale]),
     account: accountStrings(m, accountMessages[locale]),
     chat: chatMessages[locale],
+    reminders: reminderStrings(studyPromptMessages[locale].reminders, reminderMessage(locale)),
     help: {
       trigger: m.help.trigger,
       title: m.help.title,
@@ -231,6 +234,18 @@ function listeningStrings(t) {
     noVoice: t.noVoice,
     voiceSettings: t.voiceSettings,
     empty: t.empty,
+  };
+}
+
+function reminderStrings(t, message) {
+  return {
+    title: t.dialogTitle,
+    off: t.off,
+    daily: t.daily,
+    weekly: t.weekly,
+    time: t.timeLabel,
+    messageTitle: message.title,
+    messageBody: message.body,
   };
 }
 

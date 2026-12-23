@@ -9,10 +9,12 @@ import HaolyCore
 /// this needs no permission to record the screen.
 final class Tour {
     private let model: StudyModel
+    private let account: AccountModel
     private let directory: URL
 
-    init(model: StudyModel, directory: URL) {
+    init(model: StudyModel, account: AccountModel, directory: URL) {
         self.model = model
+        self.account = account
         self.directory = directory
     }
 
@@ -57,6 +59,12 @@ final class Tour {
         model.show(.listen)
         try await save(window, "\(prefix)-listen")
         model.isMuted = true
+        model.show(.chat)
+        try await save(window, "\(prefix)-lei")
+        account.isSigningIn = true
+        try await save(window, "\(prefix)-sign-in", ofSheet: true)
+        account.isSigningIn = false
+        try await Task.sleep(for: .milliseconds(500))
 
         for (name, action) in [("settings", #selector(AppDelegate.showSettings)), ("help", #selector(AppDelegate.showHaolyHelp))] {
             NSApp.sendAction(action, to: nil, from: nil)

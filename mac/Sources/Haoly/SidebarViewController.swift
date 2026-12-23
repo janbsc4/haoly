@@ -4,8 +4,11 @@ import HaolyCore
 /// The list of screens, with how many cards each study view offers.
 final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate {
     var onSelect: ((Screen) -> Void)?
+    var onAccount: (() -> Void)?
 
     private let table = NSTableView()
+    private let accountButton = NSButton()
+    private var shownAccount: [String] = []
     private let rows = Screen.all.map { SidebarRowView($0) }
 
     override func loadView() {
@@ -23,7 +26,52 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        view = scroll
+
+        accountButton.isBordered = false
+        accountButton.isHidden = true
+        accountButton.alignment = .left
+        accountButton.imagePosition = .imageLeading
+        accountButton.imageHugsTitle = true
+        accountButton.image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 20, weight: .regular))
+        accountButton.contentTintColor = Theme.primary
+        accountButton.refusesFirstResponder = true
+        accountButton.target = self
+        accountButton.action = #selector(openAccount)
+        accountButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        view = NSView()
+        for part in [scroll, accountButton] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(part)
+        }
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: view.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: accountButton.topAnchor, constant: -8),
+            accountButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 18),
+            accountButton.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -14),
+            accountButton.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -16),
+        ])
+    }
+
+    @objc private func openAccount() { onAccount?() }
+
+    /// Who is studying, and whether their progress has reached their account.
+    func showAccount(_ name: String, status: String) {
+        guard shownAccount != [name, status] else { return }
+        shownAccount = [name, status]
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let title = NSMutableAttributedString(string: name, attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: Theme.ink, .paragraphStyle: paragraph,
+        ])
+        title.append(NSAttributedString(string: "\n\(status)", attributes: [
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: Theme.muted, .paragraphStyle: paragraph,
+        ]))
+        accountButton.attributedTitle = title
+        accountButton.isHidden = false
     }
 
     func show(_ screen: Screen, counts: [StudyView: Int], strings: Strings) {
@@ -56,6 +104,7 @@ private final class SidebarRowView: NSTableCellView {
         super.init(frame: .zero)
         let image = NSImage(systemSymbolName: screen.symbol, accessibilityDescription: nil) ?? NSImage()
         let icon = NSImageView(image: image)
+        icon.contentTintColor = Theme.primary
         // Source lists color and size these two themselves.
         imageView = icon
         textField = title

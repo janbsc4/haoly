@@ -11,6 +11,9 @@ import SwiftUI
 /// screens are SwiftUI, built when they open and dropped when they close.
 final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuDelegate, NSSearchFieldDelegate {
     private let model: StudyModel
+    private let account: AccountModel
+    private let makeChat: () -> ChatModel
+    private lazy var chat = makeChat()
     private let sidebar = SidebarViewController()
     private let content = ContentViewController()
     private let studyScreen: StudyScreenView
@@ -24,9 +27,12 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
     private var shownLocale: AppLocale?
     private var shownSymbols: [NSToolbarItem.Identifier: String] = [:]
     private var preparation: Task<Void, Never>?
+    private var signInSheet: NSWindow?
 
-    init(model: StudyModel, remembersFrame: Bool) {
+    init(model: StudyModel, account: AccountModel, chat: @escaping () -> ChatModel, remembersFrame: Bool) {
         self.model = model
+        self.account = account
+        makeChat = chat
         studyScreen = StudyScreenView(model: model)
         // Leaves room for the menu bar and the Dock on small screens.
         let available = (NSScreen.main?.visibleFrame.height ?? 900) - 20
@@ -60,6 +66,14 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
         }
 
         sidebar.onSelect = { [weak self] in self?.model.show($0) }
+        sidebar.onAccount = { [weak self] in
+            guard let self else { return }
+            if account.account == nil || account.mustSignInAgain {
+                account.isSigningIn = true
+            } else {
+                NSApp.sendAction(#selector(AppDelegate.showSettings), to: nil, from: self)
+            }
+        }
         studyScreen.card.onSearch = { [weak self] in self?.beginSearch(nil) }
         muteItem.action = #selector(toggleMute)
         favoriteItem.action = #selector(toggleFavorite)
@@ -105,6 +119,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
             searchItem.label = strings.search.trigger
         }
         sidebar.show(model.screen, counts: model.counts, strings: strings)
+        showAccount(strings.account)
         if shownScreen != model.screen || isNewLocale {
             showScreen(model.screen, strings: strings)
             shownScreen = model.screen
@@ -118,15 +133,36 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
         }
     }
 
+    private func showAccount(_ copy: AccountStrings) {
+        if account.isAvailable {
+            let status = account.mustSignInAgain ? copy.sync.error : account.engine.map { copy.sync[$0.status] }
+            sidebar.showAccount(account.account?.email ?? copy.signInButton, status: status ?? copy.sync.local)
+        }
+        guard account.isSigningIn != (signInSheet != nil) else { return }
+        if let sheet = signInSheet {
+            signInSheet = nil
+            window?.endSheet(sheet)
+        } else {
+            let sheet = NSWindow(contentViewController: NSHostingController(rootView: SignInView(study: model, model: account)))
+            signInSheet = sheet
+            window?.makeKeyAndOrderFront(nil)
+            window?.beginSheet(sheet)
+        }
+    }
+
     private func showScreen(_ screen: Screen, strings: Strings) {
         window?.title = screen.title(strings)
         switch screen {
         case .study:
             content.show(studyScreen)
             window?.makeFirstResponder(studyScreen.card)
-        case .packs, .listen:
+        case .packs, .listen, .chat:
             guard shownScreen != screen else { return }
-            let view = screen == .packs ? hosting(PacksView(model: model)) : hosting(ListenView(app: model))
+            let view = switch screen {
+            case .packs: hosting(PacksView(model: model))
+            case .listen: hosting(ListenView(app: model))
+            default: hosting(ChatView(model: chat))
+            }
             content.show(view)
             window?.makeFirstResponder(view)
         }
@@ -161,8 +197,8 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
     private func prepareNextCard() {
         preparation?.cancel()
         preparation = Task { [weak self] in
-            // After the current card has finished appearing.
-            try? await Task.sleep(for: .milliseconds(200))
+            // Once the current card has finished appearing, and before anyone could have read it.
+            try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled, let self, let next = model.upcomingContent else { return }
             await studyScreen.card.prepare(next)
         }
@@ -270,6 +306,7 @@ extension Screen {
         case .study(let view): strings.views[view]
         case .packs: strings.packs.button
         case .listen: strings.listening.title
+        case .chat: "Léi"
         }
     }
 
@@ -280,6 +317,7 @@ extension Screen {
         case .study(.favorites): "star"
         case .packs: "envelope"
         case .listen: "ear"
+        case .chat: "bubble.left.and.bubble.right"
         }
     }
 }

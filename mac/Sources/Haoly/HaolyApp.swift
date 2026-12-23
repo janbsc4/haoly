@@ -18,6 +18,9 @@ enum HaolyApp {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model: StudyModel
+    private let account: AccountModel
+    /// Where everything is saved, or nil when nothing should be.
+    private let directory: URL?
     private let measurement: Measurement?
     private let tour: Tour?
     private var main: MainWindowController?
@@ -25,21 +28,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var help: NSWindow?
 
     override init() {
-        guard let url = Bundle.main.url(forResource: "library", withExtension: "json") else {
-            fatalError("library.json is missing: build the app with mac/build.sh")
-        }
-        do {
-            let report = UserDefaults.standard.string(forKey: "measure").map { URL(filePath: $0) }
-            let pictures = UserDefaults.standard.string(forKey: "tour").map { URL(filePath: $0) }
-            let isRealUse = report == nil && pictures == nil
-            let saved = URL.applicationSupportDirectory.appending(path: "Haoly")
-            let model = StudyModel(library: try Library(contentsOf: url), directory: isRealUse ? saved : nil)
-            self.model = model
-            measurement = report.map { Measurement(model: model, report: $0) }
-            tour = pictures.map { Tour(model: model, directory: $0) }
-        } catch {
-            fatalError("library.json could not be read: \(error)")
-        }
+        let report = UserDefaults.standard.string(forKey: "measure").map { URL(filePath: $0) }
+        let pictures = UserDefaults.standard.string(forKey: "tour").map { URL(filePath: $0) }
+        let isRealUse = report == nil && pictures == nil
+        let directory = isRealUse ? URL.applicationSupportDirectory.appending(path: "Haoly") : nil
+        let model = StudyModel(
+            library: Content.load("library.json", Library.init(contentsOf:)), directory: directory,
+            uid: directory.flatMap(AccountModel.savedAccount)?.uid
+        )
+        self.directory = directory
+        self.model = model
+        // The pictures show the sign-in sheet, over an empty folder.
+        let accounts = pictures == nil ? directory : .temporaryDirectory.appending(path: "Haoly tour")
+        account = AccountModel(study: model, backend: Content.backend, directory: accounts)
+        measurement = report.map { Measurement(model: model, report: $0) }
+        tour = pictures.map { [account] in Tour(model: model, account: account, directory: $0) }
         super.init()
     }
 
@@ -51,9 +54,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // A measuring run resizes the window, which must not become the learner's size.
-        let main = MainWindowController(model: model, remembersFrame: measurement == nil && tour == nil)
+        let main = MainWindowController(
+            model: model, account: account,
+            chat: { [model, account, directory] in
+                ChatModel(app: model, account: account, backend: Content.backend, directory: directory)
+            },
+            remembersFrame: directory != nil
+        )
         main.showWindow(nil)
         self.main = main
+        if directory != nil {
+            account.start()
+            Task(priority: .utility) {
+                // Not while the first card is appearing.
+                try? await Task.sleep(for: .seconds(10))
+                await Content.update()
+            }
+        }
         guard let tour, let window = main.window else { return }
         Task {
             do {
@@ -63,6 +80,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
     }
+
+    func applicationDidBecomeActive(_ notification: Notification) { account.refresh() }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         main?.showWindow(nil)
@@ -76,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func showSettings(_ sender: Any?) {
-        let window = settings ?? panel(SettingsView(model: model), styleMask: [.titled, .closable])
+        let window = settings ?? panel(SettingsView(model: model, account: account), styleMask: [.titled, .closable])
         settings = window
         window.title = MainMenu.settingsTitle(model.locale)
         window.makeKeyAndOrderFront(nil)

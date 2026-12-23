@@ -7,18 +7,28 @@ enum Screen: Hashable {
     case study(StudyView)
     case packs
     case listen
+    case chat
 
-    static let all: [Screen] = StudyView.allCases.map(Screen.study) + [.packs, .listen]
+    static let all: [Screen] = StudyView.allCases.map(Screen.study) + [.packs, .listen, .chat]
 }
 
 @Observable
-final class StudyModel {
+final class StudyModel: StudyOwner {
     let library: Library
     @ObservationIgnored let units: [StudyUnit]
-    @ObservationIgnored private let store: LearnerStore?
+    @ObservationIgnored private let directory: URL?
+    @ObservationIgnored private var store: LearnerStore?
+    @ObservationIgnored private let failure = SaveFailure()
+    /// Whose state this is, or nil for a guest.
+    private(set) var uid: String?
+    /// Called when the learner changed something, so that it can be sent to their account.
+    @ObservationIgnored var onChange: (() -> Void)?
+    @ObservationIgnored private var counting: Task<Void, Never>?
     @ObservationIgnored private let speech = SpeechEngine()
     /// Read on the first search or filter.
-    @ObservationIgnored private lazy var search = Self.loadSearch(library)
+    @ObservationIgnored private lazy var search = Content.load("search.json") {
+        try CardSearch(contentsOf: $0, cards: library.cards)
+    }
 
     private(set) var state: LearnerState
     private(set) var session: StudySession
@@ -71,8 +81,9 @@ final class StudyModel {
     }
 
     /// Without a directory nothing is saved, for measuring and for pictures.
-    init(library: Library, directory: URL?) {
+    init(library: Library, directory: URL?, uid: String?) {
         self.library = library
+        self.directory = directory
         let units = StudyRules.createStudyUnits(library.cards)
         self.units = units
 
@@ -84,14 +95,22 @@ final class StudyModel {
         isMuted = defaults.bool(forKey: Preference.muted)
         voiceId = defaults.string(forKey: Preference.voice)
 
-        let failure = SaveFailure()
-        store = directory.map { LearnerStore(directory: $0, onFailure: failure.report) }
-        let state = store?.load() ?? LearnerState(firstPackId: library.packs[0].id)
+        var store = directory.map { [failure] in LearnerStore(directory: $0, uid: uid, onFailure: failure.report) }
+        var saved = store?.load()
+        // Without its file the account has to be read again, which takes signing in.
+        let isMissing = uid != nil && saved == nil
+        if isMissing {
+            store = directory.map { [failure] in LearnerStore(directory: $0, onFailure: failure.report) }
+            saved = store?.load()
+        }
+        self.uid = isMissing ? nil : uid
+        self.store = store
+        let state = saved ?? LearnerState(firstPackId: library.packs[0].id)
         self.state = state
 
         // Come back to the last view, unless it has nothing to show.
-        let saved = directory == nil ? nil : defaults.string(forKey: Preference.view).flatMap(StudyView.init)
-        let view = saved.flatMap { state.count(units, view: $0, matching: nil) > 0 ? $0 : nil } ?? .study
+        let lastView = directory == nil ? nil : defaults.string(forKey: Preference.view).flatMap(StudyView.init)
+        let view = lastView.flatMap { state.count(units, view: $0, matching: nil) > 0 ? $0 : nil } ?? .study
         screen = .study(view)
         session = StudySession(view: view, units: units, state: state, now: Self.now, random: Self.random)
         failure.model = self
@@ -124,15 +143,11 @@ final class StudyModel {
         filter.isActive ? search.matches(filter, locale: locale) : nil
     }
 
-    private static func loadSearch(_ library: Library) -> CardSearch {
-        guard let url = Bundle.main.url(forResource: "search", withExtension: "json") else {
-            fatalError("search.json is missing: build the app with mac/build.sh")
-        }
-        do {
-            return try CardSearch(contentsOf: url, cards: library.cards)
-        } catch {
-            fatalError("search.json could not be read: \(error)")
-        }
+    /// Finds a card that Léi used, in the view that has it.
+    func review(_ card: Card) {
+        let isLearning = units.contains { $0.card.id == card.id && state.progress[$0.key]?.status == .learning }
+        show(.study(isLearning ? .study : .mastered))
+        apply(CardFilter(query: card.word.hanzi.text))
     }
 
     // MARK: The current card
@@ -211,22 +226,71 @@ final class StudyModel {
     func open(_ pack: Pack) {
         let wasCompleted = session.current == nil
         state.openPack(pack.id, now: Self.now)
-        session.add(
-            units.filter { $0.card.packId == pack.id && matching?.contains($0.card.id) ?? true }, random: Self.random
-        )
+        session.add(visible(units.filter { $0.card.packId == pack.id }), random: Self.random)
         if wasCompleted { presentation += 1 }
         stateChanged()
+    }
+
+    // MARK: Accounts
+
+    var freshState: LearnerState { LearnerState(firstPackId: library.packs[0].id) }
+
+    /// Takes over someone's study state, after signing in or out.
+    func adopt(_ state: LearnerState, uid: String?) {
+        let old = self.uid == uid ? nil : store
+        if old != nil {
+            store = directory.map { [failure] in LearnerStore(directory: $0, uid: uid, onFailure: failure.report) }
+        }
+        store?.save(state)
+        // The new file must be there before the old one goes.
+        store?.flush()
+        old?.delete()
+        self.uid = uid
+        self.state = state
+        updateCounts()
+        restartSession()
+    }
+
+    /// Takes in what other devices changed, without interrupting the session.
+    func replaceState(_ new: LearnerState) {
+        let old = state
+        state = new
+        store?.save(new)
+        updateCounts()
+        if new.resetAt != old.resetAt { return restartSession() }
+        let opened = Set(new.openPackIds).subtracting(old.openPackIds)
+        if session.queue.isEmpty {
+            if counts[session.view] ?? 0 > 0 { restartSession() }
+        } else if !opened.isEmpty {
+            let wasCompleted = session.current == nil
+            session.add(visible(units.filter {
+                opened.contains($0.card.packId) && new.progress[$0.key]?.status != .known
+            }), random: Self.random)
+            if wasCompleted { presentation += 1 }
+        }
+    }
+
+    private func visible(_ units: [StudyUnit]) -> [StudyUnit] {
+        units.filter { matching?.contains($0.card.id) ?? true }
     }
 
     func resetStudy() {
         state.reset(firstPackId: library.packs[0].id, now: Self.now)
         stateChanged()
+        updateCounts()
         restartSession()
     }
 
     private func stateChanged() {
-        updateCounts()
         store?.save(state)
+        onChange?()
+        // Counting takes longer than showing the next card, so the card goes first.
+        guard counting == nil else { return }
+        counting = Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            counting = nil
+            updateCounts()
+        }
     }
 
     private func updateCounts() {

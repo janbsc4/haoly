@@ -47,7 +47,7 @@ enum Artwork {
     }
 
     private static func load(_ folder: String, _ name: String) -> NSImage? {
-        Bundle.main.url(forResource: name, withExtension: "svg", subdirectory: folder).flatMap(NSImage.init)
+        NSImage(contentsOf: Content.directory.appending(path: "\(folder)/\(name).svg"))
     }
 }
 

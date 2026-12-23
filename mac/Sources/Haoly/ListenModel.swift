@@ -11,7 +11,7 @@ final class ListenModel {
 
     init(app: StudyModel) {
         self.app = app
-        let drills = Self.load(app.library)
+        let drills = Content.load("listening.json") { try DrillMaker(contentsOf: $0, cards: app.library.cards) }
         self.drills = drills
         session = Self.newSession(.tones, app, drills)
         play()
@@ -48,16 +48,5 @@ final class ListenModel {
             kind, openPackIds: Set(app.state.openPackIds), seenCardIds: Set(app.state.progress.values.map(\.cardId)),
             locale: app.locale, random: { .random(in: 0..<1) }
         ))
-    }
-
-    private static func load(_ library: Library) -> DrillMaker {
-        guard let url = Bundle.main.url(forResource: "listening", withExtension: "json") else {
-            fatalError("listening.json is missing: build the app with mac/build.sh")
-        }
-        do {
-            return try DrillMaker(contentsOf: url, cards: library.cards)
-        } catch {
-            fatalError("listening.json could not be read: \(error)")
-        }
     }
 }

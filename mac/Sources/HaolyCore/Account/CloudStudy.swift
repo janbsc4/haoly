@@ -22,7 +22,7 @@ struct CloudChanges: Sendable {
     var cursor: Int
 }
 
-enum CloudError: Error {
+public enum CloudError: Error {
     /// Another device wrote first: read again, then try again.
     case conflict
     case refused(status: Int)

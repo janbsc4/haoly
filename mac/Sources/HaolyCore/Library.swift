@@ -122,7 +122,12 @@ public struct Strings: Decodable, Sendable {
     public let listening: Listening
     public let account: AccountStrings
     public let chat: ChatStrings
+    public let reminders: Reminders
     public let help: Help
+
+    public struct Reminders: Decodable, Sendable {
+        public let title, off, daily, weekly, time, messageTitle, messageBody: String
+    }
 
     public struct Decisions: Decodable, Sendable {
         public let missed, recalled, `continue`, stillKnown, moveToStudy, moveToMastered: String
