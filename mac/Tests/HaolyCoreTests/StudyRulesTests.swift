@@ -65,9 +65,11 @@ struct StudyRulesTests {
             #expect(StudyRules.nextReviewStage(entry, status: .known, now: expected.now) == expected.stageIfKnown)
             #expect(StudyRules.nextReviewStage(entry, status: .learning, now: expected.now) == expected.stageIfLearning)
             let missed = StudyRules.nextRecallStats(entry, outcome: .missed)
-            #expect([missed.lapses, missed.streak] == [expected.missed.lapses, expected.missed.streak])
+            #expect(missed.lapses == expected.missed.lapses)
+            #expect(missed.streak == expected.missed.streak)
             let recalled = StudyRules.nextRecallStats(entry, outcome: .recalled)
-            #expect([recalled.lapses, recalled.streak] == [expected.recalled.lapses, expected.recalled.streak])
+            #expect(recalled.lapses == expected.recalled.lapses)
+            #expect(recalled.streak == expected.recalled.streak)
             #expect(StudyRules.nextClientTimestamp(entry.clientUpdatedAt, now: expected.now) == expected.nextTimestamp)
         }
     }

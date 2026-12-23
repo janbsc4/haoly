@@ -15,7 +15,7 @@ enum Theme {
     static let properName = color(0x75428F)
 
     private static func color(_ hex: Int) -> NSColor {
-        let channel = { CGFloat((hex >> $0) & 0xFF) / 255 }
+        let channel = { (shift: Int) in CGFloat((hex >> shift) & 0xFF) / 255 }
         return NSColor(srgbRed: channel(16), green: channel(8), blue: channel(0), alpha: 1)
     }
 

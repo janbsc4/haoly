@@ -4,8 +4,8 @@ import AVFoundation
 /// its own queue: listing voices and starting one can take long enough to drop frames.
 nonisolated final class SpeechEngine: @unchecked Sendable {
     // Only touched on `queue`.
-    private lazy var synthesizer = AVSpeechSynthesizer()
-    private lazy var voice = Self.bestVoice()
+    nonisolated(unsafe) private lazy var synthesizer = AVSpeechSynthesizer()
+    nonisolated(unsafe) private lazy var voice = Self.bestVoice()
     private let queue = DispatchQueue(label: "app.haoly.mac.speech", qos: .userInitiated)
 
     /// Loads the voice before the first card needs it.
