@@ -10,7 +10,14 @@ nonisolated final class SpeechEngine: @unchecked Sendable {
     }
 
     // Only touched on `queue`.
-    private lazy var synthesizer = AVSpeechSynthesizer()
+    // Not `lazy`, which Swift 6 rejects in a nonisolated class.
+    private var createdSynthesizer: AVSpeechSynthesizer?
+    private var synthesizer: AVSpeechSynthesizer {
+        if let createdSynthesizer { return createdSynthesizer }
+        let synthesizer = AVSpeechSynthesizer()
+        createdSynthesizer = synthesizer
+        return synthesizer
+    }
     nonisolated(unsafe) private var voice: AVSpeechSynthesisVoice?
     private let queue = DispatchQueue(label: "app.haoly.mac.speech", qos: .userInitiated)
 

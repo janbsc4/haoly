@@ -69,7 +69,8 @@ final class Tour {
         for (name, action) in [("settings", #selector(AppDelegate.showSettings)), ("help", #selector(AppDelegate.showHaolyHelp))] {
             NSApp.sendAction(action, to: nil, from: nil)
             try await Task.sleep(for: .milliseconds(600))
-            guard let panel = NSApp.keyWindow, panel !== window else { continue }
+            // Not `keyWindow`: there is none while another app is in front.
+            guard let panel = NSApp.orderedWindows.first(where: { $0 !== window && $0.isVisible }) else { continue }
             try await save(panel, "\(prefix)-\(name)")
             panel.close()
         }
