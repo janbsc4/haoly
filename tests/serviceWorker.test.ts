@@ -51,6 +51,7 @@ describe("reminder service worker", () => {
       body: "Three cards are waiting.",
       icon: `${SCOPE}icon-192.png`,
       tag: "haoly-study-reminder",
+      renotify: true,
       data: { url: `${SCOPE}study/en/` },
     }));
   });

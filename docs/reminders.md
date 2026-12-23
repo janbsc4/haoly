@@ -10,16 +10,17 @@ Learners can opt in to a daily or weekly reminder at an hour they choose on thei
 
 ## Contract
 
-`shared/reminders.ts` defines the bodies. Every route except `GET /reminders/contract` requires the exact `Origin` the Worker allows (`ALLOWED_ORIGIN`), answers CORS preflight for `PUT, DELETE`, and limits bodies to 8 KiB.
+`shared/reminders.ts` defines the bodies. Every route except `GET /reminders/contract` requires the exact `Origin` the Worker allows (`ALLOWED_ORIGIN`), answers CORS preflight for `PUT, DELETE, POST`, and limits bodies to 8 KiB.
 
 | Request | Behaviour |
 | --- | --- |
 | `PUT /reminders` | Creates or replaces a subscription by endpoint. `204`. An optional Firebase bearer token links the device to the account; an invalid token is `401`. The optional `hour` (a whole hour, 0 to 23) sets the local time; without it the stored hour is kept, or 19 for a new device, so versions of the app cached before the hour existed keep working. |
 | `DELETE /reminders` | Removes the subscription with that endpoint. `204`, also when nothing was stored. |
 | `DELETE /reminders/account` | Requires a valid Firebase bearer token. Removes every device linked to that account. `204`. |
+| `POST /reminders/test` | Sends a notification now to a stored device, by endpoint. `200` with `{ "nextReminderAt": ms }` once the push service took it, `502` when it refused or did not answer, `404` when the endpoint is not stored. Counts against the per-network daily limit. |
 | `GET /reminders/contract` | `{ "version": n }`, the `REMINDERS_CONTRACT_VERSION` this Worker accepts. Needs no `Origin`. |
 
-Errors are `{ "error": { "code": ... } }` with `invalid-argument` (400), `unauthenticated` (401), `permission-denied` (403), `resource-exhausted` (429, per-network write limit), or `unavailable` (503, also when the global subscription cap is reached).
+Errors are `{ "error": { "code": ... } }` with `invalid-argument` (400), `unauthenticated` (401), `permission-denied` (403), `not-found` (404), `resource-exhausted` (429, per-network limit), `push-refused` (502), or `unavailable` (503, also when the global subscription cap is reached).
 
 `PUT` rejects an endpoint unless it is `https`, on the default port, without credentials, and on a known push service: `fcm.googleapis.com`, `jmt17.google.com`, `*.push.services.mozilla.com`, `*.push.apple.com`, or `*.notify.windows.com`, matched on dot boundaries. Some Chrome builds hand out `jmt17.google.com` instead of `fcm.googleapis.com`, so that one exact host is allowed; `*.google.com` is not. The time zone must be an IANA name. The keys must be a real P-256 point and a 16 byte secret. The Worker never follows redirects when sending.
 
@@ -43,7 +44,20 @@ A Cron Trigger runs every five minutes and `scheduled()` hands over to the `Stud
 * The next send time is stored before the network call. A repeated or overlapping run can therefore skip a reminder but never send one twice.
 * A reminder more than three hours overdue is advanced without sending, so an outage never causes a push in the middle of the night.
 * `404` and `410` delete the subscription. The browser confirms its registration every three days of use, so a device dropped by mistake comes back. Any other failure keeps it for its next occurrence. One failing endpoint does not stop the batch, and each send times out after eight seconds.
-* Messages carry `TTL: 14400`, `Urgency: normal`, and one `Topic`, so an undelivered reminder is replaced by the next. Nothing logs an endpoint.
+* Messages carry `TTL: 14400`, `Urgency: normal`, and one `Topic`, so an undelivered reminder is replaced by the next.
+* Choosing a frequency also sends a test notification through `POST /reminders/test`. The confirmation then names the day of the first reminder. If the push service refuses the test, the app removes the device and says reminders are off, because every later reminder would be lost the same way. A test that fails for another reason (no connection, daily limit) leaves reminders on.
+
+## Finding out why a reminder did not arrive
+
+The Worker logs one JSON line per problem and one per run that had something due. In the Cloudflare dashboard they are under the Worker's Logs; `npx wrangler tail --config worker/wrangler.jsonc` shows them live.
+
+| Line | Meaning |
+| --- | --- |
+| `reminders-run` | How many reminders were `sent`, `skipped` (over three hours late), `removed` (device gone) and `failed`. |
+| `push-refused` | The push service answered with this `status`. Apple also gives a `reason`, listed in [its documentation](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers). |
+| `push-failed` | No answer. `DataError` means `VAPID_PRIVATE_KEY` does not belong to `VAPID_PUBLIC_KEY`; `TimeoutError` means the service took over eight seconds. |
+
+Lines name the push service's host, never the endpoint, and Cloudflare's own log of each request stays off (`invocation_logs`). `tests/studyReminders.test.ts` guards both.
 
 ## What is stored
 

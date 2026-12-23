@@ -4,6 +4,8 @@ import { z } from "zod/mini";
 //   PUT    /reminders          ReminderRequest        -> 204, creates or replaces by endpoint
 //                               (no hour keeps the stored one, or 19:00 for a new device)
 //   DELETE /reminders          ReminderCancellation   -> 204, also when nothing was stored
+//   POST   /reminders/test     ReminderTest           -> ReminderTestResult once the push service took a
+//                               notification for that stored device, 502 push-refused when it did not
 //   DELETE /reminders/account  Firebase bearer token  -> 204, removes the account's devices
 //   GET    /reminders/contract                        -> { version }, no Origin needed
 // PUT accepts an optional Firebase bearer token so deleting an account can find
@@ -12,9 +14,9 @@ import { z } from "zod/mini";
 /**
  * Raise this whenever the site starts sending something an older Worker would reject. Pages
  * deploys only once the live Worker serves at least this version (scripts/validate_reminders_deployment.mjs),
- * because the request schema below rejects unknown fields. 2 added `hour`.
+ * because the request schema below rejects unknown fields. 2 added `hour`; 3 added POST /reminders/test.
  */
-export const REMINDERS_CONTRACT_VERSION = 2;
+export const REMINDERS_CONTRACT_VERSION = 3;
 
 export const REMINDER_FREQUENCIES = ["daily", "weekly"] as const;
 export type ReminderFrequency = (typeof REMINDER_FREQUENCIES)[number];
@@ -36,6 +38,14 @@ export const reminderRequestSchema = z.strictObject({
 });
 
 export const reminderCancellationSchema = z.strictObject({ endpoint });
+
+/** Sent right after opting in, so the learner sees at once whether notifications reach this device. */
+export const reminderTestSchema = z.strictObject({ endpoint });
+
+export interface ReminderTestResult {
+  /** When the first reminder is due, in milliseconds. */
+  nextReminderAt: number;
+}
 
 export type ReminderRequest = z.infer<typeof reminderRequestSchema>;
 export type ReminderCancellation = z.infer<typeof reminderCancellationSchema>;
