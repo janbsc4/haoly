@@ -43,12 +43,13 @@ const assetUrl = (filename: string) => `${import.meta.env.BASE_URL}${filename}`;
         ))}
       </nav>
       <img class="mac-icon" src={assetUrl("haoly-mark.png")} alt="" width="96" height="96" />
-      <h1>{copy.title}</h1>
+      <h1>{copy.title} <span class="mac-beta">{copy.beta.badge}</span></h1>
       <p class="privacy-intro">{copy.intro}</p>
       <p class="mac-download">
         <a href={MAC_DOWNLOAD_URL}>{copy.download}</a>
         <span>{copy.requirement}</span>
       </p>
+      <p>{copy.beta.note}</p>
       <section>
         <h2>{copy.first.heading}</h2>
         <p>{copy.first.intro}</p>

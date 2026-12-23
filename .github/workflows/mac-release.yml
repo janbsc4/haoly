@@ -77,6 +77,9 @@ jobs:
 
       - name: Publish the release
         run: |
+          name="Haoly for Mac $VERSION"
+          # Not a pre-release on GitHub, which the download link and the updates would skip.
+          if [[ "$VERSION" == 0.* ]]; then name+=" beta"; fi
           gh release create "mac-v$VERSION" release/Haoly.dmg release/appcast.xml \
-            --target "$GITHUB_SHA" --title "Haoly for Mac $VERSION" --latest \
+            --target "$GITHUB_SHA" --title "$name" --latest \
             --notes "Download **Haoly.dmg**. How to open it the first time: https://haoly.app/en/mac/ · https://haoly.app/es/mac/"

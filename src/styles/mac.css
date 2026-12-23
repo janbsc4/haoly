@@ -28,3 +28,14 @@
 .mac-download span {
   color: var(--muted);
 }
+
+.mac-beta {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.9rem;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
