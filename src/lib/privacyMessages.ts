@@ -56,6 +56,12 @@ const en: PrivacyMessages = {
       ],
     },
     {
+      heading: "The Mac app",
+      paragraphs: [
+        "What this page says about your browser applies to the app and your Mac: a guest's progress and all conversations stay in the app's own folder, and your sign-in is kept in a file only your Mac can read. Its reminders are scheduled on your Mac and never reach our servers. The app looks for new cards on haoly.app and for new versions on GitHub, which see your IP address when it does.",
+      ],
+    },
+    {
       heading: "Deleting your account",
       paragraphs: ["Open the account menu, choose Account settings, then Delete account. Haoly will:"],
       items: [
@@ -118,6 +124,12 @@ const es: PrivacyMessages = {
       heading: "Recordatorios de estudio",
       paragraphs: [
         "Los recordatorios son opcionales y están desactivados por defecto. Si los activas, guardamos lo necesario para enviarlos: la dirección y las claves push de tu navegador, cada cuánto y a qué hora los quieres, tu zona horaria, tu idioma y cuándo toca el siguiente. Si has iniciado sesión, guardamos también un hash opaco con clave de tu cuenta para que al eliminarla podamos encontrar tus dispositivos. Todo se borra cuando los desactivas. Si el servicio push de tu navegador rechaza una notificación, registramos qué servicio fue y el motivo que dio, nunca la dirección de tu dispositivo.",
+      ],
+    },
+    {
+      heading: "La app para Mac",
+      paragraphs: [
+        "Lo que esta página dice de tu navegador vale para la app y tu Mac: el progreso de un invitado y todas las conversaciones se quedan en la carpeta de la app, y tu inicio de sesión se guarda en un archivo que solo tu Mac puede leer. Sus recordatorios se programan en tu Mac y nunca pasan por nuestros servidores. La app busca tarjetas nuevas en haoly.app y versiones nuevas en GitHub, que ven tu dirección IP al hacerlo.",
       ],
     },
     {
