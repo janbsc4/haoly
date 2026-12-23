@@ -1,0 +1,123 @@
+import Foundation
+import Testing
+
+@testable import HaolyCore
+
+private let now = 1_800_000_000_000
+private let day = 24 * 60 * 60 * 1000
+
+/// A learner with only the first pack open.
+private struct Learner {
+    let units: [StudyUnit]
+    var state: LearnerState
+    var session: StudySession
+
+    init(at time: Int = now, prepare: (inout LearnerState, [StudyUnit]) -> Void = { _, _ in }) throws {
+        let library = try loadLibrary()
+        units = StudyRules.createStudyUnits(library.cards)
+        state = LearnerState(firstPackId: library.packs[0].id)
+        prepare(&state, units)
+        session = StudySession(units: units, state: state, now: time, random: { 0.5 })
+    }
+
+    mutating func answer(_ choice: StudySession.Choice) {
+        session.reveal()
+        session.choose(choice, state: &state, now: now)
+    }
+}
+
+@Suite struct StudySessionTests {
+    @Test func aNewLearnerStudiesTheFirstPack() throws {
+        let learner = try Learner()
+        #expect(learner.session.queue.count == 51)
+        #expect(learner.session.queue.allSatisfy { $0.card.packId == "CP001" })
+        #expect(!learner.session.isRevealed)
+    }
+
+    @Test func nothingIsSavedBeforeTheAnswerIsShown() throws {
+        var learner = try Learner()
+        #expect(!learner.session.choose(.primary, state: &learner.state, now: now))
+        #expect(learner.state.progress.isEmpty)
+        #expect(learner.session.index == 0)
+    }
+
+    @Test func aMissedCardComesBackAfterThreeOthersAtMostTwice() throws {
+        var learner = try Learner()
+        let key = try #require(learner.session.current?.key)
+        for appearance in 1...3 {
+            #expect(learner.session.current?.key == key)
+            learner.answer(.missed)
+            #expect(learner.state.progress[key]?.lapses == appearance)
+            guard appearance < 3 else { break }
+            for _ in 0..<3 { learner.answer(.primary) }
+        }
+        #expect(!learner.session.queue[learner.session.index...].contains { $0.key == key })
+    }
+
+    @Test func aRecalledCardStaysInStudyAndAMasteredOneLeaves() throws {
+        var learner = try Learner()
+        let recalled = try #require(learner.session.current?.key)
+        learner.answer(.primary)
+        #expect(learner.state.progress[recalled]?.status == .learning)
+        #expect(learner.state.progress[recalled]?.streak == 1)
+
+        let mastered = try #require(learner.session.current?.key)
+        learner.answer(.secondary)
+        #expect(learner.state.progress[mastered]?.status == .known)
+        #expect(learner.session.tally == SessionTally(primary: 1, secondary: 1))
+    }
+
+    @Test func aDueReviewKeepsItsMasteryOrReturnsToStudy() throws {
+        let outcomes: [(StudySession.Choice, ProgressStatus, Int?)] = [(.primary, .known, 1), (.secondary, .learning, nil)]
+        for (choice, status, stage) in outcomes {
+            var reviewed = ""
+            var learner = try Learner { state, units in
+                reviewed = units[0].key
+                state.record(units[0], status: .known, outcome: .recalled, now: now - 4 * day)
+            }
+            while !learner.session.isReview { learner.session.skip(progress: learner.state.progress) }
+            #expect(learner.session.current?.key == reviewed)
+            learner.answer(choice)
+            #expect(learner.state.progress[reviewed]?.status == status)
+            #expect(learner.state.progress[reviewed]?.reviewStage == stage)
+        }
+    }
+
+    @Test func skippingEveryCardEndsTheSessionWithoutProgress() throws {
+        var learner = try Learner()
+        for _ in 0..<51 { learner.session.skip(progress: learner.state.progress) }
+        #expect(learner.session.isCompleted)
+        #expect(learner.session.tally.skipped == 51)
+        #expect(learner.state.progress.isEmpty)
+    }
+
+    @Test func aPackOpenedAfterTheLastCardContinuesTheSession() throws {
+        var learner = try Learner()
+        for _ in 0..<51 { learner.session.skip(progress: learner.state.progress) }
+        learner.session.add(learner.units.filter { $0.card.packId == "CP002" }, random: { 0.5 })
+        #expect(learner.session.current?.card.packId == "CP002")
+    }
+}
+
+@Suite struct LearnerStoreTests {
+    private let directory = FileManager.default.temporaryDirectory.appending(path: "haoly-\(UUID().uuidString)")
+
+    @Test func savedStateIsReadBackUnchanged() throws {
+        let store = LearnerStore(directory: directory, onFailure: { Issue.record("Saving failed") })
+        #expect(store.load() == nil)
+        var learner = try Learner()
+        learner.answer(.missed)
+        learner.state.openPack("CP003", now: now)
+        store.save(learner.state)
+        store.flush()
+        #expect(store.load() == learner.state)
+    }
+
+    @Test func anUnreadableFileIsKeptAside() throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data("{".utf8).write(to: directory.appending(path: "guest-state.json"))
+        #expect(LearnerStore(directory: directory, onFailure: {}).load() == nil)
+        let kept = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        #expect(kept.count == 1 && kept[0].hasPrefix("guest-state.unreadable-"))
+    }
+}
