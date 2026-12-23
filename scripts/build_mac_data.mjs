@@ -6,6 +6,7 @@
 //     listening.json                each card as the Listen drills need it
 //     Pictures/, Packs/             card pictures and pack scenes as SVG files
 //     version.json                  tells newer content from older
+//     backend.json                  where accounts and Léi live, or null
 //   mac/Generated/study-rules.json  the web study rules' own answers, which the
 //                                   Swift rules must reproduce (HaolyCoreTests)
 // All of it is gitignored and rebuilt by mac/build.sh and the "Mac app" workflow.
@@ -18,7 +19,7 @@ import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runnerImport } from "vite";
+import { loadEnv, runnerImport } from "vite";
 
 import { cardPictureSvg, packColors, packFrontSvg } from "./mac_art.mjs";
 
@@ -29,11 +30,15 @@ const { messages, topicDisplayLabel } = await load("./src/lib/messages.ts");
 const { cardPictures } = await load("./src/components/cardPictures.tsx");
 const { packArt } = await load("./src/components/packArt.tsx");
 const { highlightProperNames } = await load("./src/lib/properNames.ts");
-const { rubyReadings } = await load("./src/lib/pinyinRuby.ts");
+const { PINYIN_SYLLABLES, rubyReadings } = await load("./src/lib/pinyinRuby.ts");
 const study = await load("./src/lib/study.ts");
 const listening = await load("./src/lib/listening.ts");
 const { listeningMessages } = await load("./src/lib/listeningMessages.ts");
 const { spokenTones } = await load("./src/lib/tones.ts");
+const { accountMessages } = await load("./src/lib/accountMessages.ts");
+const { chatMessages } = await load("./src/lib/chatMessages.ts");
+const { chatRequestSchema, chatResponseSchema } = await load("./shared/chat.ts");
+const { conversationMessages } = await load("./src/lib/conversation.ts");
 
 const cards = loadFlashcards();
 const { packs, packIdByCardId } = loadCardPackData(cards);
@@ -187,6 +192,8 @@ function strings(locale) {
       done: m.notices.localResetDone,
     },
     listening: listeningStrings(listeningMessages[locale]),
+    account: accountStrings(m, accountMessages[locale]),
+    chat: chatMessages[locale],
     help: {
       trigger: m.help.trigger,
       title: m.help.title,
@@ -227,6 +234,21 @@ function listeningStrings(t) {
   };
 }
 
+function accountStrings(m, t) {
+  return {
+    ...t,
+    title: m.login.title,
+    body: m.login.body,
+    signInButton: m.account.signIn,
+    signOut: m.account.signOut,
+    sync: m.sync,
+    resetDone: m.notices.accountResetDone,
+    resetFailed: m.notices.accountResetFailed,
+    signedOut: m.notices.signedOut,
+    deleted: m.notices.accountDeleted,
+  };
+}
+
 function byView(label) {
   return Object.fromEntries(["study", "mastered", "favorites"].map((view) => [view, label(view)]));
 }
@@ -248,6 +270,8 @@ const library = {
   packs: packs.map(libraryPack),
   cards: cards.map(libraryCard),
   strings: localized(strings),
+  // For the pinyin of what Léi writes.
+  pinyinSyllables: [...PINYIN_SYLLABLES],
 };
 
 // ---- study-rules.json ------------------------------------------------------------------------
@@ -360,7 +384,40 @@ const entryRandom = seeded(7);
 const entries = Array.from({ length: 200 }, (_, index) => someEntry(units[index], entryRandom));
 const numbers = (length, from = 0) => Array.from({ length }, (_, index) => from + index);
 
+/** A saved conversation with the request the web app sends for it, as the Worker accepts it. */
+function chatCase() {
+  const line = {
+    kind: "conversation", chinese: "你好！你叫什么名字？", pinyin: "Nǐ hǎo! Nǐ jiào shénme míngzi?",
+    meaning: "Hi! What's your name?", feedback: "", hint: "我叫…",
+    naturalness: { level: "mostly_natural", explanation: "Clear.", betterChinese: "你好！" },
+    practicedCardIds: ["FC001"],
+  };
+  const explanation = {
+    kind: "explanation", explanation: "It asks for your name.", naturalness: null, practicedCardIds: [],
+  };
+  const response = (reply) => chatResponseSchema.parse({ model: "m", reply, targetCardIds: [], remaining: 7 });
+  const turns = Array.from({ length: 12 }, (_, index) => ({
+    user: index % 2 ? "嗨".repeat(1500) : `Message ${index}`, reply: index % 3 ? line : explanation,
+  }));
+  const session = { id: "8bc15f3a-879b-4cce-80ec-ec29c07ca8c7", topic: "comida", turns };
+  const message = "我叫 Jan。";
+  return {
+    session,
+    message,
+    responses: [line, explanation].map(response),
+    request: chatRequestSchema.parse({
+      sessionId: session.id,
+      locale: "en",
+      supportsExplanations: true,
+      topic: session.topic,
+      progress: [{ cardId: "FC001", direction: "hanzi-meaning", status: "learning" }],
+      messages: conversationMessages(turns, message),
+    }),
+  };
+}
+
 const rules = {
+  chat: chatCase(),
   units: units.map((unit) => unit.key),
   entries: entries.map((entry) => ({
     entry,
@@ -405,6 +462,16 @@ const rules = {
     drillCase(710 + index, kind, "en", 6, 0.05),
     drillCase(720 + index, kind, "es", packs.length, 0.5),
   ]),
+  readings: [
+    ...cards.map((card) => [card.ejemplo_hanzi, card.ejemplo_pinyin]),
+    ["你在哪儿？", "Nǐ zài nǎr?"],
+    ["我们去西安玩儿吧！", "Wǒmen qù Xī'ān wánr ba!"],
+    ["Jan 是我的朋友。", "Jan shì wǒ de péngyou."],
+    ["女儿很高兴", "nǚ'ér hěn gāoxìng"],
+    ["你好吗", "nǐ hǎo"],
+    ["你好", "nǐ hǎo ma"],
+    ["你好", "hello there"],
+  ].map(([hanzi, pinyin]) => ({ hanzi, pinyin, readings: rubyReadings(hanzi, pinyin) })),
   thresholds: [0.7, 0.79, 0.8, 0.9].map((share) => {
     const open = units.filter((unit) => packIdByCardId[unit.cardId] === packs[0].id);
     const known = open.slice(0, Math.ceil(open.length * share)).map((unit) => unit.key);
@@ -443,6 +510,22 @@ async function write(directory, files) {
   }
 }
 
+/**
+ * The servers this build talks to, from the same public settings as the website. A build
+ * without them has no accounts and no Léi. Not part of the content that is updated later.
+ */
+function backend() {
+  const env = loadEnv("production", process.cwd(), "PUBLIC_");
+  if (!env.PUBLIC_FIREBASE_API_KEY || !env.PUBLIC_FIREBASE_PROJECT_ID) return null;
+  return {
+    apiKey: env.PUBLIC_FIREBASE_API_KEY,
+    projectId: env.PUBLIC_FIREBASE_PROJECT_ID,
+    chatURL: (env.PUBLIC_CHAT_ENABLED === "true" && env.PUBLIC_CHAT_API_URL) || null,
+    remindersURL: env.PUBLIC_REMINDERS_API_URL || null,
+    googleClientId: env.PUBLIC_MAC_GOOGLE_CLIENT_ID || null,
+  };
+}
+
 const publishTo = process.argv[2] === "--publish" ? process.argv[3] : null;
 if (publishTo) {
   await write(publishTo, { "content.json": JSON.stringify(resources), "version.json": version });
@@ -450,7 +533,9 @@ if (publishTo) {
   const generated = fileURLToPath(new URL("../mac/Generated/", import.meta.url));
   // A picture removed on the web must not stay in the app.
   await rm(generated, { recursive: true, force: true });
-  await write(join(generated, "Resources"), { ...resources, "version.json": version });
+  await write(join(generated, "Resources"), {
+    ...resources, "version.json": version, "backend.json": JSON.stringify(backend()),
+  });
   await write(generated, { "study-rules.json": JSON.stringify(rules) });
 }
 const unaligned = library.cards.filter((card) => card.word.readings === null).map((card) => card.id);

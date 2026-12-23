@@ -3,8 +3,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var model: StudyModel
-    @State private var voices: [SpeechEngine.Voice] = []
-    @State private var isResetting = false
+    @ViewState private var voices: [SpeechEngine.Voice] = []
+    @ViewState private var isResetting = false
 
     var body: some View {
         let strings = model.strings

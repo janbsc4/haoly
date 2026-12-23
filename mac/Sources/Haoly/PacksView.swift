@@ -71,8 +71,8 @@ struct OpenPackView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isOpen = false
-    @State private var isDone = false
+    @ViewState private var isOpen = false
+    @ViewState private var isDone = false
 
     var body: some View {
         let locale = model.locale

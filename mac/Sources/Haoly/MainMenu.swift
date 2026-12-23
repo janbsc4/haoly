@@ -9,7 +9,7 @@ enum MainMenu {
         let window = windowMenu(text)
         NSApp.windowsMenu = window
         let help = NSMenu(title: text("Ayuda", "Help"))
-        help.addItem(withTitle: strings.help.title, action: #selector(AppDelegate.showHelp), keyEquivalent: "?")
+        help.addItem(withTitle: strings.help.title, action: #selector(AppDelegate.showHaolyHelp), keyEquivalent: "?")
         NSApp.helpMenu = help
 
         let bar = NSMenu()

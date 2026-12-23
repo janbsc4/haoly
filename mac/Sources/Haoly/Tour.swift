@@ -26,9 +26,10 @@ final class Tour {
     }
 
     private func visitEveryScreen(_ window: NSWindow, _ prefix: String) async throws {
+        model.resetStudy()
         model.show(.study(.study))
-        // 火 has a picture.
-        model.apply(CardFilter(query: "火"))
+        // 口 has a picture, and its pack is open from the start.
+        model.apply(CardFilter(query: "口"))
         try await save(window, "\(prefix)-question")
         model.reveal()
         try await save(window, "\(prefix)-answer")
@@ -57,7 +58,7 @@ final class Tour {
         try await save(window, "\(prefix)-listen")
         model.isMuted = true
 
-        for (name, action) in [("settings", #selector(AppDelegate.showSettings)), ("help", #selector(AppDelegate.showHelp))] {
+        for (name, action) in [("settings", #selector(AppDelegate.showSettings)), ("help", #selector(AppDelegate.showHaolyHelp))] {
             NSApp.sendAction(action, to: nil, from: nil)
             try await Task.sleep(for: .milliseconds(600))
             guard let panel = NSApp.keyWindow, panel !== window else { continue }

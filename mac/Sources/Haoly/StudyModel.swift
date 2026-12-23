@@ -73,7 +73,8 @@ final class StudyModel {
     /// Without a directory nothing is saved, for measuring and for pictures.
     init(library: Library, directory: URL?) {
         self.library = library
-        units = StudyRules.createStudyUnits(library.cards)
+        let units = StudyRules.createStudyUnits(library.cards)
+        self.units = units
 
         let defaults = UserDefaults.standard
         defaults.register(defaults: [Preference.pinyin: true])

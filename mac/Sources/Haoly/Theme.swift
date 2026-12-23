@@ -92,3 +92,7 @@ extension StyledText {
         return result
     }
 }
+
+/// SwiftUI's `State` property wrapper. From the macOS 27 SDK on, `@State` itself is
+/// a macro whose plugin only comes with Xcode, not with the Command Line Tools.
+typealias ViewState = SwiftUI.State

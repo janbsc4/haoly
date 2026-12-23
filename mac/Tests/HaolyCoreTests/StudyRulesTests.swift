@@ -51,10 +51,12 @@ private struct WebRules: Decodable {
         let openPackIds, seenCardIds: [String]
         let rounds: [Round]
     }
+    struct Reading: Decodable { let hanzi, pinyin: String, readings: [String]? }
     struct Threshold: Decodable { let known: [String], suggestsPack: Bool }
     struct Search: Decodable { let locale: AppLocale, query: String, cards: [String] }
 
     let units: [String]
+    let readings: [Reading]
     let entries: [Entry]
     let sprinkles: [Sprinkle]
     let requeues: [Requeue]
@@ -65,7 +67,7 @@ private struct WebRules: Decodable {
     let searches: [Search]
 }
 
-private let generated = URL(filePath: #filePath)
+let generated = URL(filePath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .appending(path: "Generated")
 
@@ -94,6 +96,13 @@ private func replay(_ numbers: [Double]) -> StudyRules.Random {
 struct StudyRulesTests {
     @Test func everyCardBecomesTheSameStudyUnits() throws {
         #expect(try StudyRules.createStudyUnits(loadLibrary().cards).map(\.key) == webRules().units)
+    }
+
+    @Test func pinyinLinesUpWithTheChineseItReads() throws {
+        let pinyin = try loadLibrary().pinyinReadings
+        for expected in try webRules().readings {
+            #expect(pinyin.readings(expected.hanzi, expected.pinyin) == expected.readings, "\(expected.hanzi)")
+        }
     }
 
     @Test func eachEntryIsWeighedAndScheduledTheSame() throws {

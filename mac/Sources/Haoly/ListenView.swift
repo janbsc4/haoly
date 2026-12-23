@@ -3,8 +3,8 @@ import SwiftUI
 
 /// The Listen drills: hear a word, then say which tones, pinyin or meaning it had.
 struct ListenView: View {
-    @State private var model: ListenModel
-    @State private var hasVoice = true
+    @ViewState private var model: ListenModel
+    @ViewState private var hasVoice = true
     @FocusState private var hasKeyboard: Bool
 
     init(app: StudyModel) {

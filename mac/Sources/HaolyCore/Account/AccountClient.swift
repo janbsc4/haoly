@@ -19,6 +19,8 @@ public struct Account: Codable, Equatable, Sendable {
 public enum AccountError: Error, Equatable, Sendable {
     case wrongCredentials, weakPassword, invalidEmail, tooManyAttempts, offline
     case couldNotCreate, credentialInUse, needsRecentSignIn, signedOut, generic
+    /// The study data is gone but the sign-in is not.
+    case deletionIncomplete
 }
 
 /// Keeps the one secret that signs the learner in again after a restart.
@@ -39,14 +41,14 @@ public actor AccountClient {
         var expiresAt = Date.distantPast
     }
 
-    private var tokens: Tokens?
+    /// Read when first needed, off the main thread: unlocking the secret takes a moment.
+    private lazy var tokens = secrets.read().map { Tokens(refresh: $0) }
     private var refreshing: Task<String, any Error>?
 
     public init(backend: Backend, transport: Transport = .live, secrets: any SecretStore) {
         self.backend = backend
         self.transport = transport
         self.secrets = secrets
-        tokens = secrets.read().map { Tokens(refresh: $0) }
     }
 
     public var isSignedIn: Bool { tokens != nil }
@@ -56,18 +58,18 @@ public actor AccountClient {
     /// Also asks Firebase to send the verification email. The account exists
     /// either way, and a failed email can be sent again.
     public func createAccount(email: String, password: String, locale: AppLocale) async throws -> Account {
-        try keep(await call("accounts:signUp", Credentials(email: email, password: password)))
+        keep(try await call("accounts:signUp", Credentials(email: email, password: password)))
         try? await sendVerification(locale: locale)
         return try await account()
     }
 
     public func signIn(email: String, password: String) async throws -> Account {
-        try keep(await call("accounts:signInWithPassword", Credentials(email: email, password: password)))
+        keep(try await call("accounts:signInWithPassword", Credentials(email: email, password: password)))
         return try await account()
     }
 
     public func signIn(googleIdToken: String) async throws -> Account {
-        try keep(await callGoogle(googleIdToken, linkingTo: nil))
+        keep(try await callGoogle(googleIdToken, linkingTo: nil))
         return try await account()
     }
 
@@ -126,12 +128,12 @@ public actor AccountClient {
             let idToken, password: String
             let returnSecureToken = true
         }
-        try keep(await call("accounts:update", Request(idToken: try await idToken(), password: password)))
+        keep(try await call("accounts:update", Request(idToken: try await idToken(), password: password)))
         return try await account()
     }
 
     public func connectGoogle(idToken google: String) async throws -> Account {
-        try keep(await callGoogle(google, linkingTo: try await idToken()))
+        keep(try await callGoogle(google, linkingTo: try await idToken()))
         return try await account()
     }
 
@@ -174,14 +176,15 @@ public actor AccountClient {
         let response: Response = try await answer(request)
         // Signing out while this was on its way must win.
         guard tokens?.refresh == refresh else { throw AccountError.signedOut }
-        try keep(SignedIn(idToken: response.id_token, refreshToken: response.refresh_token, expiresIn: response.expires_in))
+        keep(SignedIn(idToken: response.id_token, refreshToken: response.refresh_token, expiresIn: response.expires_in))
         return response.id_token
     }
 
-    private func keep(_ response: SignedIn) throws {
+    private func keep(_ response: SignedIn) {
         // Changing a password without new tokens leaves the old ones in use.
         guard let id = response.idToken, let refresh = response.refreshToken else { return }
-        if tokens?.refresh != refresh { try secrets.write(refresh) }
+        // Without a place to keep it, the learner is signed in until the app quits.
+        if tokens?.refresh != refresh { try? secrets.write(refresh) }
         tokens = Tokens(
             refresh: refresh, id: id, expiresAt: .now + (response.expiresIn.flatMap(TimeInterval.init) ?? 3600)
         )

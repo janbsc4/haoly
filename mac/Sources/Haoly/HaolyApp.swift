@@ -82,7 +82,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
-    @objc func showHelp(_ sender: Any?) {
+    /// Not `showHelp`: NSApplication has its own, which answers first and only says that there is no help.
+    @objc func showHaolyHelp(_ sender: Any?) {
         let window = help ?? panel(HelpView(model: model), styleMask: [.titled, .closable, .resizable])
         help = window
         window.title = model.strings.help.title

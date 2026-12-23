@@ -57,8 +57,8 @@ private final class MemorySecret: SecretStore, @unchecked Sendable {
 
     func status(_ index: Int) -> ProgressStatus? { state.progress[units[index].key]?.status }
 
-    func sync() async {
-        await engine?.sync()
+    func sync(_ pass: SyncEngine.Pass = .exchange) async {
+        await engine?.sync(pass)
         #expect(engine?.status == .synced)
         #expect(state.isSynced)
     }
@@ -88,6 +88,8 @@ private final class MemorySecret: SecretStore, @unchecked Sendable {
 
         // Both keep changing; the newer answer wins.
         first.answer(3, .learning, .missed)
+        await first.sync(.send)
+        #expect(first.status(2) == nil)
         await first.sync()
         #expect(first.status(2) == .learning)
         try await Task.sleep(for: .milliseconds(5))
@@ -110,7 +112,8 @@ private final class MemorySecret: SecretStore, @unchecked Sendable {
         #expect(first.state.progress.isEmpty)
         try await Task.sleep(for: .milliseconds(5))
         second.answer(6, .learning, .recalled)
-        await second.sync()
+        // The server refuses it for being from before the reset, so this reads that first.
+        await second.sync(.send)
         #expect(second.status(0) == nil && second.status(6) == .learning)
         await first.sync()
         #expect(first.status(6) == .learning && first.status(0) == nil)

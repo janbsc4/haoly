@@ -42,6 +42,13 @@ jobs:
     # macOS runners are free for public repositories.
     runs-on: macos-26
     timeout-minutes: 30
+    env:
+      PUBLIC_CHAT_ENABLED: ${{ vars.PUBLIC_CHAT_ENABLED }}
+      PUBLIC_CHAT_API_URL: ${{ vars.PUBLIC_CHAT_API_URL }}
+      PUBLIC_REMINDERS_API_URL: ${{ vars.PUBLIC_REMINDERS_API_URL }}
+      PUBLIC_FIREBASE_API_KEY: ${{ vars.PUBLIC_FIREBASE_API_KEY }}
+      PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.PUBLIC_FIREBASE_PROJECT_ID }}
+      PUBLIC_MAC_GOOGLE_CLIENT_ID: ${{ vars.PUBLIC_MAC_GOOGLE_CLIENT_ID }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4

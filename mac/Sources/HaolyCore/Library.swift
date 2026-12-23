@@ -19,6 +19,11 @@ public struct StyledText: Decodable, Sendable {
     /// `[location, length]` pairs in UTF-16 units.
     let names: [[Int]]?
 
+    init(_ text: String) {
+        self.text = text
+        names = nil
+    }
+
     public var nameRanges: [NSRange] {
         (names ?? []).map { NSRange(location: $0[0], length: $0[1]) }
     }
@@ -115,6 +120,8 @@ public struct Strings: Decodable, Sendable {
     public let summary: Summary
     public let reset: Reset
     public let listening: Listening
+    public let account: AccountStrings
+    public let chat: ChatStrings
     public let help: Help
 
     public struct Decisions: Decodable, Sendable {
@@ -211,8 +218,11 @@ public struct Library: Decodable, Sendable {
     public let packs: [Pack]
     public let cards: [Card]
     public let strings: Localized<Strings>
+    let pinyinSyllables: [String]
 
     public init(contentsOf url: URL) throws {
         self = try JSONDecoder().decode(Library.self, from: Data(contentsOf: url, options: .mappedIfSafe))
     }
+
+    public var pinyinReadings: PinyinReadings { PinyinReadings(syllables: pinyinSyllables) }
 }

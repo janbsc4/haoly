@@ -13,6 +13,14 @@ import Observation
         case syncing, synced, offline, failed
     }
 
+    /// What to do in one go.
+    public enum Pass: Int, Sendable {
+        /// Only sends what changed here, which reads nothing and so costs least.
+        case send
+        /// Also reads what other devices changed.
+        case exchange
+    }
+
     public private(set) var status = Status.syncing
     /// The session has ended elsewhere, for example because the account was deleted.
     @ObservationIgnored public var onSignedOut: (() -> Void)?
@@ -21,7 +29,7 @@ import Observation
     @ObservationIgnored private let cards: [String: Card]
     @ObservationIgnored private weak var owner: (any StudyOwner)?
     @ObservationIgnored private var running: Task<Void, Never>?
-    @ObservationIgnored private var needsAnotherRun = false
+    @ObservationIgnored private var waiting: Pass?
 
     public init(
         backend: Backend, transport: Transport = .live, account: AccountClient, uid: String, cards: [Card],
@@ -39,29 +47,27 @@ import Observation
         LearnerState(account: try await cloud.changes(since: 0), joinedBy: guest, cards: cards)
     }
 
-    /// Reads what other devices changed, then sends what changed here. Calls that
-    /// come while one runs share a single extra run.
-    public func sync() async {
-        if let running {
-            needsAnotherRun = true
-            return await running.value
-        }
+    /// Calls that come while one runs share a single extra run.
+    public func sync(_ pass: Pass = .exchange) async {
+        waiting = max(waiting?.rawValue ?? 0, pass.rawValue) == Pass.exchange.rawValue ? .exchange : .send
+        if let running { return await running.value }
         let task = Task {
-            repeat {
-                needsAnotherRun = false
-                await run()
-            } while needsAnotherRun && status == .synced
+            while let pass = waiting {
+                waiting = nil
+                await run(pass)
+                if status != .synced { waiting = nil }
+            }
+            running = nil
         }
         running = task
         await task.value
-        running = nil
     }
 
-    private func run() async {
+    private func run(_ pass: Pass) async {
         if status != .syncing { status = .syncing }
         for attempt in 1...3 {
             do {
-                try await exchange()
+                try await attempt == 1 && pass == .send ? send() : exchange()
                 status = .synced
                 return
             } catch CloudError.offline, AccountError.offline {
@@ -86,12 +92,19 @@ import Observation
         guard let cursor = owner?.state.cursor else { return }
         let changes = try await cloud.changes(since: cursor)
         update { $0.merge(changes, cards: cards) }
-
-        guard let state = owner?.state, !state.isSynced else { return }
-        if state.unsynced.packs {
+        if let state = owner?.state, state.unsynced.packs {
             try await cloud.write(state.packs, version: changes.packsVersion)
             update { $0.markSynced(packs: state.packs) }
         }
+        try await send()
+    }
+
+    /// The rules refuse what is older than the server's or from before a reset, and
+    /// then an exchange sorts it out.
+    private func send() async throws {
+        guard let state = owner?.state, !state.isSynced else { return }
+        // Packs are merged with what the server has.
+        if state.unsynced.packs { return try await exchange() }
         let (progress, favorites) = (state.unsyncedProgress, state.unsyncedFavorites)
         if !progress.isEmpty || !favorites.isEmpty {
             try await cloud.write(progress: progress, favorites: favorites)
@@ -124,6 +137,10 @@ import Observation
         }
         await running?.value
         try await cloud.deleteEverything()
-        try await account.deleteSignIn()
+        do {
+            try await account.deleteSignIn()
+        } catch {
+            throw AccountError.deletionIncomplete
+        }
     }
 }
