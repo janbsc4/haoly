@@ -52,6 +52,10 @@ final class Tour {
         model.packToOpen = model.library.packs.first { !model.state.openPackIds.contains($0.id) }
         try await save(window, "\(prefix)-pack", ofSheet: true)
         model.packToOpen = nil
+        model.isMuted = false
+        model.show(.listen)
+        try await save(window, "\(prefix)-listen")
+        model.isMuted = true
 
         for (name, action) in [("settings", #selector(AppDelegate.showSettings)), ("help", #selector(AppDelegate.showHelp))] {
             NSApp.sendAction(action, to: nil, from: nil)

@@ -124,8 +124,11 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
         case .study:
             content.show(studyScreen)
             window?.makeFirstResponder(studyScreen.card)
-        case .packs:
-            if shownScreen != screen { content.show(hosting(PacksView(model: model))) }
+        case .packs, .listen:
+            guard shownScreen != screen else { return }
+            let view = screen == .packs ? hosting(PacksView(model: model)) : hosting(ListenView(app: model))
+            content.show(view)
+            window?.makeFirstResponder(view)
         }
     }
 
@@ -266,6 +269,7 @@ extension Screen {
         switch self {
         case .study(let view): strings.views[view]
         case .packs: strings.packs.button
+        case .listen: strings.listening.title
         }
     }
 
@@ -275,6 +279,7 @@ extension Screen {
         case .study(.mastered): "checkmark.seal"
         case .study(.favorites): "star"
         case .packs: "envelope"
+        case .listen: "ear"
         }
     }
 }

@@ -2,12 +2,13 @@ import Foundation
 import HaolyCore
 import Observation
 
-/// What the window shows. The raw value is what the app remembers between launches.
+/// What the window shows.
 enum Screen: Hashable {
     case study(StudyView)
     case packs
+    case listen
 
-    static let all: [Screen] = StudyView.allCases.map(Screen.study) + [.packs]
+    static let all: [Screen] = StudyView.allCases.map(Screen.study) + [.packs, .listen]
 }
 
 @Observable
@@ -186,9 +187,11 @@ final class StudyModel {
         speak(card.word.hanzi.text)
     }
 
-    func speak(_ text: String) {
-        if !isMuted { speech.speak(text) }
+    func speak(_ text: String, slowly: Bool = false) {
+        if !isMuted { speech.speak(text, slowly: slowly) }
     }
+
+    func stopSpeaking() { speech.stop() }
 
     /// Every Chinese voice on this Mac, best first.
     func voices() async -> [SpeechEngine.Voice] { await speech.voices() }

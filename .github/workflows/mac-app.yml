@@ -16,10 +16,13 @@ on:
       - src/components/packArt.tsx
       - src/styles/**
       - src/data/**
+      - src/lib/listening.ts
+      - src/lib/listeningMessages.ts
       - src/lib/messages.ts
       - src/lib/pinyinRuby.ts
       - src/lib/properNames.ts
       - src/lib/study.ts
+      - src/lib/tones.ts
       - card_pack_membership.csv
       - card_packs.json
       - chino_flashcards.csv

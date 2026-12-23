@@ -36,6 +36,21 @@ private struct WebRules: Decodable {
             CardFilter(query: query, topic: topic == "all" ? nil : topic, kind: CardKind(rawValue: type))
         }
     }
+    struct Drill: Decodable {
+        struct Round: Decodable {
+            let cardId: String
+            let kind: DrillKind
+            let spoken: [Tone]?
+            let options: [String]?
+            let answer: Int?
+        }
+
+        let random: [Double]
+        let kind: DrillKind
+        let locale: AppLocale
+        let openPackIds, seenCardIds: [String]
+        let rounds: [Round]
+    }
     struct Threshold: Decodable { let known: [String], suggestsPack: Bool }
     struct Search: Decodable { let locale: AppLocale, query: String, cards: [String] }
 
@@ -45,6 +60,7 @@ private struct WebRules: Decodable {
     let requeues: [Requeue]
     let reshuffles: [Reshuffle]
     let sessions: [Session]
+    let drills: [Drill]
     let thresholds: [Threshold]
     let searches: [Search]
 }
@@ -59,6 +75,10 @@ private func webRules() throws -> WebRules {
 
 func loadLibrary() throws -> Library {
     try Library(contentsOf: generated.appending(path: "Resources/library.json"))
+}
+
+func loadDrills(_ library: Library) throws -> DrillMaker {
+    try DrillMaker(contentsOf: generated.appending(path: "Resources/listening.json"), cards: library.cards)
 }
 
 func loadSearch(_ library: Library) throws -> CardSearch {
@@ -139,6 +159,26 @@ struct StudyRulesTests {
             #expect(StudyRules.packOpeningThresholdReached(
                 units, openPackIds: Set(expected.openPackIds), progress: expected.progress
             ) == expected.suggestsPack)
+        }
+    }
+
+    @Test func listeningDrillsAskTheSameQuestions() throws {
+        let library = try loadLibrary()
+        let maker = try loadDrills(library)
+        for expected in try webRules().drills {
+            let rounds = maker.drill(
+                expected.kind, openPackIds: Set(expected.openPackIds), seenCardIds: Set(expected.seenCardIds),
+                locale: expected.locale, random: replay(expected.random)
+            )
+            #expect(rounds.map(\.item.card.id) == expected.rounds.map(\.cardId))
+            for (round, web) in zip(rounds, expected.rounds) {
+                switch round.question {
+                case .tones(let syllables):
+                    #expect(web.kind == .tones && syllables.map(\.spoken) == web.spoken)
+                case .choice(let options, let answer):
+                    #expect(options == web.options && answer == web.answer)
+                }
+            }
         }
     }
 

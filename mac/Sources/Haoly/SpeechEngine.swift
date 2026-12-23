@@ -27,11 +27,12 @@ nonisolated final class SpeechEngine: @unchecked Sendable {
         }
     }
 
-    func speak(_ text: String) {
+    func speak(_ text: String, slowly: Bool = false) {
         queue.async { [self] in
             synthesizer.stopSpeaking(at: .immediate)
             let utterance = AVSpeechUtterance(string: text)
             utterance.voice = voice
+            if slowly { utterance.rate *= 0.6 }
             synthesizer.speak(utterance)
         }
     }

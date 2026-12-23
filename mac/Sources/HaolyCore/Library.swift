@@ -114,6 +114,7 @@ public struct Strings: Decodable, Sendable {
     public let empty: Empty
     public let summary: Summary
     public let reset: Reset
+    public let listening: Listening
     public let help: Help
 
     public struct Decisions: Decodable, Sendable {
@@ -173,6 +174,22 @@ public struct Strings: Decodable, Sendable {
         public let button, guestDescription, accountDescription, confirm, done: String
     }
 
+    public struct Listening: Decodable, Sendable {
+        let kinds, prompts: [String: String]
+        let progressTemplate, sandhiTemplate, summaryTitleTemplate: String
+        let toneNames: [String]
+        public let title, description, play, slow, neutralShort, undo, correct, wrong, next, finish: String
+        public let summaryEyebrow, summaryPerfect, summaryReview, again: String
+        public let muted, unmute, noVoice, voiceSettings, empty: String
+
+        public func name(_ kind: DrillKind) -> String { kinds[kind.rawValue] ?? kind.rawValue }
+        public func prompt(_ kind: DrillKind) -> String { prompts[kind.rawValue] ?? kind.rawValue }
+        public func name(_ tone: Tone) -> String { toneNames[tone.rawValue - 1] }
+        public func progress(index: Int, total: Int) -> String { fill(progressTemplate, index, total) }
+        public func summaryTitle(correct: Int, total: Int) -> String { fill(summaryTitleTemplate, correct, total) }
+        public func sandhi(_ spoken: String) -> String { sandhiTemplate.replacing("{spoken}", with: spoken) }
+    }
+
     public struct Help: Decodable, Sendable {
         public struct Step: Decodable, Sendable {
             public let title, body: String
@@ -182,11 +199,11 @@ public struct Strings: Decodable, Sendable {
         public let steps: [Step]
     }
 
-    public func progress(index: Int, total: Int) -> String {
-        progressTemplate
-            .replacing("{index}", with: String(index))
-            .replacing("{total}", with: String(total))
-    }
+    public func progress(index: Int, total: Int) -> String { fill(progressTemplate, index, total) }
+}
+
+private func fill(_ template: String, _ index: Int, _ total: Int) -> String {
+    template.replacing("{index}", with: String(index)).replacing("{total}", with: String(total))
 }
 
 /// Everything the app ships with, written by `scripts/build_mac_data.mjs`.

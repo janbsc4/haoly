@@ -3,6 +3,7 @@
 //   mac/Generated/Resources/        what ships in the app:
 //     library.json                  cards, packs and interface copy
 //     search.json                   the text a search looks at, card by card
+//     listening.json                each card as the Listen drills need it
 //     Pictures/, Packs/             card pictures and pack scenes as SVG files
 //   mac/Generated/study-rules.json  the web study rules' own answers, which the
 //                                   Swift rules must reproduce (HaolyCoreTests)
@@ -21,6 +22,9 @@ const { packArt } = await load("./src/components/packArt.tsx");
 const { highlightProperNames } = await load("./src/lib/properNames.ts");
 const { rubyReadings } = await load("./src/lib/pinyinRuby.ts");
 const study = await load("./src/lib/study.ts");
+const listening = await load("./src/lib/listening.ts");
+const { listeningMessages } = await load("./src/lib/listeningMessages.ts");
+const { spokenTones } = await load("./src/lib/tones.ts");
 
 const cards = loadFlashcards();
 const { packs, packIdByCardId } = loadCardPackData(cards);
@@ -173,6 +177,7 @@ function strings(locale) {
       confirm: m.packs.resetConfirm,
       done: m.notices.localResetDone,
     },
+    listening: listeningStrings(listeningMessages[locale]),
     help: {
       trigger: m.help.trigger,
       title: m.help.title,
@@ -183,8 +188,51 @@ function strings(locale) {
   };
 }
 
+function listeningStrings(t) {
+  return {
+    title: t.title,
+    description: t.description,
+    kinds: t.kinds,
+    prompts: t.prompts,
+    progressTemplate: t.progress("{index}", "{total}"),
+    play: t.play,
+    slow: t.slow,
+    toneNames: t.toneNames,
+    neutralShort: t.neutralShort,
+    undo: t.undo,
+    correct: t.correct,
+    wrong: t.wrong,
+    sandhiTemplate: t.sandhi("{spoken}"),
+    next: t.next,
+    finish: t.finish,
+    summaryEyebrow: t.summaryEyebrow,
+    summaryTitleTemplate: t.summaryTitle("{index}", "{total}"),
+    summaryPerfect: t.summaryPerfect,
+    summaryReview: t.summaryReview,
+    again: t.again,
+    muted: t.muted,
+    unmute: t.unmute,
+    noVoice: t.noVoice,
+    voiceSettings: t.voiceSettings,
+    empty: t.empty,
+  };
+}
+
 function byView(label) {
   return Object.fromEntries(["study", "mastered", "favorites"].map((view) => [view, label(view)]));
+}
+
+/** What a drill plays and asks, so that only the web app has to split pinyin into syllables. */
+function listeningCard(card) {
+  const { hanzi, pinyin, syllables } = listening.listeningItem(card);
+  return {
+    id: card.id,
+    hanzi,
+    pinyin,
+    syllables: syllables?.map(({ base, tone, joiner }, index) => ({
+      base, tone, spoken: spokenTones(syllables)[index], startsWord: joiner === " ",
+    })) ?? null,
+  };
 }
 
 const library = {
@@ -277,6 +325,28 @@ function sessionCase(seed, studiedShare, openPackCount, filters = noFilters) {
   });
 }
 
+function drillCase(seed, kind, locale, openPackCount, seenShare) {
+  const random = seeded(seed);
+  const openPackIds = packs.slice(0, openPackCount).map((pack) => pack.id);
+  const seenCardIds = cards.filter(() => random() < seenShare).map((card) => card.id);
+  return withRecordedRandom(seed + 1, (draw) => ({
+    kind,
+    locale,
+    openPackIds,
+    seenCardIds,
+    rounds: listening
+      .buildDrill({
+        kind, cards, openPackIds: new Set(openPackIds), packIdByCardId, seenCardIds: new Set(seenCardIds), locale,
+        random: draw,
+      })
+      .map((round) => ({
+        cardId: round.item.card.id,
+        kind: round.kind,
+        ...(round.kind === "tones" ? { spoken: round.spoken } : { options: round.options, answer: round.answer }),
+      })),
+  }));
+}
+
 const entryRandom = seeded(7);
 const entries = Array.from({ length: 200 }, (_, index) => someEntry(units[index], entryRandom));
 const numbers = (length, from = 0) => Array.from({ length }, (_, index) => from + index);
@@ -321,6 +391,11 @@ const rules = {
     sessionCase(500, 0.5, packs.length, { query: "", topic: "comida", type: "all" }),
     sessionCase(600, 0.5, packs.length, { query: "ni", topic: "all", type: "palabra" }),
   ],
+  drills: listening.DRILL_KINDS.flatMap((kind, index) => [
+    drillCase(700 + index, kind, "es", 1, 0),
+    drillCase(710 + index, kind, "en", 6, 0.05),
+    drillCase(720 + index, kind, "es", packs.length, 0.5),
+  ]),
   thresholds: [0.7, 0.79, 0.8, 0.9].map((share) => {
     const open = units.filter((unit) => packIdByCardId[unit.cardId] === packs[0].id);
     const known = open.slice(0, Math.ceil(open.length * share)).map((unit) => unit.key);
@@ -351,6 +426,7 @@ await Promise.all(["Pictures/", "Packs/"].map((path) => mkdir(new URL(path, reso
 await Promise.all([
   write("library.json", library),
   write("search.json", localized((locale) => cards.map((card) => study.searchText(card, locale)))),
+  write("listening.json", cards.filter((card) => card.tipo !== "concepto").map(listeningCard)),
   writeFile(new URL("study-rules.json", directory), JSON.stringify(rules)),
   ...Object.entries(cardPictures).map(([id, picture]) => write(`Pictures/${id}.svg`, cardPictureSvg(picture))),
   ...packs.map((pack) => write(`Packs/${pack.id}.svg`, packFrontSvg(packArt[pack.id], pack.theme))),

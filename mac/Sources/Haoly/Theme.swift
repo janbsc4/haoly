@@ -12,6 +12,7 @@ enum Theme {
     static let border = color(0xF0DDE3)
     static let primary = color(0xC2185B)
     static let primarySoft = color(0xFFE3EE)
+    static let jade = color(0x0C704E)
     static let cinnabarDark = color(0xA32C10)
     static let properName = color(0x75428F)
 
