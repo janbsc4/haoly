@@ -30,10 +30,10 @@ Errors are `{ "error": { "code": ... } }` with `invalid-argument` (400), `unauth
 
 Each row keeps its own hour, whole hours from 0 to 23, chosen in the reminder settings dialog. 19:00 is the default.
 
-* Daily: the first reminder is at the chosen hour on the next local day, never the day of opting in.
-* Weekly: the same local weekday as opting in, first one seven days later.
+* Daily: the first reminder is on the day of opting in when the chosen hour is still ahead, otherwise the next local day.
+* Weekly: the same local weekday as opting in. The first one is that same day when the hour is still ahead, otherwise seven days later.
 * An hour the clocks skip (spring forward) sends at the first instant after it; an hour that repeats (fall back) sends on its first pass.
-* Changing the frequency starts a new schedule. A `PUT` with the same settings, which the app sends to refresh a subscription, keeps the existing time. A new time zone on its own recomputes the next reminder at the stored hour on the stored weekday. A new hour, with or without a new zone, moves the scheduled reminder to that hour on the date it was scheduled for if that is still ahead, otherwise to its next occurrence; it never moves to an earlier date, so changing the time cannot add a reminder on the day of opting in or a second one on the same day.
+* Changing the frequency starts a new schedule. A `PUT` with the same settings, which the app sends to refresh a subscription, keeps the existing time. A new time zone on its own recomputes the next reminder at the stored hour on the stored weekday. A new hour, with or without a new zone, moves the scheduled reminder to that hour on the date it was scheduled for if that is still ahead, otherwise to its next occurrence; it never moves to an earlier date, so changing the time cannot add a second reminder on a day that already had one. A learner who opts in after the hour and then picks a later one therefore still starts on the next day.
 * The app sends one `PUT` per confirmed change: the dialog's time picker only sends when the learner presses Save, because every write counts against the per-network daily limit.
 * A device that signs out and sends a guest `PUT` loses its account link; the next write replaces the owner.
 
@@ -86,4 +86,4 @@ npx wrangler dev --config worker/wrangler.jsonc --test-scheduled
 curl "http://localhost:8787/__scheduled?cron=*%2F5+*+*+*+*"
 ```
 
-Nothing is due until the chosen hour on the day after a subscription is created, so local runs usually send nothing; the due logic is covered by `tests/reminderStore.test.ts`.
+Nothing is due until the chosen hour, so local runs usually send nothing; the due logic is covered by `tests/reminderStore.test.ts`.
