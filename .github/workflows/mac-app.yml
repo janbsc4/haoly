@@ -26,6 +26,7 @@ on:
       - card_pack_membership.csv
       - card_packs.json
       - chino_flashcards.csv
+      - firestore.rules
   pull_request:
     paths: *paths
 
@@ -59,6 +60,15 @@ jobs:
 
       - name: Check the study rules against the web app's answers
         run: swift test --package-path mac
+
+      - name: Use Java 21 for the Firebase emulators
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Check signing in and syncing against the Firestore rules
+        run: npm run test:mac-sync
 
       # The runner has no real display or GPU of its own, so these times only
       # show that the app runs; measure on a Mac for figures that mean something.

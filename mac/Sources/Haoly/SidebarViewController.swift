@@ -6,7 +6,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     var onSelect: ((Screen) -> Void)?
 
     private let table = NSTableView()
-    private let rows = Screen.all.map(SidebarRowView.init)
+    private let rows = Screen.all.map { SidebarRowView($0) }
 
     override func loadView() {
         table.addTableColumn(NSTableColumn(identifier: .init("screen")))

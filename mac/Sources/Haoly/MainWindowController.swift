@@ -219,7 +219,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
         menu.removeAllItems()
 
         func add(_ title: String, isOn: Bool, to menu: NSMenu, _ change: @escaping (inout CardFilter) -> Void) {
-            let item = ActionMenuItem(title) { [model] in
+            let item = MenuAction.item(title) { [model] in
                 var filter = model.filter
                 change(&filter)
                 model.apply(filter)
@@ -240,7 +240,7 @@ final class MainWindowController: NSWindowController, NSToolbarDelegate, NSMenuD
         }
         guard filter.isActive else { return }
         menu.addItem(.separator())
-        menu.addItem(ActionMenuItem(strings.clear) { [model] in model.apply(CardFilter()) })
+        menu.addItem(MenuAction.item(strings.clear) { [model] in model.apply(CardFilter()) })
     }
 
     // MARK: Toolbar
@@ -284,18 +284,19 @@ extension Screen {
     }
 }
 
-/// A menu item that runs a closure.
-private final class ActionMenuItem: NSMenuItem {
+/// Lets a menu item run a closure. The item keeps it alive.
+private final class MenuAction: NSObject {
     private let perform: () -> Void
 
-    init(_ title: String, perform: @escaping () -> Void) {
-        self.perform = perform
-        super.init(title: title, action: #selector(run), keyEquivalent: "")
-        target = self
-    }
+    private init(_ perform: @escaping () -> Void) { self.perform = perform }
 
-    @available(*, unavailable)
-    required init(coder: NSCoder) { fatalError("Not used from a nib") }
+    static func item(_ title: String, perform: @escaping () -> Void) -> NSMenuItem {
+        let action = MenuAction(perform)
+        let item = NSMenuItem(title: title, action: #selector(run), keyEquivalent: "")
+        item.target = action
+        item.representedObject = action
+        return item
+    }
 
     @objc private func run() { perform() }
 }

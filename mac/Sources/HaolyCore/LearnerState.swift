@@ -1,6 +1,6 @@
 import Foundation
 
-/// A guest's study state, saved on this Mac.
+/// What a guest or an account has studied, saved on this Mac.
 public struct LearnerState: Codable, Equatable, Sendable {
     public private(set) var schemaVersion = 1
     public private(set) var progress: ProgressMap = [:]
@@ -9,9 +9,33 @@ public struct LearnerState: Codable, Equatable, Sendable {
     public private(set) var packsUpdatedAt = 0
     /// Study state older than this must not come back after a reset.
     public private(set) var resetAt = 0
+    /// What the account's other devices do not have yet. A guest's is never read.
+    private(set) var unsynced = Unsynced()
+    /// The newest server time this device has read up to; 0 reads everything.
+    var cursor = 0
+
+    struct Unsynced: Codable, Equatable, Sendable {
+        var progress: Set<String> = []
+        var favorites: Set<String> = []
+        var packs = false
+        var isEmpty: Bool { progress.isEmpty && favorites.isEmpty && !packs }
+    }
 
     public init(firstPackId: String) {
         openPackIds = [firstPackId]
+    }
+
+    /// Files from before there were accounts lack the last two.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        progress = try container.decode(ProgressMap.self, forKey: .progress)
+        favorites = try container.decode(FavoriteMap.self, forKey: .favorites)
+        openPackIds = try container.decode([String].self, forKey: .openPackIds)
+        packsUpdatedAt = try container.decode(Int.self, forKey: .packsUpdatedAt)
+        resetAt = try container.decode(Int.self, forKey: .resetAt)
+        unsynced = try container.decodeIfPresent(Unsynced.self, forKey: .unsynced) ?? Unsynced()
+        cursor = try container.decodeIfPresent(Int.self, forKey: .cursor) ?? 0
     }
 
     public func isFavorite(_ card: Card) -> Bool {
@@ -43,6 +67,7 @@ public struct LearnerState: Codable, Equatable, Sendable {
             lapses: lapses > 0 ? lapses : nil,
             streak: streak > 0 ? streak : nil
         )
+        unsynced.progress.insert(unit.key)
     }
 
     public mutating func toggleFavorite(_ card: Card, now: Int) {
@@ -54,23 +79,165 @@ public struct LearnerState: Codable, Equatable, Sendable {
             resetAt: resetAt,
             schemaVersion: 2
         )
+        unsynced.favorites.insert(card.id)
     }
 
     public mutating func openPack(_ id: String, now: Int) {
         guard !openPackIds.contains(id) else { return }
         openPackIds = (openPackIds + [id]).sorted()
         packsUpdatedAt = StudyRules.nextClientTimestamp(packsUpdatedAt, now: now)
+        unsynced.packs = true
     }
 }
 
-/// Reads and writes the learner state file. Saving never waits for the disk.
+// MARK: - Accounts
+
+extension LearnerState {
+    public var isSynced: Bool { unsynced.isEmpty }
+
+    /// An account's state from the cloud, joined by what a guest studied on this Mac.
+    init(account cloud: CloudChanges, joinedBy guest: LearnerState, cards: [String: Card]) {
+        openPackIds = []
+        resetAt = cloud.packs?.resetAt ?? 0
+        merge(cloud, cards: cards)
+
+        for entry in guest.progress.values where entry.clientUpdatedAt > resetAt {
+            let key = entry.key
+            guard entry.clientUpdatedAt > progress[key]?.clientUpdatedAt ?? 0 else { continue }
+            progress[key] = entry.moved(to: resetAt)
+            unsynced.progress.insert(key)
+        }
+        for (id, entry) in guest.favorites where entry.clientUpdatedAt > resetAt {
+            guard entry.clientUpdatedAt > favorites[id]?.clientUpdatedAt ?? 0 else { continue }
+            favorites[id] = entry.moved(to: resetAt)
+            unsynced.favorites.insert(id)
+        }
+        open(guest.openPackIds, updatedAt: guest.packsUpdatedAt)
+    }
+
+    /// A fresh account, right after starting over.
+    init(startedOver packs: CloudPacks) {
+        openPackIds = packs.openPackIds
+        packsUpdatedAt = packs.clientUpdatedAt
+        resetAt = packs.resetAt
+        cursor = packs.resetAt
+    }
+
+    /// Takes in what other devices changed. The newer of two answers wins, and what
+    /// is newer here stays marked for sending.
+    mutating func merge(_ cloud: CloudChanges, cards: [String: Card]) {
+        if let packs = cloud.packs {
+            if packs.resetAt > resetAt { startOver(packs) }
+            let merged = Set(openPackIds).union(packs.openPackIds)
+            unsynced.packs = merged != Set(packs.openPackIds)
+            openPackIds = merged.sorted()
+            packsUpdatedAt = max(packsUpdatedAt, packs.clientUpdatedAt)
+        } else {
+            // An account from before there were packs: open those it has studied.
+            let studied = cloud.progress.map(\.cardId) + cloud.favorites.filter(\.favorite).map(\.cardId)
+            open(studied.compactMap { cards[$0]?.packId }, updatedAt: 0)
+            unsynced.packs = true
+        }
+
+        for entry in cloud.progress where entry.resetAt ?? 0 == resetAt {
+            let entry = entry.canonical(for: cards[entry.cardId])
+            let key = entry.key
+            if let own = progress[key], own.clientUpdatedAt > entry.clientUpdatedAt {
+                unsynced.progress.insert(key)
+            } else {
+                progress[key] = entry
+                unsynced.progress.remove(key)
+            }
+        }
+        for entry in cloud.favorites where entry.resetAt ?? 0 == resetAt {
+            if let own = favorites[entry.cardId], own.clientUpdatedAt > entry.clientUpdatedAt {
+                unsynced.favorites.insert(entry.cardId)
+            } else {
+                favorites[entry.cardId] = entry
+                unsynced.favorites.remove(entry.cardId)
+            }
+        }
+        cursor = max(cursor, cloud.cursor)
+    }
+
+    private mutating func open(_ packIds: [String], updatedAt: Int) {
+        let merged = Set(openPackIds).union(packIds)
+        guard merged != Set(openPackIds) else { return }
+        openPackIds = merged.sorted()
+        packsUpdatedAt = max(packsUpdatedAt, updatedAt)
+        unsynced.packs = true
+    }
+
+    /// Another device started over. Only what was studied here since then stays.
+    private mutating func startOver(_ packs: CloudPacks) {
+        resetAt = packs.resetAt
+        progress = progress.filter { $1.clientUpdatedAt > packs.resetAt }.mapValues { $0.moved(to: packs.resetAt) }
+        favorites = favorites.filter { $1.clientUpdatedAt > packs.resetAt }.mapValues { $0.moved(to: packs.resetAt) }
+        openPackIds = packs.openPackIds
+        packsUpdatedAt = packs.clientUpdatedAt
+        unsynced = Unsynced(progress: Set(progress.keys), favorites: Set(favorites.keys))
+    }
+
+    var packs: CloudPacks { CloudPacks(openPackIds: openPackIds, clientUpdatedAt: packsUpdatedAt, resetAt: resetAt) }
+    var unsyncedProgress: [ProgressEntry] { unsynced.progress.compactMap { progress[$0]?.moved(to: resetAt) } }
+    var unsyncedFavorites: [FavoriteEntry] { unsynced.favorites.compactMap { favorites[$0]?.moved(to: resetAt) } }
+
+    /// The server has these now. Anything answered again in the meantime stays unsynced.
+    mutating func markSynced(progress sent: [ProgressEntry], favorites sentFavorites: [FavoriteEntry]) {
+        for entry in sent where progress[entry.key]?.clientUpdatedAt == entry.clientUpdatedAt {
+            unsynced.progress.remove(entry.key)
+        }
+        for entry in sentFavorites where favorites[entry.cardId]?.clientUpdatedAt == entry.clientUpdatedAt {
+            unsynced.favorites.remove(entry.cardId)
+        }
+    }
+
+    mutating func markSynced(packs sent: CloudPacks) {
+        if packs == sent { unsynced.packs = false }
+    }
+}
+
+extension ProgressEntry {
+    var key: String { "\(cardId)::\(direction.rawValue)" }
+
+    fileprivate func moved(to resetAt: Int) -> ProgressEntry {
+        ProgressEntry(
+            cardId: cardId, direction: direction, status: status, clientUpdatedAt: clientUpdatedAt,
+            serverUpdatedAt: serverUpdatedAt, resetAt: resetAt, schemaVersion: 2, reviewStage: reviewStage,
+            lapses: lapses, streak: streak
+        )
+    }
+
+    /// Concept cards once had the two directions of a word.
+    fileprivate func canonical(for card: Card?) -> ProgressEntry {
+        guard card?.kind == .concept, direction != .concept else { return self }
+        return ProgressEntry(
+            cardId: cardId, direction: .concept, status: status, clientUpdatedAt: clientUpdatedAt,
+            serverUpdatedAt: serverUpdatedAt, resetAt: resetAt, schemaVersion: 2, reviewStage: reviewStage,
+            lapses: lapses, streak: streak
+        )
+    }
+}
+
+extension FavoriteEntry {
+    fileprivate func moved(to resetAt: Int) -> FavoriteEntry {
+        FavoriteEntry(
+            cardId: cardId, favorite: favorite, clientUpdatedAt: clientUpdatedAt, serverUpdatedAt: serverUpdatedAt,
+            resetAt: resetAt, schemaVersion: 2
+        )
+    }
+}
+
+/// Reads and writes a learner state file, one for the guest and one per account.
+/// Saving never waits for the disk.
 public final class LearnerStore: Sendable {
     private let file: URL
     private let queue = DispatchQueue(label: "app.haoly.mac.store", qos: .utility)
     private let onFailure: @Sendable () -> Void
 
-    public init(directory: URL, onFailure: @escaping @Sendable () -> Void) {
-        file = directory.appending(path: "guest-state.json")
+    /// `uid` is nil for the guest.
+    public init(directory: URL, uid: String? = nil, onFailure: @escaping @Sendable () -> Void) {
+        file = directory.appending(path: uid.map { "account-\($0).json" } ?? "guest-state.json")
         self.onFailure = onFailure
     }
 
@@ -82,7 +249,7 @@ public final class LearnerStore: Sendable {
         }
         let stamp = Int(Date.now.timeIntervalSince1970)
         try? FileManager.default.moveItem(
-            at: file, to: file.deletingLastPathComponent().appending(path: "guest-state.unreadable-\(stamp).json")
+            at: file, to: file.deletingPathExtension().appendingPathExtension("unreadable-\(stamp).json")
         )
         return nil
     }
@@ -98,6 +265,11 @@ public final class LearnerStore: Sendable {
                 onFailure()
             }
         }
+    }
+
+    /// Leaves nothing behind, after signing out or once an account has taken over.
+    public func delete() {
+        queue.async { [file] in try? FileManager.default.removeItem(at: file) }
     }
 
     /// Waits for pending saves, before the app quits.
