@@ -56,8 +56,9 @@ worker/dist/
 .dev.vars.*
 .claude/launch.json
 
-# iPhone Safari check output (scripts/ios_safari_check.mjs)
+# Phone browser check output (scripts/ios_safari_check.mjs, scripts/android_chrome_check.mjs)
 ios-safari/
+android-chrome/
 
 # Mac app: data generated from the web app, and SwiftPM output (mac/build/ is covered above)
 mac/Generated/
