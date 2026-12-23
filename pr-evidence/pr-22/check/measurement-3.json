@@ -1,0 +1,27 @@
+{
+  "cardsThatDoNotFit" : [
+
+  ],
+  "displayHz" : 120,
+  "framesDuringFlips" : 1720,
+  "idleCPUPercent" : 0.1738000000000106,
+  "lateFramesDuringFlips" : 1,
+  "launchToFirstCardMs" : 409.02396943664553,
+  "macOS" : "Version 27.3 (Build 26C62)",
+  "memoryMB" : 51.501007080078125,
+  "nextCardMainThreadMs" : {
+    "median" : 1.9441666663624346,
+    "p95" : 7.195583333668765,
+    "worst" : 7.23837500117952
+  },
+  "prepareFaceMainThreadMs" : {
+    "median" : 11.082375000114553,
+    "p95" : 15.622583334334195,
+    "worst" : 17.613291667657904
+  },
+  "revealMainThreadMs" : {
+    "median" : 1.5739166701678187,
+    "p95" : 4.555958330456633,
+    "worst" : 10.624416667269543
+  }
+}
