@@ -23,6 +23,6 @@ struct HelpView: View {
         }
         .foregroundStyle(Color.ink)
         .background(Color.paper)
-        .frame(minWidth: 420, idealWidth: 520, minHeight: 360, idealHeight: 620)
+        .frame(minWidth: 420, minHeight: 360)
     }
 }

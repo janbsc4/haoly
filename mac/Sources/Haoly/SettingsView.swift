@@ -40,6 +40,8 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .background(Color.paper)
         .tint(.raspberry)
         .frame(width: 520)
         .fixedSize(horizontal: false, vertical: true)
@@ -64,7 +66,7 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private func reminderSettings(_ copy: Strings.Reminders) -> some View {
-        Section(copy.title) {
+        Section {
             Picker(copy.title, selection: Binding(
                 get: { reminders.frequency },
                 set: { frequency in Task { await reminders.set(frequency, hour: reminders.hour, copy: copy) } }

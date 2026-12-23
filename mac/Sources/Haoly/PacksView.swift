@@ -100,6 +100,7 @@ struct OpenPackView: View {
         .frame(width: 420)
         .foregroundStyle(Color.ink)
         .tint(.raspberry)
+        .background(Color.paper)
     }
 
     private func open() {

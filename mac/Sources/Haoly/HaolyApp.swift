@@ -39,8 +39,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         self.directory = directory
         self.model = model
-        // The pictures show the sign-in sheet, over an empty folder.
-        let accounts = pictures == nil ? directory : .temporaryDirectory.appending(path: "Haoly tour")
+        // The pictures show the sign-in sheet and a conversation, from a folder of their own.
+        let accounts = pictures == nil ? directory : Tour.folder
         account = AccountModel(study: model, backend: Content.backend, directory: accounts)
         measurement = report.map { Measurement(model: model, report: $0) }
         tour = pictures.map { [account] in Tour(model: model, account: account, directory: $0) }
@@ -57,8 +57,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A measuring run resizes the window, which must not become the learner's size.
         let main = MainWindowController(
             model: model, account: account,
-            chat: { [model, account, directory] in
-                ChatModel(app: model, account: account, backend: Content.backend, directory: directory)
+            chat: { [model, account, directory, tour] in
+                let folder = tour == nil ? directory : Tour.folder
+                return ChatModel(app: model, account: account, backend: Content.backend, directory: folder)
             },
             remembersFrame: directory != nil
         )
@@ -108,6 +109,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Not `showHelp`: NSApplication has its own, which answers first and only says that there is no help.
     @objc func showHaolyHelp(_ sender: Any?) {
         let window = help ?? panel(HelpView(model: model), styleMask: [.titled, .closable, .resizable])
+        if help == nil {
+            window.setContentSize(NSSize(width: 520, height: 640))
+            window.center()
+        }
         help = window
         window.title = model.strings.help.title
         window.makeKeyAndOrderFront(nil)
@@ -118,6 +123,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let window = NSWindow(contentViewController: NSHostingController(rootView: content))
         window.styleMask = styleMask
         window.isReleasedWhenClosed = false
+        window.titlebarAppearsTransparent = true
+        window.backgroundColor = Theme.paper
         window.center()
         return window
     }

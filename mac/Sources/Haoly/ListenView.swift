@@ -22,7 +22,8 @@ struct ListenView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                Text(copy.description).font(.callout).foregroundStyle(Color.muted)
+                // Narrow enough to break into two even lines.
+                Text(copy.description).font(.callout).foregroundStyle(Color.muted).frame(maxWidth: 400)
                 if !hasVoice { Text(copy.noVoice).font(.callout) }
 
                 if model.app.isMuted {
@@ -107,7 +108,7 @@ struct ListenView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(copy.play)
-                Button(copy.slow) { model.play(slowly: true) }.buttonStyle(.link)
+                Button(copy.slow) { model.play(slowly: true) }.buttonStyle(TextButtonStyle())
             }
             switch round.question {
             case .tones(let syllables): ToneQuestion(model: model, syllables: syllables, copy: copy)
@@ -212,6 +213,7 @@ private struct ToneQuestion: View {
             Button { model.undoPick() } label: { Image(systemName: "delete.left").frame(width: 48, height: 60) }
                 .buttonStyle(TileStyle())
                 .disabled(session.picks.isEmpty)
+                .opacity(session.picks.isEmpty || session.isAnswered ? 0 : 1)
                 .accessibilityLabel(copy.undo)
         }
         .disabled(session.isAnswered)

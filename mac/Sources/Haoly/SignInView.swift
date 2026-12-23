@@ -30,6 +30,7 @@ struct SignInView: View {
         .frame(width: 400)
         .foregroundStyle(Color.ink)
         .tint(.raspberry)
+        .background(Color.paper)
         .onAppear { email = model.account?.email ?? "" }
     }
 
@@ -60,6 +61,7 @@ struct SignInView: View {
             }
             if mode == .create { Text(copy.signIn.passwordHint).font(.callout).foregroundStyle(Color.muted) }
         }
+        .multilineTextAlignment(.leading)
         .textFieldStyle(.roundedBorder)
         .controlSize(.large)
         .onSubmit(submit)
@@ -102,7 +104,7 @@ struct SignInView: View {
             Button(copy.signIn.notNow, role: .cancel) { model.isSigningIn = false }
                 .keyboardShortcut(.cancelAction)
         }
-        .buttonStyle(.link)
+        .buttonStyle(TextButtonStyle())
     }
 
     private func change(to mode: Mode) {

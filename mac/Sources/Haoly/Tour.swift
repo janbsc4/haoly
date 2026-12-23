@@ -8,6 +8,9 @@ import HaolyCore
 /// It starts from an empty state and saves nothing. The app draws itself, so
 /// this needs no permission to record the screen.
 final class Tour {
+    /// Where the conversation in the pictures is kept.
+    static let folder = URL.temporaryDirectory.appending(path: "Haoly tour")
+
     private let model: StudyModel
     private let account: AccountModel
     private let directory: URL
@@ -20,11 +23,38 @@ final class Tour {
 
     func run(_ window: NSWindow) async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try saveConversation()
         for locale in AppLocale.allCases {
             model.locale = locale
             try await visitEveryScreen(window, locale.rawValue)
         }
         NSApp.terminate(nil)
+    }
+
+    /// A conversation in Spanish. The pictures in English show the start of a new one.
+    private func saveConversation() throws {
+        try? FileManager.default.removeItem(at: Self.folder)
+        try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        let turns = [
+            ("…", #"{"chinese":"你好！你今天喝茶吗？","pinyin":"nǐ hǎo! nǐ jīntiān hē chá ma?","meaning":"","hint":"","feedback":"","practicedCardIds":[]}"#),
+            ("我喝茶。", #"{"chinese":"很好！我也喝茶。","pinyin":"hěn hǎo! wǒ yě hē chá.","meaning":"","hint":"","feedback":"","naturalness":{"level":"natural","explanation":"","betterChinese":""},"practicedCardIds":[]}"#),
+        ]
+        var session = ChatSession()
+        for (index, turn) in turns.enumerated() {
+            let message = index == 0 ? model.library.strings[.es].chat.startMessage : turn.0
+            session.add(message, try JSONDecoder().decode(ChatReply.self, from: Data(turn.1.utf8)))
+        }
+        try JSONEncoder().encode(session).write(to: Self.folder.appending(path: "chat-guest-es.json"))
+    }
+
+    /// Presses a key as the learner would.
+    private func press(_ key: String, in window: NSWindow) {
+        guard let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
+            isARepeat: false, keyCode: 0
+        ) else { return }
+        window.sendEvent(event)
     }
 
     private func visitEveryScreen(_ window: NSWindow, _ prefix: String) async throws {
@@ -58,6 +88,9 @@ final class Tour {
         model.isMuted = false
         model.show(.listen)
         try await save(window, "\(prefix)-listen")
+        // The first tone for each of up to four syllables.
+        for _ in 0..<4 { press("1", in: window) }
+        try await save(window, "\(prefix)-listen-answer")
         model.isMuted = true
         model.show(.chat)
         try await save(window, "\(prefix)-lei")

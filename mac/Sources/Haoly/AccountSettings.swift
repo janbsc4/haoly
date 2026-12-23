@@ -133,6 +133,7 @@ private struct PasswordView: View {
         .padding(24)
         .frame(width: 380)
         .tint(.raspberry)
+        .background(Color.paper)
     }
 
     private func save(_ changes: Bool) {
@@ -187,6 +188,7 @@ private struct DeleteAccountView: View {
         .controlSize(.large)
         .padding(24)
         .frame(width: 420)
+        .background(Color.paper)
         .interactiveDismissDisabled(isWorking)
     }
 

@@ -63,6 +63,17 @@ extension Color {
     init(css: String) { self.init(nsColor: Theme.color(css)) }
 }
 
+/// A button that is only words, as links are on the web.
+struct TextButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(Color.raspberry)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .contentShape(.rect)
+            .pointerStyle(.link)
+    }
+}
+
 /// A SwiftUI screen as a view that does not decide how large its window is.
 func hosting(_ screen: some View) -> NSView {
     let view = NSHostingView(rootView: screen.foregroundStyle(Color.ink).tint(.raspberry))
