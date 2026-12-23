@@ -29,7 +29,7 @@ With a membership, sign with a Developer ID and notarize in `mac-release.yml`, a
 ## Setting up releases, once
 
 1. **Update key.** On a Mac, after `mac/build.sh`, run `mac/.build/artifacts/sparkle/Sparkle/bin/generate_keys`. It keeps the private key in the login keychain and prints the public one. Export the private key with `generate_keys -x key.txt`, save it as the repository secret `MAC_UPDATE_PRIVATE_KEY`, save the public key as the repository variable `MAC_UPDATE_PUBLIC_KEY`, and delete `key.txt`. Keep a copy somewhere safe: without this key, installed apps can never be updated again.
-2. **Google (optional).** In the Firebase project's Google Cloud console, create an OAuth client of type iOS with bundle ID `app.haoly.mac`, and save its client ID as the repository variable `PUBLIC_MAC_GOOGLE_CLIENT_ID`. Without it the app offers only email and password.
+2. **Google.** In the Firebase project settings, add an Apple app with bundle ID `app.haoly.mac`, and save the `CLIENT_ID` of its `GoogleService-Info.plist` as the repository variable `PUBLIC_MAC_GOOGLE_CLIENT_ID`. It is not a secret. A build without it hides the Google button, and people who only sign in with Google on the web cannot sign in on the Mac.
 3. **Worker.** Deploy it (`npm run deploy:chat`), so that guests on the Mac app can talk to Léi.
 
 ## Releasing a version
