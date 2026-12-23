@@ -299,7 +299,7 @@ final class StudyCardView: NSView {
     @discardableResult
     private func showMark(_ direction: CardSwipe.Direction, isArmed: Bool) -> Bool {
         guard let title = swipeTitle?(direction) else { return false }
-        mark.show(title, direction == .right ? Theme.jade : Theme.cinnabarDark, isArmed: isArmed)
+        mark.show(title, direction == .right ? Theme.primary : Theme.ink, isArmed: isArmed)
         return true
     }
 
