@@ -48,14 +48,27 @@ function icoSizes(name: string): number[] {
 }
 
 describe("Haoly identity assets", () => {
-  it("outlines the logo's cream card so it stays visible on a white page", () => {
-    const logo = readFileSync(resolve(process.cwd(), "src/assets/haoly-logo.svg"), "utf8");
-    const card = logo.match(/<rect id="front-card"[^>]*>/)?.[0];
-    expect(card, "the logo needs a rect with id front-card").toBeDefined();
-    const stroke = card!.match(/stroke="(#[0-9a-f]{6})"/i)?.[1];
-    expect(stroke, "the front card needs a solid hex stroke").toBeDefined();
+  const logo = readFileSync(resolve(process.cwd(), "src/assets/haoly-logo.svg"), "utf8");
+
+  it("keeps the logo's envelope visible on a white page", () => {
+    const envelope = logo.match(/<rect id="envelope"[^>]*fill="(#[0-9a-f]{6})"/i)?.[1];
+    expect(envelope, "the logo needs a rect with id envelope and a solid hex fill").toBeDefined();
     // WCAG 1.4.11: a shape's edge needs 3:1 against what surrounds it.
-    expect((1 + 0.05) / (relativeLuminance(stroke!) + 0.05)).toBeGreaterThanOrEqual(3);
+    expect((1 + 0.05) / (relativeLuminance(envelope!) + 0.05)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps the logo's seal inside the circle that maskable icons may be cropped to", () => {
+    const seal = logo.match(/<circle id="seal" cx="(\d+)" cy="(\d+)" r="(\d+)"/);
+    expect(seal, "the logo needs a circle with id seal").not.toBeNull();
+    const [cx, cy, r] = seal!.slice(1).map(Number);
+    // The safe zone is a centered circle 80% as wide as the 512-unit icon.
+    expect(Math.hypot(cx - 256, cy - 256) + r).toBeLessThanOrEqual(0.4 * 512);
+  });
+
+  it("draws the logo and social preview without system fonts, so any machine renders them alike", () => {
+    const preview = readFileSync(resolve(process.cwd(), "src/assets/haoly-og.svg"), "utf8");
+    expect(logo).not.toContain("<text");
+    expect(preview).not.toContain("<text");
   });
 
   it("provides the expected raster sizes and multi-resolution favicon", () => {

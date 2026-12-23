@@ -1,48 +1,47 @@
-import { localized } from "../lib/locale";
-import type { Messages } from "../lib/messages";
-import type { CardPack, Locale } from "../types";
+import { useEffect, useState, type ReactElement } from "react";
+
+import type { CardPack } from "../types";
+import { PackEnvelope, type PackEnvelopeState } from "./PackEnvelope";
+
+type PackArt = Record<string, ReactElement>;
+
+let packArt: PackArt | undefined;
+let loading: Promise<PackArt> | undefined;
+
+// The drawings live in their own chunk so they never weigh on the eager study bundle.
+// A failed load (offline before the chunk was cached) is forgotten so a later pack retries;
+// until then the envelope shows its color and seal.
+function loadPackArt(): Promise<PackArt> {
+  loading ??= import("./packArt").then(
+    (module) => (packArt = module.packArt),
+    (error: unknown) => {
+      loading = undefined;
+      throw error;
+    },
+  );
+  return loading;
+}
 
 interface CardPackBoosterProps {
   pack: CardPack;
-  unitCount: number;
-  state?: "sealed" | "opening" | "opened";
+  state?: PackEnvelopeState;
   compact?: boolean;
-  m: Messages;
-  locale: Locale;
 }
 
-export function CardPackBooster({
-  pack,
-  unitCount,
-  state = "sealed",
-  compact = false,
-  m,
-  locale,
-}: CardPackBoosterProps) {
-  return (
-    <span
-      className={`booster-pack booster-pack--${state}${compact ? " booster-pack--compact" : ""}`}
-      data-theme={pack.theme}
-      aria-hidden="true"
-    >
-      <span className="booster-pack__cards">
-        <span />
-        <span />
-        <span />
-      </span>
-      <span className="booster-pack__wrapper">
-        <span className="booster-pack__crimp booster-pack__crimp--top" />
-        <span className="booster-pack__edition">Haoly · {pack.id}</span>
-        <span className="booster-pack__mark" lang="zh-Hans">{pack.mark}</span>
-        <span className="booster-pack__title">{localized(pack.title, locale)}</span>
-        <span className="booster-pack__count">{m.packs.cardCount(unitCount)}</span>
-        <span className="booster-pack__seal">文</span>
-        <span className="booster-pack__crimp booster-pack__crimp--bottom" />
-        <span className="booster-pack__tear-strip" />
-      </span>
-      {state === "opened" ? (
-        <span className="booster-pack__opened-stamp">{m.packs.openedStamp}</span>
-      ) : null}
-    </span>
-  );
+export function CardPackBooster({ pack, state, compact }: CardPackBoosterProps) {
+  const [loaded, setLoaded] = useState(packArt);
+
+  useEffect(() => {
+    if (loaded) return;
+    let active = true;
+    loadPackArt().then(
+      (result) => active && setLoaded(result),
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, [loaded]);
+
+  return <PackEnvelope pack={pack} art={loaded?.[pack.id]} state={state} compact={compact} />;
 }
