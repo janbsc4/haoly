@@ -77,8 +77,8 @@ final class AccountModel {
     func start() {
         guard isAvailable else { return }
         connection.pathUpdateHandler = { [weak self] path in
-            guard path.status == .satisfied else { return }
-            Task { @MainActor in self?.refresh() }
+            guard path.status == .satisfied, let self else { return }
+            Task { @MainActor in self.refresh() }
         }
         connection.start(queue: .global(qos: .utility))
     }

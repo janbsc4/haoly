@@ -34,7 +34,8 @@ final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProvid
 
     private func open(_ page: URL, scheme: String) async throws -> URL? {
         try await withCheckedThrowingContinuation { continuation in
-            let session = ASWebAuthenticationSession(url: page, callback: .customScheme(scheme)) { url, error in
+            // The system may answer on another thread than the main one.
+            let session = ASWebAuthenticationSession(url: page, callback: .customScheme(scheme)) { @Sendable url, error in
                 if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
                     continuation.resume(returning: nil)
                 } else if let url {
