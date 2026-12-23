@@ -81,7 +81,18 @@ final class StudyCardView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        window?.makeFirstResponder(self)
+        endSwipe()
+        NotificationCenter.default.removeObserver(self, name: NSWindow.willBeginSheetNotification, object: nil)
+        guard let window else { return }
+        window.makeFirstResponder(self)
+        // The rest of a swipe does not reach a window with a sheet.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(sheetWillBegin), name: NSWindow.willBeginSheetNotification, object: window
+        )
+    }
+
+    @objc private func sheetWillBegin() {
+        if swipe != nil { settle() }
     }
 
     /// Transparent faces still lie under the pointer, so skip them.
@@ -119,15 +130,16 @@ final class StudyCardView: NSView {
         let outgoing = visibleFace
         let incoming = isRevealed ? shown.back : shown.front
         guard incoming !== outgoing else { return }
-        let swipe = countedSwipe
+        let counted = countedSwipe
+        // Space can turn a card that the fingers have already tilted.
+        let start = (counted ?? swipe).map(Self.tilt) ?? 0
         reveal(incoming)
         guard previous != nil else { return }
         if isNewCard || reducesMotion {
             fadeIn(incoming)
-            if let swipe, !reducesMotion { flyAway(outgoing, after: swipe) }
+            if let counted, !reducesMotion { flyAway(outgoing, after: counted) }
         } else {
             // Goes on from where the fingers have turned it to, in their direction.
-            let start = swipe.map(Self.tilt) ?? 0
             let half = start < 0 ? -Double.pi : .pi
             turn(outgoing, from: start, to: half)
             turn(incoming, from: start - half, to: 0)
@@ -216,7 +228,8 @@ final class StudyCardView: NSView {
     /// question turns the card; over the answer it takes the card away. False when the
     /// event is not part of such a gesture.
     func follow(_ event: NSEvent) -> Bool {
-        if event.phase.contains(.began) {
+        // Not before the card that the last swipe led to is shown.
+        if event.phase.contains(.began), countedSwipe == nil {
             swipe = isAsking
                 ? CardSwipe(toward: [.left, .right], distance: 60)
                 : CardSwipe(toward: Set(CardSwipe.Direction.allCases.filter { swipeTitle?($0) != nil }), distance: 110)
@@ -265,7 +278,7 @@ final class StudyCardView: NSView {
         below.alphaValue = 1
         let hasAnswer = showMark(swipe.direction, isArmed: swipe.armed != nil)
         mark.alphaValue = hasAnswer ? min(1, abs(swipe.offset) / swipe.distance) : 0
-        mark.layer?.transform = layer.transform
+        mark.layer?.transform = CATransform3DMakeTranslation(swipe.offset, 0, 0)
     }
 
     @discardableResult
@@ -292,6 +305,7 @@ final class StudyCardView: NSView {
     /// Back to the middle, because the swipe did not count.
     private func settle() {
         let start = visibleFace.layer?.transform
+        let markStart = mark.layer?.transform ?? CATransform3DIdentity
         let markOpacity = mark.alphaValue
         endSwipe()
         guard let start, !CATransform3DIsIdentity(start), !reducesMotion else { return }
@@ -302,6 +316,7 @@ final class StudyCardView: NSView {
         spring.duration = spring.settlingDuration
         spring.preferredFrameRateRange = Self.frameRate
         visibleFace.layer?.add(spring, forKey: "settle")
+        spring.fromValue = NSValue(caTransform3D: markStart)
         mark.layer?.add(spring, forKey: "settle")
         for (view, opacity) in [(mark, markOpacity), (below, isAsking ? 0 : 1)] as [(NSView, CGFloat)] {
             let fade = CABasicAnimation(keyPath: "opacity")
@@ -320,11 +335,16 @@ final class StudyCardView: NSView {
             guard let layer = view.layer else { continue }
             let end = (swipe.offset < 0 ? -1 : 1) * (abs(swipe.offset) + bounds.width * 0.8)
             let slide = CABasicAnimation(keyPath: "transform")
-            slide.fromValue = NSValue(caTransform3D: self.slide(to: swipe.offset, in: layer))
-            slide.toValue = NSValue(caTransform3D: self.slide(to: end, in: layer))
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = 1
-            fade.toValue = 0
+            let place = { (x: Double) in
+                view === self.mark ? CATransform3DMakeTranslation(x, 0, 0) : self.slide(to: x, in: layer)
+            }
+            slide.fromValue = NSValue(caTransform3D: place(swipe.offset))
+            slide.toValue = NSValue(caTransform3D: place(end))
+            // Opaque until it is mostly off the next question, so the two are never read
+            // through each other.
+            let fade = CAKeyframeAnimation(keyPath: "opacity")
+            fade.values = [1, 1, 0]
+            fade.keyTimes = [0, 0.65, 1]
             // Over the card that takes its place.
             let raise = CABasicAnimation(keyPath: "zPosition")
             raise.fromValue = height
@@ -349,7 +369,7 @@ final class StudyCardView: NSView {
         }
     }
 
-    /// The session has ended, or the window shows something else.
+    /// The session has ended.
     override func viewDidHide() {
         super.viewDidHide()
         endSwipe()
@@ -394,7 +414,8 @@ final class StudyCardView: NSView {
     }
 }
 
-/// Says what letting go of the card will answer. As large as the card, to move with it.
+/// Says what letting go of the card will answer. As large as the card, to move with it,
+/// but it stays upright: leaning would leave steps in its straight edges.
 private final class SwipeMark: NSView {
     private let pill = NSView()
     private let label = NSTextField(labelWithString: "")
@@ -404,6 +425,7 @@ private final class SwipeMark: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         label.font = .systemFont(ofSize: 17, weight: .semibold)
+        label.alignment = .center
         pill.wantsLayer = true
         pill.layer?.cornerRadius = 20
         pill.layer?.borderWidth = 2
@@ -432,6 +454,7 @@ private final class SwipeMark: NSView {
         let text = label.intrinsicContentSize
         let width = (text.width + 40).rounded(.up)
         pill.frame = NSRect(x: ((bounds.width - width) / 2).rounded(), y: 20, width: width, height: 40)
-        label.frame = NSRect(x: 20, y: ((40 - text.height) / 2).rounded(), width: text.width.rounded(.up), height: text.height)
+        // Wider than the text, whose last letter would lose its edge.
+        label.frame = NSRect(x: 10, y: ((40 - text.height) / 2).rounded(), width: width - 20, height: text.height)
     }
 }
