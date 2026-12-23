@@ -3,7 +3,7 @@ import Foundation
 import HaolyCore
 
 /// Where this run reads its cards, copy and pictures from.
-enum Content {
+nonisolated enum Content {
     private static let store = ContentStore(
         bundled: Bundle.main.resourceURL ?? Bundle.main.bundleURL,
         updates: URL.applicationSupportDirectory.appending(path: "Haoly/Content"),
@@ -11,6 +11,9 @@ enum Content {
     )
     /// Fixed at launch, so that the library never mixes two versions.
     static let directory = store.newest
+
+    /// Cards and copy. The launch starts reading them on another thread, while macOS sets the app up.
+    static let library = load("library.json", Library.init(contentsOf:))
 
     /// Reads a file that every version has.
     static func load<Value>(_ name: String, _ read: (URL) throws -> Value) -> Value {

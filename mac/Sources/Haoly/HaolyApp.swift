@@ -11,6 +11,7 @@ enum HaolyApp {
     private static let delegate = AppDelegate()
 
     static func main() {
+        Thread.detachNewThread { _ = Content.library }
         NSApplication.shared.delegate = delegate
         NSApplication.shared.run()
     }
@@ -34,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isRealUse = report == nil && pictures == nil
         let directory = isRealUse ? URL.applicationSupportDirectory.appending(path: "Haoly") : nil
         let model = StudyModel(
-            library: Content.load("library.json", Library.init(contentsOf:)), directory: directory,
+            library: Content.library, directory: directory,
             uid: directory.flatMap(AccountModel.savedAccount)?.uid
         )
         self.directory = directory

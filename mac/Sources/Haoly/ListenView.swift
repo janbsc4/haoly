@@ -210,11 +210,15 @@ private struct ToneQuestion: View {
                 .buttonStyle(TileStyle())
                 .accessibilityLabel(copy.name(tone))
             }
+        }
+        // Beside the tones, which stay in the middle.
+        .overlay(alignment: .trailing) {
             Button { model.undoPick() } label: { Image(systemName: "delete.left").frame(width: 48, height: 60) }
                 .buttonStyle(TileStyle())
-                .disabled(session.picks.isEmpty)
-                .opacity(session.picks.isEmpty || session.isAnswered ? 0 : 1)
                 .accessibilityLabel(copy.undo)
+                .opacity(session.picks.isEmpty || session.isAnswered ? 0 : 1)
+                .disabled(session.picks.isEmpty)
+                .offset(x: 58)
         }
         .disabled(session.isAnswered)
     }
