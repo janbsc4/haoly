@@ -42,6 +42,8 @@ p { margin-top: 0; text-wrap: pretty; }
 :where(.lp-header, .lp-hero-copy, .lp-facts, .lp-closing, .lp-footer, .lp-card-dark) :focus-visible { outline-color: var(--surface); }
 
 .lp-button { display: inline-flex; min-height: 52px; align-items: center; justify-content: center; gap: 10px; padding: 12px 24px; border: 0; border-radius: 999px; font-size: 1rem; font-weight: 700; line-height: 1.2; text-decoration: none; transition: background-color 150ms ease, transform 150ms ease; }
+.lp-button > [aria-hidden], .lp-text-link > [aria-hidden] { display: inline-block; transition: translate 180ms ease; }
+.lp-button:active { transform: scale(0.97); }
 .lp-button-sun { background: var(--lp-sun); color: var(--ink); }
 .lp-button-sun:hover { background: var(--lp-sun-hover); }
 .lp-button-light { background: var(--surface); color: var(--primary); }
@@ -99,6 +101,8 @@ p { margin-top: 0; text-wrap: pretty; }
 .lp-demo-example p { margin: 0; color: var(--muted); font-size: 0.88rem; }
 .lp-demo-example p:first-child { color: var(--ink); font-size: 1.2rem; }
 .lp-demo-reveal { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 54px; margin-top: 16px; border: 0; border-radius: 999px; background: var(--primary); color: var(--surface); font-size: 1rem; font-weight: 700; }
+.lp-demo-reveal > [aria-hidden] { transition: rotate 420ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.lp-demo-reveal[aria-expanded="true"] > [aria-hidden] { rotate: 360deg; }
 .lp-demo-reveal:hover { background: var(--primary-dark); }
 .lp-preview-caption { margin: 22px 0 0; color: var(--lp-on-field-soft); font-size: 0.92rem; font-weight: 600; }
 
@@ -133,7 +137,7 @@ p { margin-top: 0; text-wrap: pretty; }
 .lp-versus-table { margin-top: 48px; }
 .lp-versus-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding-block: 18px; border-top: 1px solid var(--border); font-size: 1.12rem; line-height: 1.45; }
 .lp-versus-row > span:first-child { color: var(--muted); }
-.lp-versus-row s { text-decoration-color: var(--cinnabar); text-decoration-thickness: 2px; }
+.lp-versus-row s { background: linear-gradient(var(--cinnabar), var(--cinnabar)) 0 58% / 100% 2px no-repeat; text-decoration: none; }
 .lp-versus-row > span:last-child { font-weight: 700; }
 .lp-versus-head { padding-block: 0 12px; border-top: 0; font-size: 0.92rem; }
 .lp-versus-head > span:first-child { color: var(--muted); }
@@ -141,7 +145,7 @@ p { margin-top: 0; text-wrap: pretty; }
 
 /* The catalog itself supplies all titles, descriptions, marks and counts. */
 .lp-pack-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: 56px; }
-.lp-pack { --pack-color: var(--cinnabar); --pack-paper: var(--cinnabar-soft); display: flex; flex-direction: column; min-height: 340px; padding: 22px; border-radius: 22px; background: var(--pack-paper); color: var(--ink); transform: rotate(-1.5deg); }
+.lp-pack { --pack-color: var(--cinnabar); --pack-paper: var(--cinnabar-soft); display: flex; flex-direction: column; min-height: 340px; padding: 22px; border-radius: 22px; background: var(--pack-paper); color: var(--ink); transform: rotate(-1.5deg); transition: transform 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2), box-shadow 260ms ease; }
 .lp-pack:nth-child(2) { transform: rotate(1.2deg); }
 .lp-pack:nth-child(3) { transform: rotate(-0.8deg); }
 .lp-pack:nth-child(4) { transform: rotate(1.6deg); }
@@ -194,8 +198,11 @@ p { margin-top: 0; text-wrap: pretty; }
 .lp-naturalness summary { display: flex; gap: 8px; width: fit-content; align-items: center; min-height: 30px; color: var(--assessment-needs-work); font-weight: 600; cursor: pointer; list-style: none; }
 .lp-naturalness summary::-webkit-details-marker { display: none; }
 .lp-naturalness summary::before { width: 7px; height: 7px; border-radius: 50%; background: var(--assessment-needs-work); content: ""; }
+.lp-naturalness summary > span:last-child { transition: rotate 260ms ease; }
+.lp-naturalness[open]:not([data-closing]) summary > span:last-child { rotate: 180deg; }
 .lp-naturalness p { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface); color: var(--ink); }
 .lp-naturalness p.lp-hanzi { font-size: 1.3rem; }
+.lp-chat-help > p, .lp-naturalness > p { min-width: var(--unfolded-width, 0); }
 .lp-chat-question { display: flex; gap: 10px; align-items: flex-start; margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.18); color: var(--primary-soft); }
 .lp-chat-question > span { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border: 1.5px solid currentColor; border-radius: 50%; font-size: 0.75rem; }
 .lp-chat-question p { margin: 0; font-size: 0.9rem; }
@@ -206,9 +213,9 @@ p { margin-top: 0; text-wrap: pretty; }
 .lp-faq details { padding: 0 22px; border-radius: 18px; background: var(--surface); }
 .lp-faq summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 64px; font-size: 1.05rem; font-weight: 700; cursor: pointer; list-style: none; }
 .lp-faq summary::-webkit-details-marker { display: none; }
-.lp-faq summary > span:last-child { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); transition: transform 150ms ease; }
+.lp-faq summary > span:last-child { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); transition: transform 260ms ease; }
 .lp-faq summary svg { width: 18px; height: 18px; }
-.lp-faq details[open] summary > span:last-child { transform: rotate(45deg); }
+.lp-faq details[open]:not([data-closing]) summary > span:last-child { transform: rotate(45deg); }
 .lp-faq details p { margin: 0 0 20px; color: var(--muted); line-height: 1.7; }
 
 .lp-closing { display: flex; flex-direction: column; align-items: center; gap: 28px; padding-block: 160px 40px; text-align: center; }
@@ -221,8 +228,8 @@ p { margin-top: 0; text-wrap: pretty; }
 .lp-mac details { border-radius: 22px; background: rgba(43, 10, 30, 0.22); }
 .lp-mac summary { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 24px; border-radius: 22px; font-weight: 700; cursor: pointer; list-style: none; }
 .lp-mac summary::-webkit-details-marker { display: none; }
-.lp-mac summary svg { flex: none; width: 20px; height: 20px; margin-left: auto; transition: transform 150ms ease; }
-.lp-mac details[open] summary svg { transform: rotate(45deg); }
+.lp-mac summary svg { flex: none; width: 20px; height: 20px; margin-left: auto; transition: transform 260ms ease; }
+.lp-mac details[open]:not([data-closing]) summary svg { transform: rotate(45deg); }
 .lp-mac-badge { padding: 2px 10px; border: 1.5px solid rgba(255, 255, 255, 0.45); border-radius: 999px; font-size: 0.8rem; }
 .lp-mac-body { display: grid; grid-template-columns: 1.15fr 1fr; gap: 28px clamp(28px, 4vw, 56px); align-items: start; padding: 12px 24px 32px; }
 .lp-mac-shot { display: block; width: 100%; height: auto; border-radius: 12px; box-shadow: var(--lp-lift); }
@@ -238,6 +245,33 @@ p { margin-top: 0; text-wrap: pretty; }
 .lp-footer > a:last-child, .lp-footer > .lp-footer-privacy { padding-block: 10px; text-decoration: none; }
 .lp-footer > a:last-child:hover, .lp-footer > .lp-footer-privacy:hover { color: var(--surface); }
 .lp-noscript { padding: 20px; text-align: center; }
+
+/* Motion. landingMotion.ts marks what starts below the fold as waiting, then shown as it scrolls in, and
+   slides the folds; the rest is CSS. Arrivals use translate, so they add to the tilt a pack already has. */
+[data-reveal="waiting"] { opacity: 0; }
+[data-reveal="shown"] { --reveal-delay: calc(var(--reveal-order, 0) * var(--reveal-step, 90ms)); animation: lp-arrive 520ms var(--reveal-delay) cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.lp-pack[data-reveal="shown"] { animation-name: lp-deal; }
+.lp-chat-example { --reveal-step: 380ms; }
+[data-reveal="shown"] s { animation: lp-strike 480ms calc(var(--reveal-delay) + 260ms) ease-out backwards; }
+[data-reveal="shown"] .lp-feature-mark { animation: lp-stamp 380ms calc(var(--reveal-delay) + 220ms) cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.lp-hero-deck::before, .lp-hero-deck::after { animation: lp-fan 720ms 120ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
+/* The veiled Hanzi comes into focus, then the rest of the answer follows. */
+.lp-demo-answer > * { animation: lp-arrive 420ms 160ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.lp-demo-answer > .lp-demo-explanation { animation-delay: 230ms; }
+.lp-demo-answer > .lp-demo-example { animation-delay: 300ms; }
+.lp-demo-answer > .lp-demo-cell { animation: lp-focus 420ms ease-out backwards; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .lp-button:hover > [aria-hidden], .lp-text-link:hover > [aria-hidden] { translate: 4px 0; }
+  .lp-pack:hover { box-shadow: 0 24px 40px -24px rgba(70, 0, 30, 0.5); transform: translateY(-8px); }
+  /* Fills the gap the lift leaves, so a pointer at the bottom edge does not make the pack bob. */
+  .lp-pack:hover::after { position: absolute; top: 100%; right: 0; left: 0; height: 12px; content: ""; }
+}
+@keyframes lp-arrive { from { opacity: 0; translate: 0 20px; } }
+@keyframes lp-deal { from { opacity: 0; translate: -40px 56px; rotate: -9deg; } }
+@keyframes lp-strike { from { background-size: 0 2px; } }
+@keyframes lp-stamp { from { opacity: 0; scale: 1.7; } }
+@keyframes lp-fan { from { transform: none; } }
+@keyframes lp-focus { from { opacity: 0.5; filter: blur(9px); } }
 
 @media (max-width: 1000px) {
   .lp-shell { width: calc(100% - 48px); }
@@ -283,5 +317,5 @@ p { margin-top: 0; text-wrap: pretty; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  *, *::before, *::after { transition: none !important; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }

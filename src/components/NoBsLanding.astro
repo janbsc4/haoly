@@ -253,7 +253,9 @@ const metaToggle = (key: "description" | "socialDescription" | "ogImageAlt") =>
     </script>
     <script>
       import { initLandingPage } from "../lib/landing";
+      import { initLandingMotion } from "../lib/landingMotion";
       initLandingPage();
+      initLandingMotion();
     </script>
   </head>
   <body>
@@ -331,7 +333,7 @@ const metaToggle = (key: "description" | "socialDescription" | "ogImageAlt") =>
           <div class="lp-versus-table" role="table" aria-label={attr((c) => c.versusLabel)}>
             <div class="lp-versus-row lp-versus-head" role="row"><span role="columnheader"><T locales={locales} text={pick((c) => c.versusHead)} /></span><span role="columnheader">Haoly</span></div>
             {copy.en.versus.map((_, index) => (
-              <div class="lp-versus-row" role="row"><span role="cell"><s><T locales={locales} text={pick((c) => c.versus[index][0])} /></s></span><span role="cell"><T locales={locales} text={pick((c) => c.versus[index][1])} /></span></div>
+              <div class="lp-versus-row" role="row" data-reveal><span role="cell"><s><T locales={locales} text={pick((c) => c.versus[index][0])} /></s></span><span role="cell"><T locales={locales} text={pick((c) => c.versus[index][1])} /></span></div>
             ))}
           </div>
         </section>
@@ -344,9 +346,9 @@ const metaToggle = (key: "description" | "socialDescription" | "ogImageAlt") =>
           </div>
           <div class="lp-pack-grid">
             {featuredPacks.map((pack, index) => (
-              <article class="lp-pack" data-theme={pack.theme}>
+              <article class="lp-pack pack-peek" data-theme={pack.theme} data-reveal>
                 <div class="lp-pack-top"><span class="lp-pack-number">{String(packs.indexOf(pack) + 1).padStart(2, "0")}</span><span class="lp-pack-state"><T locales={locales} text={pick((c) => (index === 0 ? c.packOpen : c.packLocked))} /></span></div>
-                <PackEnvelope pack={pack} art={packArt[pack.id]} state={index === 0 ? "opened" : "sealed"} />
+                <PackEnvelope pack={pack} art={packArt[pack.id]} state={index === 0 ? "opened" : "sealed"} peek />
                 <h3><T locales={locales} text={pick((_, l) => pack.title[l])} /></h3>
                 <p><T locales={locales} text={pick((_, l) => pack.description[l])} /></p>
                 <p class="lp-pack-count">{cardsInPack(pack.id)} <T locales={locales} text={pick((c) => c.cardsUnit)} /></p>
@@ -364,7 +366,7 @@ const metaToggle = (key: "description" | "socialDescription" | "ogImageAlt") =>
           </div>
           <div class="lp-method-grid">
             {methodMarks.map(({ mark, hanzi }, index) => (
-              <article><span class:list={["lp-feature-mark", { "lp-hanzi": hanzi }]} lang={hanzi ? "zh-Hans" : undefined} aria-hidden="true">{mark}</span><h3><T locales={locales} text={pick((c) => c.method[index][0])} /></h3><p><T locales={locales} text={pick((c) => c.method[index][1])} /></p></article>
+              <article data-reveal><span class:list={["lp-feature-mark", { "lp-hanzi": hanzi }]} lang={hanzi ? "zh-Hans" : undefined} aria-hidden="true">{mark}</span><h3><T locales={locales} text={pick((c) => c.method[index][0])} /></h3><p><T locales={locales} text={pick((c) => c.method[index][1])} /></p></article>
             ))}
           </div>
         </section>
@@ -383,10 +385,10 @@ const metaToggle = (key: "description" | "socialDescription" | "ogImageAlt") =>
             </div>
             <figure class="lp-chat-example">
               <figcaption><span class="lp-chat-seal lp-hanzi" lang="zh-Hans" aria-hidden="true">雷</span><span><strong>Léi</strong><small><T locales={locales} text={pick((c) => c.chatPartner)} /></small></span><span class="lp-example-label"><T locales={locales} text={pick((c) => c.chatExample)} /></span></figcaption>
-              <div class="lp-chat-line"><span class="lp-speaker">Léi</span><p class="lp-hanzi" lang="zh-Hans">你喜欢喝茶吗？</p><details class="lp-chat-help"><summary><T locales={locales} text={pick((c) => c.chatHelp)} /></summary><p class="lp-ruby lp-hanzi" lang="zh-Hans"><ruby>你<rt>nǐ</rt></ruby><ruby>喜<rt>xǐ</rt></ruby><ruby>欢<rt>huān</rt></ruby><ruby>喝<rt>hē</rt></ruby><ruby>茶<rt>chá</rt></ruby><ruby>吗<rt>ma</rt></ruby>？</p><p><T locales={locales} text={pick((c) => c.chatQ1)} /></p></details></div>
-              <div class="lp-chat-answer"><span class="lp-speaker"><T locales={locales} text={pick((c) => c.chatYou)} /></span><p class="lp-hanzi" lang="zh-Hans">我喝喜欢茶。</p><details class="lp-naturalness"><summary><T locales={locales} text={pick((c) => c.chatNeedsWork)} /><span aria-hidden="true">⌄</span></summary><p><T locales={locales} text={pick((c) => c.chatFix)} /></p><p class="lp-hanzi" lang="zh-Hans">我喜欢喝茶。</p></details></div>
-              <div class="lp-chat-line"><span class="lp-speaker">Léi</span><p class="lp-hanzi" lang="zh-Hans">你喜欢喝什么茶？</p><p class="lp-chat-translation"><T locales={locales} text={pick((c) => c.chatQ2)} /></p></div>
-              <div class="lp-chat-question"><span aria-hidden="true">?</span><p><T locales={locales} text={pick((c) => c.chatGrammar)} /></p></div>
+              <div class="lp-chat-line" data-reveal><span class="lp-speaker">Léi</span><p class="lp-hanzi" lang="zh-Hans">你喜欢喝茶吗？</p><details class="lp-chat-help"><summary><T locales={locales} text={pick((c) => c.chatHelp)} /></summary><p class="lp-ruby lp-hanzi" lang="zh-Hans"><ruby>你<rt>nǐ</rt></ruby><ruby>喜<rt>xǐ</rt></ruby><ruby>欢<rt>huān</rt></ruby><ruby>喝<rt>hē</rt></ruby><ruby>茶<rt>chá</rt></ruby><ruby>吗<rt>ma</rt></ruby>？</p><p><T locales={locales} text={pick((c) => c.chatQ1)} /></p></details></div>
+              <div class="lp-chat-answer" data-reveal><span class="lp-speaker"><T locales={locales} text={pick((c) => c.chatYou)} /></span><p class="lp-hanzi" lang="zh-Hans">我喝喜欢茶。</p><details class="lp-naturalness"><summary><T locales={locales} text={pick((c) => c.chatNeedsWork)} /><span aria-hidden="true">⌄</span></summary><p><T locales={locales} text={pick((c) => c.chatFix)} /></p><p class="lp-hanzi" lang="zh-Hans">我喜欢喝茶。</p></details></div>
+              <div class="lp-chat-line" data-reveal><span class="lp-speaker">Léi</span><p class="lp-hanzi" lang="zh-Hans">你喜欢喝什么茶？</p><p class="lp-chat-translation"><T locales={locales} text={pick((c) => c.chatQ2)} /></p></div>
+              <div class="lp-chat-question" data-reveal><span aria-hidden="true">?</span><p><T locales={locales} text={pick((c) => c.chatGrammar)} /></p></div>
             </figure>
           </div>
         </section>
