@@ -1,21 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <!-- Source of every Haoly icon: npm run build:icons renders the PNGs and favicon from it.
-       字 is set in Kaiti SC, a macOS system font, so render on a Mac. -->
-  <defs>
-    <linearGradient id="pouch" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dc2a6d"/><stop offset="1" stop-color="#a3104b"/></linearGradient>
-    <linearGradient id="cream" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffbf6"/><stop offset="1" stop-color="#f6e6da"/></linearGradient>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#5a0024" flood-opacity="0.28"/></filter>
-  </defs>
-  <rect x="74" y="96" width="196" height="268" rx="26" fill="#ffc93c" transform="rotate(-11 172 230)"/>
-  <rect x="128" y="74" width="206" height="280" rx="26" fill="#ff6f2c" transform="rotate(-5 231 214)"/>
-  <g filter="url(#shadow)" transform="rotate(4 311 198)">
-    <!-- The cream would melt into a white page; the raspberry edge keeps the card's outline. -->
-    <rect id="front-card" x="188" y="46" width="246" height="304" rx="28" fill="url(#cream)" stroke="#9e1149" stroke-width="8"/>
-    <text x="314" y="262" text-anchor="middle" font-family="Kaiti SC, STKaiti, serif" font-weight="700" font-size="188" fill="#2b0a1e">字</text>
-  </g>
-  <path d="M62 300 Q62 276 88 278 L186 286 Q256 344 326 286 L424 278 Q450 276 450 300 L450 428 Q450 472 406 472 L106 472 Q62 472 62 428 Z" fill="url(#pouch)" filter="url(#shadow)"/>
-  <path d="M78 300 L186 306 Q256 362 326 306 L434 300" fill="none" stroke="#ff8db3" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
-  <!-- The clasp: one flat gold snap, simple enough to survive 16 px. -->
-  <circle cx="256" cy="412" r="24" fill="#ffd23f"/>
-  <circle cx="256" cy="412" r="13" fill="none" stroke="#d99a0b" stroke-width="5"/>
+       A red envelope (好礼, "good gift") held by a gold seal, drawn edge to edge: each platform cuts
+       its own corners, and the seal stays inside the 80% circle that maskable icons may crop to.
+       好 is an outline (Noto Sans SC Black, OFL), so it renders the same on every machine. -->
+  <rect id="envelope" width="512" height="512" fill="#c2185b"/>
+  <path id="flap" d="M0 0H512V138Q256 366 0 138Z" fill="#e23b7c"/>
+  <circle id="seal" cx="256" cy="262" r="160" fill="#ffd23f"/>
+  <path id="hao" fill="#7d0c3a" transform="translate(256 262) scale(2.2)" d="M-17.4 -28.2H-15L-12.5 -28.6L-3.6 -26.6Q-5.1 -7.5 -9.4 6.7Q-13.7 20.9 -21.1 30.9Q-28.4 40.8 -39.4 47.3Q-40.3 45.5 -41.9 43.4Q-43.4 41.2 -45.1 39.2Q-46.7 37.1 -48.2 35.8Q-38.9 31.1 -32.5 22.4Q-26 13.6 -22.3 1.5Q-18.5 -10.7 -17.4 -25.5ZM-2.2 -42.3H36.1V-29.2H-2.2ZM-5.9 -7.2H48.2V6.6H-5.9ZM14.2 -15.5H29.3V32.1Q29.3 37.4 28 40.4Q26.7 43.3 23.2 45Q19.7 46.6 15 47Q10.4 47.4 4.5 47.4Q4 44.3 2.6 40.3Q1.2 36.3 -0.3 33.5Q2 33.6 4.5 33.7Q7 33.7 9.1 33.7Q11.1 33.7 11.9 33.7Q13.2 33.7 13.7 33.3Q14.2 32.9 14.2 31.8ZM30.5 -42.3H34.4L37.8 -43L47.5 -36Q44.3 -31.2 40.3 -25.9Q36.3 -20.7 31.8 -15.9Q27.2 -11.1 22.2 -7.5Q20.9 -9.3 18.4 -11.7Q15.9 -14.1 14.2 -15.5Q17.6 -18.6 20.8 -22.9Q24 -27.2 26.5 -31.6Q29.1 -36 30.5 -39.2ZM-46.4 -28.2H-13.6V-14.9H-46.4ZM-46.1 6.8 -37.7 -3.8Q-33.2 -0.3 -28.1 3.8Q-23 7.8 -18.1 12.1Q-13.1 16.3 -9 20.4Q-4.8 24.4 -2.2 27.9L-11.7 40.4Q-14.2 36.8 -18.2 32.5Q-22.1 28.2 -26.9 23.7Q-31.6 19.2 -36.6 14.9Q-41.6 10.5 -46.1 6.8ZM-46.1 6.8Q-44.4 1.5 -42.8 -5Q-41.2 -11.5 -39.8 -18.7Q-38.4 -25.9 -37.3 -33.2Q-36.2 -40.6 -35.7 -47.4L-21.2 -46.4Q-22.1 -39.1 -23.5 -31.3Q-24.8 -23.5 -26.4 -15.8Q-28 -8.1 -29.8 -0.9Q-31.5 6.2 -33.3 12.2Z"/>
 </svg>

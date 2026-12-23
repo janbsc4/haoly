@@ -22,7 +22,8 @@ Firestore stores learner state (progress, favorites, Open Packs, Reset Boundary)
 * Styles: color and font tokens in `src/styles/brand.css`; app styles in `src/styles/global.css` (late rules near the end override earlier ones for the same selector).
 * Landing page: `src/components/NoBsLanding.astro`, rendered by `src/pages/index.astro` (`locale="both"`), `src/pages/es/index.astro`, and `src/pages/en/index.astro`; styles only in `src/styles/landing.css`.
 * UI copy per locale: `src/lib/messages.ts`, `src/lib/chatMessages.ts`, `src/lib/listeningMessages.ts`.
-* Logo: `src/assets/haoly-logo.svg` is the source; `npm run build:icons` renders the PNG icons, `favicon.ico`, and the social preview `og.jpg` (from `src/assets/haoly-og.svg`) in `public/`. Both use macOS fonts (Kaiti SC, Avenir Next), so render on a Mac.
+* Pack images: every pack is a red envelope with its Hanzi on a seal (`src/components/PackEnvelope.tsx` + `src/styles/packs.css`, shared by the app and the landing page) and one scene per pack ID in `src/components/packArt.tsx`, loaded lazily. A new pack needs a scene drawn only with the `art-*` palette classes; `tests/packArt.test.tsx` enforces both.
+* Logo: `src/assets/haoly-logo.svg` (the same envelope, sealed with 好) is the source; `npm run build:icons` renders the PNG icons, `favicon.ico`, and the social preview `og.jpg` (from `src/assets/haoly-og.svg`) in `public/`. All text in both is outlined, so any machine renders them alike.
 
 ## Card identity and packs
 

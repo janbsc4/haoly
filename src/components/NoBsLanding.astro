@@ -9,6 +9,8 @@ import type { Locale } from "../types";
 import { messages } from "../lib/messages";
 import FontPreload from "./FontPreload.astro";
 import T from "./LocaleText.astro";
+import { packArt } from "./packArt";
+import { PackEnvelope } from "./PackEnvelope";
 import "../styles/landing.css";
 
 interface Props {
@@ -32,7 +34,8 @@ const cards = loadFlashcards();
 const { packs, packIdByCardId } = loadCardPackData(cards);
 const cardsInPack = (packId: string) => cards.filter((card) => packIdByCardId[card.id] === packId).length;
 const demoCard = cards.find((card) => card.id === "FC002")!;
-const featuredPacks = [packs[0], packs[1], packs[5], packs[9]];
+// One pack of each envelope color.
+const featuredPacks = [packs[0], packs[2], packs[7], packs[9]];
 
 const copy = {
   en: {
@@ -342,7 +345,7 @@ const metaToggle = (key: "description" | "socialDescription" | "ogImageAlt") =>
             {featuredPacks.map((pack, index) => (
               <article class="lp-pack" data-theme={pack.theme}>
                 <div class="lp-pack-top"><span class="lp-pack-number">{String(packs.indexOf(pack) + 1).padStart(2, "0")}</span><span class="lp-pack-state"><T locales={locales} text={pick((c) => (index === 0 ? c.packOpen : c.packLocked))} /></span></div>
-                <span class="lp-pack-mark lp-hanzi" lang="zh-Hans">{pack.mark}</span>
+                <PackEnvelope pack={pack} art={packArt[pack.id]} state={index === 0 ? "opened" : "sealed"} />
                 <h3><T locales={locales} text={pick((_, l) => pack.title[l])} /></h3>
                 <p><T locales={locales} text={pick((_, l) => pack.description[l])} /></p>
                 <p class="lp-pack-count">{cardsInPack(pack.id)} <T locales={locales} text={pick((c) => c.cardsUnit)} /></p>

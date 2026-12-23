@@ -204,9 +204,6 @@ export interface Messages {
     goToStudy: string;
     unopenedTitle: string;
     openedTitle: string;
-    unopenedStatus: string;
-    openedStatus: string;
-    openedStamp: string;
     cardCount: (count: number) => string;
     openAria: (title: string, count: number, description: string) => string;
     openedAria: (title: string, count: number, description: string) => string;
@@ -520,9 +517,6 @@ const es: Messages = {
     goToStudy: "Ir a Estudiar",
     unopenedTitle: "Por abrir",
     openedTitle: "Abiertos",
-    unopenedStatus: "Sin abrir",
-    openedStatus: "Abierto",
-    openedStamp: "Abierto",
     cardCount: (count) => plural(count, "carta"),
     openAria: (title, count, description) =>
       `Abrir ${title}: ${plural(count, "carta")}. ${description}`,
@@ -855,9 +849,6 @@ const en: Messages = {
     goToStudy: "Go to Study",
     unopenedTitle: "To open",
     openedTitle: "Open",
-    unopenedStatus: "Not opened",
-    openedStatus: "Open",
-    openedStamp: "Open",
     cardCount: (count) => plural(count, "card"),
     openAria: (title, count, description) =>
       `Open ${title}: ${plural(count, "card")}. ${description}`,

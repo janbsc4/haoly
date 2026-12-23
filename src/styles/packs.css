@@ -1,0 +1,177 @@
+/* Card Packs as red envelopes, shared by the study app and the landing page.
+   Four envelope colors, one drawing palette: every scene in packArt.tsx uses only these classes. */
+.booster-pack {
+  --pack-body: #df4526;
+  --pack-flap: #f4683f;
+  --pack-deep: #a32c10;
+  --pack-light: #ffb592;
+  --pack-seal: var(--art-gold);
+  --pack-mark: #7d0c3a;
+  position: relative;
+  display: inline-block;
+  width: min(100%, 142px);
+  aspect-ratio: 132 / 200;
+  /* Every measure inside scales with the envelope. */
+  container-type: inline-size;
+  border-radius: 12px;
+  background: var(--pack-deep);
+  box-shadow: 0 6px 16px rgba(90, 10, 40, 0.16);
+  transform: translateZ(0);
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.booster-pack[data-theme="jade"] {
+  --pack-body: #0f7a56;
+  --pack-flap: #1d9a6e;
+  --pack-deep: #0a5540;
+  --pack-light: #8fd9b6;
+}
+
+/* A gold seal would melt into the gold envelope, so this one swaps the brand pair. */
+.booster-pack[data-theme="amber"] {
+  --pack-body: #f4a81d;
+  --pack-flap: #ffc940;
+  --pack-deep: #c97a08;
+  --pack-light: #ffe39a;
+  --pack-seal: var(--primary);
+  --pack-mark: var(--surface);
+}
+
+.booster-pack[data-theme="lilac"] {
+  --pack-body: #7b4a9f;
+  --pack-flap: #9a6cbd;
+  --pack-deep: #59306f;
+  --pack-light: #d8bfec;
+}
+
+.booster-pack__front,
+.booster-pack__flap {
+  position: absolute;
+  left: 0;
+  display: block;
+  width: 100%;
+}
+
+.booster-pack__front {
+  z-index: 2;
+  bottom: 0;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.booster-pack__flap {
+  z-index: 3;
+  top: 0;
+  overflow: hidden;
+  border-radius: 12px 12px 0 0;
+  fill: var(--pack-flap);
+  transform-origin: top;
+}
+
+.booster-pack__seal,
+.booster-pack__card {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-seal);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.booster-pack__seal {
+  z-index: 4;
+  top: 15.5%;
+  left: 31%;
+  width: 38%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--pack-seal);
+  color: var(--pack-mark);
+  font-size: 25cqw;
+}
+
+.booster-pack__card {
+  z-index: 1;
+  top: -7%;
+  left: 13%;
+  width: 74%;
+  height: 60%;
+  padding-top: 5%;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(43, 10, 30, 0.18);
+  color: var(--pack-deep);
+  font-size: 34cqw;
+  place-items: start center;
+}
+
+/* Room for the card that sticks out of the top. */
+.booster-pack--opened {
+  margin-top: 12px;
+}
+
+.booster-pack--compact {
+  width: 112px;
+  flex: 0 0 auto;
+}
+
+/* Opening: the seal pops, the flap folds up, the card rises. PACK_OPENING_DURATION_MS waits for it. */
+.booster-pack--opening .booster-pack__seal {
+  animation: pack-seal-pop 300ms ease-in both;
+}
+
+.booster-pack--opening .booster-pack__flap {
+  animation: pack-flap-lift 320ms 240ms ease-in both;
+}
+
+.booster-pack--opening .booster-pack__card {
+  animation: pack-card-rise 520ms 480ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+@keyframes pack-seal-pop {
+  45% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes pack-flap-lift {
+  to {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes pack-card-rise {
+  from {
+    transform: translateY(60%);
+  }
+}
+
+.art-deep { fill: var(--pack-deep); }
+.art-body { fill: var(--pack-body); }
+.art-light { fill: var(--pack-light); }
+.art-cream { fill: var(--surface); }
+.art-shade { fill: var(--border); }
+.art-gold { fill: var(--art-gold); }
+.art-orange { fill: var(--art-orange); }
+.art-pink { fill: var(--art-pink); }
+.art-raspberry { fill: var(--primary); }
+.art-ink { fill: var(--ink); }
+.art-jade { fill: var(--art-jade); }
+.art-line { fill: none; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.art-hair { stroke-width: 1.8; }
+.art-fine { stroke-width: 3.2; }
+.art-bold { stroke-width: 7; }
+.art-huge { stroke-width: 14; }
+.art-cream-line { stroke: var(--surface); }
+.art-gold-line { stroke: var(--art-gold); }
+.art-orange-line { stroke: var(--art-orange); }
+.art-pink-line { stroke: var(--art-pink); }
+.art-raspberry-line { stroke: var(--primary); }
+.art-ink-line { stroke: var(--ink); }
+.art-light-line { stroke: var(--pack-light); }
+.art-coin-line { stroke: var(--art-coin); }
