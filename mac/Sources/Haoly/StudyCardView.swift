@@ -47,6 +47,8 @@ final class StudyCardView: NSView {
     private var swipe: CardSwipe?
     /// A swipe that has counted, until the card it leads to is shown.
     private var countedSwipe: CardSwipe?
+    /// Where the fingers hold the visible face, or nil when it lies in its place.
+    private var held: CATransform3D?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -271,14 +273,27 @@ final class StudyCardView: NSView {
         guard let layer = visibleFace.layer else { return }
         layer.removeAllAnimations()
         if isAsking {
-            if !reducesMotion { layer.transform = Self.rotation(Self.tilt(swipe), around: layer) }
+            if !reducesMotion { hold(layer, Self.rotation(Self.tilt(swipe), around: layer)) }
             return
         }
-        layer.transform = slide(to: swipe.offset, in: layer)
+        hold(layer, slide(to: swipe.offset, in: layer))
         below.alphaValue = 1
         let hasAnswer = showMark(swipe.direction, isArmed: swipe.armed != nil)
         mark.alphaValue = hasAnswer ? min(1, abs(swipe.offset) / swipe.distance) : 0
         mark.layer?.transform = CATransform3DMakeTranslation(swipe.offset, 0, 0)
+    }
+
+    /// An animation that stands still. AppKit draws every text on a layer again when the
+    /// layer's own transform turns it, which takes 3 ms; this moves what is already drawn.
+    private func hold(_ layer: CALayer, _ transform: CATransform3D) {
+        held = transform
+        let hold = CABasicAnimation(keyPath: "transform")
+        hold.fromValue = NSValue(caTransform3D: transform)
+        hold.toValue = hold.fromValue
+        hold.speed = 0
+        hold.fillMode = .both
+        hold.isRemovedOnCompletion = false
+        layer.add(hold, forKey: "hold")
     }
 
     @discardableResult
@@ -304,11 +319,11 @@ final class StudyCardView: NSView {
 
     /// Back to the middle, because the swipe did not count.
     private func settle() {
-        let start = visibleFace.layer?.transform
+        let start = held
         let markStart = mark.layer?.transform ?? CATransform3DIdentity
         let markOpacity = mark.alphaValue
         endSwipe()
-        guard let start, !CATransform3DIsIdentity(start), !reducesMotion else { return }
+        guard let start, !reducesMotion else { return }
         let spring = CASpringAnimation(keyPath: "transform")
         spring.fromValue = NSValue(caTransform3D: start)
         spring.stiffness = 320
@@ -361,7 +376,8 @@ final class StudyCardView: NSView {
     private func endSwipe() {
         swipe = nil
         countedSwipe = nil
-        visibleFace.layer?.transform = CATransform3DIdentity
+        held = nil
+        visibleFace.layer?.removeAnimation(forKey: "hold")
         mark.layer?.transform = CATransform3DIdentity
         for view in [below, mark] {
             view.alphaValue = 0

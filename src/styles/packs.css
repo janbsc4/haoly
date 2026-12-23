@@ -128,6 +128,48 @@
   animation: pack-card-rise 520ms 480ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
 
+/* Peeking: hovering a .pack-peek opens the envelope inside it in the same order, and leaving seals it again.
+   A sealed envelope keeps its card tucked away until then. */
+.booster-pack--sealed .booster-pack__card {
+  transform: translateY(24%);
+  visibility: hidden;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .pack-peek .booster-pack__card {
+    transition: transform 240ms ease-in, visibility 0s 240ms;
+  }
+
+  .pack-peek .booster-pack__flap {
+    transition: transform 180ms 160ms ease-out;
+  }
+
+  .pack-peek .booster-pack__seal {
+    transition: transform 200ms 280ms cubic-bezier(0.2, 0.9, 0.3, 1.4), opacity 120ms 280ms ease-out;
+  }
+
+  .pack-peek:hover .booster-pack__seal {
+    opacity: 0;
+    transform: scale(0.6);
+    transition: transform 160ms ease-in, opacity 160ms ease-in;
+  }
+
+  .pack-peek:hover .booster-pack__flap {
+    transform: scaleY(0);
+    transition: transform 180ms 120ms ease-in;
+  }
+
+  .pack-peek:hover .booster-pack__card {
+    transform: translateY(-6%) rotate(-3deg);
+    visibility: visible;
+    transition: transform 420ms 240ms cubic-bezier(0.2, 0.9, 0.3, 1.3), visibility 0s 240ms;
+  }
+
+  .pack-peek:hover .booster-pack--opened .booster-pack__card {
+    transition-delay: 0s;
+  }
+}
+
 @keyframes pack-seal-pop {
   45% {
     opacity: 1;
