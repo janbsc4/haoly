@@ -24,6 +24,16 @@ final class StudyScreenView: NSView {
 
         card.onSpeak = { model.speakCurrentCard() }
         card.chineseOnShow = { model.chineseOnShow }
+        card.swipeTitle = { direction in
+            switch direction {
+            case .right: model.title(of: .primary)
+            case .left: model.session.offersMissed ? model.title(of: .missed) : nil
+            }
+        }
+        card.onSwipe = { direction in
+            guard model.session.isRevealed else { return model.reveal() }
+            model.choose(direction == .right ? .primary : .missed)
+        }
         card.onKey = { key in
             switch key {
             case .space: model.session.isRevealed ? model.choose(.primary) : model.reveal()
@@ -38,6 +48,11 @@ final class StudyScreenView: NSView {
     required init?(coder: NSCoder) { fatalError("Not used from a nib") }
 
     override var isFlipped: Bool { true }
+
+    /// The whole screen takes swipes, so that nobody has to aim at the card.
+    override func scrollWheel(with event: NSEvent) {
+        if card.isHidden || !card.follow(event) { super.scrollWheel(with: event) }
+    }
 
     func show(_ content: CardContent?, session: StudySession, savingFailed: Bool) {
         if savingFailed == warning.isHidden {

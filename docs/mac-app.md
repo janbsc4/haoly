@@ -5,7 +5,7 @@ A native app for macOS 26 or later, in Swift, with everything the web app has. I
 ## How it is put together
 
 * `mac/Sources/HaolyCore/` has no interface: study rules, saved state, drills, accounts, sync, Léi and content updates. It also builds on Linux, so most of it can be tested without a Mac.
-* `mac/Sources/Haoly/` is the app. The study screen is AppKit and Core Animation, because SwiftUI spent most of a frame updating the views around the card on each reveal. The other screens are SwiftUI and exist only while they are open.
+* `mac/Sources/Haoly/` is the app. The study screen is AppKit and Core Animation, because SwiftUI spent most of a frame updating the views around the card on each reveal. The other screens are SwiftUI and exist only while they are open. `CardSwipe` in the core decides when a trackpad swipe over the card counts; `StudyCardView` moves the card.
 * `Learner` holds what every window shares: progress, preferences and voice. Each window has a `StudyModel` with its own screen, session, search and undo, and hears from `Learner` when the progress changed anywhere. `Windows` keeps the open windows and what they share, such as the menu bar and the conversation with Léi.
 * `scripts/build_mac_data.mjs` exports cards, copy, pictures and packs from the web app's own sources, plus the web rules' answers that the Swift tests must reproduce. Nothing in the app repeats a web string.
 * `npm run build` publishes the same cards and copy under `/mac-app/`. An installed app downloads them when they are newer than its own (`ContentStore.swift`) and uses them from its next launch, so new cards need no new version. It refuses content that it cannot read or that drops a card.
