@@ -1,6 +1,6 @@
 import type { Locale } from "../types";
 
-// The Mac app's download page. Without an Apple developer membership, macOS stops the
+// The Mac app's download page, and its section on the landing page. Without an Apple developer membership, macOS stops the
 // app the first time, so the page has to say what to do about it. The steps follow
 // https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac
 
@@ -15,6 +15,8 @@ interface MacMessages {
   intro: string;
   download: string;
   requirement: string;
+  beta: { badge: string; note: string };
+  landing: { teaser: string; screenshot: string; more: string };
   first: { heading: string; intro: string; steps: string[]; note: string; after: string };
   features: { heading: string; items: string[] };
   source: { before: string; link: string; after: string };
@@ -29,6 +31,15 @@ export const macMessages: Record<Locale, MacMessages> = {
     intro: "Las mismas tarjetas, en una app nativa: se abre al instante y funciona sin conexión.",
     download: "Descargar para Mac",
     requirement: "Necesita macOS 26 o posterior.",
+    beta: {
+      badge: "Beta",
+      note: "Es una beta: ya se puede estudiar con ella, pero aún le falta un poco de horno. Si algo falla, la versión web tiene las mismas cartas y, con tu cuenta, el mismo progreso.",
+    },
+    landing: {
+      teaser: "¿Tienes un Mac? También hay app.",
+      screenshot: "La app de Haoly para Mac, con una carta de estudio y la barra lateral",
+      more: "Más sobre la app para Mac",
+    },
     first: {
       heading: "Abrirla por primera vez",
       intro:
@@ -61,6 +72,15 @@ export const macMessages: Record<Locale, MacMessages> = {
     intro: "The same cards in a native app: it opens at once and works offline.",
     download: "Download for Mac",
     requirement: "Needs macOS 26 or later.",
+    beta: {
+      badge: "Beta",
+      note: "It's a beta: you can already study with it, but it needs a bit more time in the oven. If something breaks, the web version has the same cards and, with your account, the same progress.",
+    },
+    landing: {
+      teaser: "On a Mac? There's an app for that too.",
+      screenshot: "Haoly's Mac app, with a study card and the sidebar",
+      more: "More about the Mac app",
+    },
     first: {
       heading: "Opening it the first time",
       intro: "Haoly isn't registered with Apple yet, so macOS stops it the first time. You only do this once:",

@@ -35,4 +35,4 @@ With a membership, sign with a Developer ID and notarize in `mac-release.yml`, a
 
 ## Releasing a version
 
-Run the **Release the Mac app** workflow from `main` with a version number higher than the last. It builds for Apple silicon and Intel, and publishes `Haoly.dmg` and the update feed `appcast.xml` as a GitHub release marked latest. The download page and installed apps always read the latest release, so do not mark any other release of this repository as latest.
+Run the **Release the Mac app** workflow from `main` with a version number higher than the last. It builds for Apple silicon and Intel, and publishes `Haoly.dmg` and the update feed `appcast.xml` as a GitHub release marked latest. Versions below 1.0 are called beta in the release's title; the landing page and the download page say so in `src/lib/macMessages.ts`. The download page and installed apps always read the latest release, so do not mark any other release of this repository as latest.
