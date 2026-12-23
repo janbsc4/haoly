@@ -11,6 +11,8 @@ final class Measurement {
         var launchToFirstCardMs = 0.0
         var revealMainThreadMs: [String: Double] = [:]
         var nextCardMainThreadMs: [String: Double] = [:]
+        /// Laying out and drawing the next card, while the learner reads this one.
+        var prepareMainThreadMs: [String: Double] = [:]
         var displayHz = 0.0
         var framesDuringFlips = 0
         var lateFramesDuringFlips = 0
@@ -52,7 +54,7 @@ final class Measurement {
     }
 
     private func checkFirstCard() {
-        guard let card = Self.cardView(), card.window?.isVisible == true, card.content != nil else { return }
+        guard let card = Self.cardView(), card.window?.isVisible == true, card.visibleFace.content != nil else { return }
         onCommit = nil
         report.launchToFirstCardMs = Self.millisecondsSinceProcessStart()
         Task { await run(card) }
@@ -82,6 +84,7 @@ final class Measurement {
         report.displayHz = (frames.last.map { 1 / $0.interval } ?? 0).rounded()
         report.revealMainThreadMs = Self.summary(reveals)
         report.nextCardMainThreadMs = Self.summary(answers)
+        report.prepareMainThreadMs = Self.summary(await preparations(card))
         report.memoryMB = Self.memoryFootprintMB()
 
         let before = Self.processorSeconds()
@@ -116,21 +119,35 @@ final class Measurement {
         return (CACurrentMediaTime() - start) * 1000
     }
 
+    private func preparations(_ card: StudyCardView) async -> [Double] {
+        var times: [Double] = []
+        for unit in StudyRules.createStudyUnits(model.library.cards).prefix(Self.flips) {
+            times.append(await timeToCommit { card.prepare(content(unit, locale: model.locale)) })
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return times
+    }
+
+    private func content(_ unit: StudyUnit, locale: AppLocale) -> CardContent {
+        CardContent(
+            presentation: -1, unit: unit, packTitle: "", isReview: false, locale: locale,
+            strings: model.library.strings[locale], showsPromptPinyin: true, isMuted: false
+        )
+    }
+
     /// Lays out every card in both languages at the smallest window size.
     private func cardsThatDoNotFit(_ card: StudyCardView) -> [String] {
         guard let window = card.window else { return ["no window"] }
         window.setContentSize(HaolyApp.minimumSize)
         window.layoutIfNeeded()
         let size = card.bounds.size
+        let faces = [CardFaceView.Side.front, .back].map { side in
+            CardFaceView(side: side, onSpeak: #selector(NSView.layout), target: card)
+        }
         return AppLocale.allCases.flatMap { locale in
             StudyRules.createStudyUnits(model.library.cards).flatMap { unit -> [String] in
-                let content = CardContent(
-                    presentation: 0, unit: unit, packTitle: "", isReview: false, locale: locale,
-                    strings: model.library.strings[locale], showsPromptPinyin: true, isMuted: false
-                )
-                return [("front", card.front), ("back", card.back)]
-                    .filter { !$0.1.fits(content, in: size) }
-                    .map { "\(unit.key) \(locale.rawValue) \($0.0)" }
+                faces.filter { !$0.fits(content(unit, locale: locale), in: size) }
+                    .map { "\(unit.key) \(locale.rawValue) \($0.side)" }
             }
         }
     }

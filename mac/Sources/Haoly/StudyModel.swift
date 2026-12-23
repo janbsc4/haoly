@@ -14,7 +14,6 @@ final class StudyModel {
     /// Counts the cards shown, so the card view can tell a new card from a changed one.
     private(set) var presentation = 0
     private(set) var savingFailed = false
-    var packToOpen: Pack?
 
     var locale: AppLocale { didSet { UserDefaults.standard.set(locale.rawValue, forKey: Preference.locale) } }
     var showsPromptPinyin: Bool { didSet { UserDefaults.standard.set(showsPromptPinyin, forKey: Preference.pinyin) } }
@@ -53,7 +52,16 @@ final class StudyModel {
 
     var strings: Strings { library.strings[locale] }
 
-    var content: CardContent? {
+    var content: CardContent? { content(of: session, presentation: presentation) }
+
+    /// The card that follows this one, unless the answer changes the queue.
+    var upcomingContent: CardContent? {
+        var next = session
+        next.skip(progress: state.progress)
+        return content(of: next, presentation: presentation + 1)
+    }
+
+    private func content(of session: StudySession, presentation: Int) -> CardContent? {
         guard let unit = session.current, let pack = library.packs.first(where: { $0.id == unit.card.packId }) else {
             return nil
         }

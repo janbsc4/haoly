@@ -16,6 +16,10 @@ struct CardContent {
     var promptIsChinese: Bool { unit.direction == .hanziToMeaning }
     var canSpeak: Bool { !isMuted && unit.card.kind != .concept }
 
+    func isSameCard(as other: CardContent) -> Bool {
+        presentation == other.presentation && unit.key == other.unit.key && isReview == other.isReview
+    }
+
     func looksDifferent(from other: CardContent) -> Bool {
         locale != other.locale || showsPromptPinyin != other.showsPromptPinyin || isMuted != other.isMuted
     }
@@ -25,9 +29,9 @@ struct CardContent {
 final class CardFaceView: NSView {
     enum Side { case front, back }
 
-    private let side: Side
+    let side: Side
     private let speakButton: NSButton
-    private var content: CardContent?
+    private(set) var content: CardContent?
     private var laidOutSize = NSSize.zero
 
     init(side: Side, onSpeak: Selector, target: AnyObject) {
@@ -203,7 +207,6 @@ final class CardFaceView: NSView {
             )
             speakButton.layer?.cornerRadius = button / 2
             speakButton.setAccessibilityLabel(content.strings.speak)
-            speakButton.toolTip = content.strings.speak
             column.views.append(speakButton)
         }
         if card.word.readings == nil {

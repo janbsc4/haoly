@@ -3,31 +3,24 @@ import HaolyCore
 import SwiftUI
 
 @main
-struct HaolyApp: App {
-    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-
+enum HaolyApp {
     /// Large enough for the longest card in either language (checked by `Measurement`).
     static let minimumSize = CGSize(width: 640, height: 680)
 
-    var body: some Scene {
-        let model = delegate.model
-        Window("Haoly", id: "study") {
-            StudyView(model: model)
-                .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
-        }
-        .defaultSize(width: 820, height: 860)
-        .commands {
-            CommandGroup(replacing: .newItem) {
-                Button(model.strings.summaryRestart) { model.startSession() }.keyboardShortcut("n")
-            }
-        }
-        Settings { SettingsView(model: model) }
+    // NSApplication does not keep its delegate alive.
+    private static let delegate = AppDelegate()
+
+    static func main() {
+        NSApplication.shared.delegate = delegate
+        NSApplication.shared.run()
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let model: StudyModel
+    private let model: StudyModel
     private let measurement: Measurement?
+    private var study: StudyWindowController?
+    private var settings: NSWindow?
 
     override init() {
         guard let url = Bundle.main.url(forResource: "library", withExtension: "json") else {
@@ -51,10 +44,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         measurement?.start()
     }
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // A measuring run resizes the window, which must not become the learner's size.
+        let study = StudyWindowController(model: model, remembersFrame: measurement == nil)
+        study.showWindow(nil)
+        self.study = study
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        study?.showWindow(nil)
+        return false
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationWillTerminate(_ notification: Notification) {
         model.finishSaving()
+    }
+
+    @objc func showSettings(_ sender: Any?) {
+        let window = settings ?? makeSettings()
+        settings = window
+        window.title = MainMenu.settingsTitle(model.locale)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func makeSettings() -> NSWindow {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model)))
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        return window
     }
 }
 

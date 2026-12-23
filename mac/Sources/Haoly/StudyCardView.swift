@@ -1,37 +1,62 @@
 import AppKit
 
-/// The study card: two faces and a flip that runs in Core Animation's render
-/// server, so work on the main thread cannot make it stutter.
+/// The study card. The flip runs in Core Animation's render server, so work on
+/// the main thread cannot make it stutter.
+///
+/// There are two cards of two faces each: the one on screen, and the next one,
+/// already drawn. Faces out of sight are transparent instead of hidden, because
+/// a hidden view is only drawn once it appears.
 final class StudyCardView: NSView {
     enum Key { case space, one, two, three }
 
     var onKey: ((Key) -> Void)?
     var onSpeak: (() -> Void)?
 
-    private(set) lazy var front = CardFaceView(side: .front, onSpeak: #selector(speak), target: self)
-    private(set) lazy var back = CardFaceView(side: .back, onSpeak: #selector(speak), target: self)
-    private(set) var content: CardContent?
-    private var isRevealed = false
-    /// Tells a finished flip whether another card has replaced it meanwhile.
-    private var transition = 0
+    private struct Sides {
+        let front, back: CardFaceView
+
+        func isReady(for content: CardContent, size: NSSize) -> Bool {
+            guard let own = back.content else { return false }
+            return own.isSameCard(as: content) && !own.looksDifferent(from: content) && back.frame.size == size
+        }
+
+        func show(_ content: CardContent, in bounds: NSRect) {
+            for face in [front, back] {
+                face.frame = bounds
+                face.show(content)
+            }
+        }
+    }
+
+    private lazy var shown = makeSides()
+    private lazy var upcoming = makeSides()
+    private(set) lazy var visibleFace = shown.front
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        subviews = [back, front]
         focusRingType = .none
+        subviews = [upcoming.back, upcoming.front, shown.back, shown.front]
+        reveal(visibleFace)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Not used from a nib") }
+
+    private func makeSides() -> Sides {
+        Sides(
+            front: CardFaceView(side: .front, onSpeak: #selector(speak), target: self),
+            back: CardFaceView(side: .back, onSpeak: #selector(speak), target: self)
+        )
+    }
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
-        front.frame = bounds
-        back.frame = bounds
+        shown.front.frame = bounds
+        shown.back.frame = bounds
     }
 
     override func viewDidMoveToWindow() {
@@ -39,76 +64,60 @@ final class StudyCardView: NSView {
         window?.makeFirstResponder(self)
     }
 
+    /// Transparent faces still lie under the pointer, so skip them.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard !isHidden, frame.contains(point) else { return nil }
+        return visibleFace.hitTest(convert(point, from: superview)) ?? self
+    }
+
     // MARK: Content
 
-    /// Both faces are laid out together, so revealing only has to animate.
-    func update(_ new: CardContent, isRevealed revealed: Bool) {
-        let previous = content
-        let isNewCard = previous?.presentation != new.presentation
-        if isNewCard || previous?.looksDifferent(from: new) == true {
-            content = new
-            front.show(new)
-            back.show(new)
-        }
+    /// Lays out and draws a card out of sight.
+    func prepare(_ content: CardContent) {
+        guard !upcoming.isReady(for: content, size: bounds.size) else { return }
+        upcoming.show(content, in: bounds)
+    }
+
+    /// Both faces are ready before the card appears, so revealing only animates.
+    func update(_ content: CardContent, isRevealed: Bool) {
+        let previous = shown.back.content
+        let isNewCard = previous?.isSameCard(as: content) != true
         if isNewCard {
-            isRevealed = revealed
-            showWithoutFlip(animated: previous != nil)
+            prepare(content)
+            swap(&shown, &upcoming)
             window?.makeFirstResponder(self)
-        } else if revealed != isRevealed {
-            isRevealed = revealed
-            flip()
+        } else if previous?.looksDifferent(from: content) == true {
+            shown.show(content, in: bounds)
         }
-    }
 
-    private var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-
-    private func showWithoutFlip(animated: Bool) {
-        transition += 1
-        for face in [front, back] {
-            face.layer?.removeAllAnimations()
-            face.isHidden = (face === back) != isRevealed
-        }
-        guard animated, let layer = (isRevealed ? back : front).layer else { return }
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0
-        fade.duration = 0.14
-        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        fade.preferredFrameRateRange = Self.frameRate
-        layer.add(fade, forKey: "arrive")
-    }
-
-    // MARK: Flip
-
-    private static let flipDuration = 0.36
-    private static let frameRate = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
-
-    private func flip() {
-        transition += 1
-        let current = transition
-        let incoming = isRevealed ? back : front
-        let outgoing = isRevealed ? front : back
-        incoming.isHidden = false
-        outgoing.isHidden = false
-        // Without this, a face shown for the first time would be drawn mid-flip.
-        incoming.layoutSubtreeIfNeeded()
-
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.transition == current else { return }
-                outgoing.isHidden = true
-                for face in [incoming, outgoing] { face.layer?.removeAllAnimations() }
-                NSAccessibility.post(element: incoming, notification: .layoutChanged)
-            }
-        }
-        if reducesMotion {
+        let outgoing = visibleFace
+        let incoming = isRevealed ? shown.back : shown.front
+        guard incoming !== outgoing else { return }
+        reveal(incoming)
+        guard previous != nil else { return }
+        if isNewCard || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             crossfade(from: outgoing, to: incoming)
         } else {
             turn(outgoing, from: 0)
             turn(incoming, from: -.pi)
         }
-        CATransaction.commit()
+        NSAccessibility.post(element: incoming, notification: .layoutChanged)
     }
+
+    private func reveal(_ visible: CardFaceView) {
+        visibleFace = visible
+        for face in [shown.front, shown.back, upcoming.front, upcoming.back] {
+            face.alphaValue = face === visible ? 1 : 0
+            face.setAccessibilityHidden(face !== visible)
+            face.layer?.removeAllAnimations()
+        }
+    }
+
+    // MARK: Animation
+
+    // The faces already have their final state; animations only cover the way there.
+    private static let flipDuration = 0.36
+    private static let frameRate = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
 
     /// Half a turn from `start`, visible only while the face points at the learner.
     private func turn(_ face: CardFaceView, from start: Double) {
@@ -125,14 +134,11 @@ final class StudyCardView: NSView {
 
         let visibility = CAKeyframeAnimation(keyPath: "opacity")
         visibility.values = angles.map { abs($0) < .pi / 2 ? 1 : 0 }
-        visibility.keyTimes = nil
-        visibility.calculationMode = .linear
+        visibility.calculationMode = .discrete
 
         for animation in [rotation, visibility] {
             animation.duration = Self.flipDuration
             animation.preferredFrameRateRange = Self.frameRate
-            animation.fillMode = .forwards
-            animation.isRemovedOnCompletion = false
         }
         layer.add(rotation, forKey: "turn")
         layer.add(visibility, forKey: "visibility")
@@ -144,8 +150,7 @@ final class StudyCardView: NSView {
             fade.fromValue = start
             fade.toValue = end
             fade.duration = 0.14
-            fade.fillMode = .forwards
-            fade.isRemovedOnCompletion = false
+            fade.preferredFrameRateRange = Self.frameRate
             face.layer?.add(fade, forKey: "visibility")
         }
     }
