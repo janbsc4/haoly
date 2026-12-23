@@ -59,11 +59,7 @@ jobs:
         run: swift test --package-path mac
 
       - name: Put it in a disk image
-        run: |
-          mkdir -p disk release
-          ditto mac/build/Haoly.app disk/Haoly.app
-          ln -s /Applications disk/Applications
-          hdiutil create -volname Haoly -srcfolder disk -fs HFS+ -format UDZO release/Haoly.dmg
+        run: mac/disk_image.sh release/Haoly.dmg
 
       - name: Sign it for the apps already installed
         env:

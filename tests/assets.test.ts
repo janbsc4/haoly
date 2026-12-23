@@ -65,11 +65,12 @@ describe("Haoly identity assets", () => {
     expect(Math.hypot(cx - 256, cy - 256) + r).toBeLessThanOrEqual(0.4 * 512);
   });
 
-  it("draws the logo and social preview without system fonts, so any machine renders them alike", () => {
-    const preview = readFileSync(resolve(process.cwd(), "src/assets/haoly-og.svg"), "utf8");
-    expect(logo).not.toContain("<text");
-    expect(preview).not.toContain("<text");
-  });
+  it.each(["haoly-logo.svg", "haoly-og.svg", "haoly-disk-image.svg"])(
+    "draws %s without system fonts, so any machine renders it alike",
+    (name) => {
+      expect(readFileSync(resolve(process.cwd(), "src/assets", name), "utf8")).not.toContain("<text");
+    },
+  );
 
   it("provides the expected raster sizes and multi-resolution favicon", () => {
     expect(pngSize("apple-touch-icon.png")).toEqual([180, 180]);
