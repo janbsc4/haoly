@@ -34,7 +34,7 @@ final class CardFaceView: NSView {
     private(set) var content: CardContent?
     private var laidOutSize = NSSize.zero
 
-    init(side: Side, onSpeak: Selector, target: AnyObject) {
+    init(side: Side, onSpeak: Selector, target: AnyObject?) {
         self.side = side
         let image = NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: nil) ?? NSImage()
         speakButton = NSButton(image: image, target: target, action: onSpeak)

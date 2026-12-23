@@ -14,6 +14,13 @@ struct HelpView: View {
                         Text(step.body)
                     }
                 }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(model.locale.text("En el trackpad", "On the trackpad")).font(.headline)
+                    Text(model.locale.text(
+                        "Desliza dos dedos hacia un lado para ver la respuesta. Después, hacia la derecha si la sabías o hacia la izquierda si no. ⌘Z deshace la última respuesta.",
+                        "Swipe sideways with two fingers to see the answer. Then swipe right if you got it, or left if you missed it. ⌘Z takes back the last answer."
+                    ))
+                }
                 Divider()
                 Text(help.flow)
                 Text(help.account)
