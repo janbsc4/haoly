@@ -107,10 +107,10 @@ final class ChatModel {
         pending = isShown ? message : nil
         draft = ""
         let owner = owner
-        let learner: ChatClient.Learner = if !isGuest, let account = account.client { .account(account) } else { .guest(Guest.id) }
+        let sender: ChatClient.Learner = if !isGuest, let account = account.client { .account(account) } else { .guest(Guest.id) }
         let request = session.request(message, locale: learner.locale, state: learner.state, cards: learner.library.cards)
         Task {
-            let result = await Result { try await client.send(request, as: learner) }
+            let result = await Result { try await client.send(request, as: sender) }
             isBusy = false
             pending = nil
             // Someone else has signed in, or the language changed.
