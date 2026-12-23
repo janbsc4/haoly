@@ -204,9 +204,6 @@ export interface Messages {
     goToStudy: string;
     unopenedTitle: string;
     openedTitle: string;
-    unopenedStatus: string;
-    openedStatus: string;
-    openedStamp: string;
     cardCount: (count: number) => string;
     openAria: (title: string, count: number, description: string) => string;
     openedAria: (title: string, count: number, description: string) => string;
@@ -496,7 +493,7 @@ const es: Messages = {
       converse: {
         title: "Conversa",
         body:
-          "Elige un tema y Léi, tu compañero de conversación con IA, te pregunta en chino. Responde con tu propia frase usando las palabras que estás aprendiendo; si te equivocas, te explica por qué. Prueba tres mensajes sin cuenta y luego inicia sesión con Google para seguir, con límites de uso. Necesita internet.",
+          "Elige un tema y Léi, tu compañero de conversación con IA, te pregunta en chino. Responde con tu propia frase usando las palabras que estás aprendiendo; si te equivocas, te explica por qué. Prueba tres mensajes sin cuenta y luego inicia sesión para seguir, con límites de uso. Necesita internet.",
       },
     },
     detailsFlow:
@@ -507,7 +504,7 @@ const es: Messages = {
       after: " en caracteres chinos, pinyin y español.",
     },
     detailsAccount:
-      "Como invitado, el progreso se guarda en este dispositivo. Si inicias sesión con Google, tus estados, favoritas y packs también se sincronizan entre dispositivos.",
+      "Como invitado, el progreso se guarda en este dispositivo. Si inicias sesión, tus estados, favoritas y packs también se sincronizan entre dispositivos.",
   },
   packs: {
     button: "Packs",
@@ -520,9 +517,6 @@ const es: Messages = {
     goToStudy: "Ir a Estudiar",
     unopenedTitle: "Por abrir",
     openedTitle: "Abiertos",
-    unopenedStatus: "Sin abrir",
-    openedStatus: "Abierto",
-    openedStamp: "Abierto",
     cardCount: (count) => plural(count, "carta"),
     openAria: (title, count, description) =>
       `Abrir ${title}: ${plural(count, "carta")}. ${description}`,
@@ -831,7 +825,7 @@ const en: Messages = {
       converse: {
         title: "Converse",
         body:
-          "Pick a topic and Léi, your AI conversation partner, asks in Chinese. Answer with your own sentence using the words you are learning; if you get it wrong, Léi explains why. Try three messages without an account, then sign in with Google to keep going, within usage limits. Internet required.",
+          "Pick a topic and Léi, your AI conversation partner, asks in Chinese. Answer with your own sentence using the words you are learning; if you get it wrong, Léi explains why. Try three messages without an account, then sign in to keep going, within usage limits. Internet required.",
       },
     },
     detailsFlow:
@@ -842,7 +836,7 @@ const en: Messages = {
       after: " in Chinese characters, pinyin, and English.",
     },
     detailsAccount:
-      "As a guest, progress is saved on this device. If you sign in with Google, your statuses, favorites, and packs also sync across devices.",
+      "As a guest, progress is saved on this device. If you sign in, your statuses, favorites, and packs also sync across devices.",
   },
   packs: {
     button: "Packs",
@@ -855,9 +849,6 @@ const en: Messages = {
     goToStudy: "Go to Study",
     unopenedTitle: "To open",
     openedTitle: "Open",
-    unopenedStatus: "Not opened",
-    openedStatus: "Open",
-    openedStamp: "Open",
     cardCount: (count) => plural(count, "card"),
     openAria: (title, count, description) =>
       `Open ${title}: ${plural(count, "card")}. ${description}`,

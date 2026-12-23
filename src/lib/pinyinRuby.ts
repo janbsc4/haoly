@@ -1,6 +1,6 @@
 // Every standard Mandarin syllable without tones. Interjections such as m, n
 // and ng are left out so they can never split a real syllable in two.
-const SYLLABLES = new Set(
+export const PINYIN_SYLLABLES: ReadonlySet<string> = new Set(
   (
     "a ai an ang ao ba bai ban bang bao bei ben beng bi bian biao bie bin bing bo bu " +
     "ca cai can cang cao ce cen ceng cha chai chan chang chao che chen cheng chi chong " +
@@ -62,9 +62,9 @@ function wordSyllables(word: string): Syllable[] | null {
       if (start > 0 && /[aoe]/.test(plain[start])) continue;
       let candidate = plain.slice(start, end).join("");
       const erhua = end === plain.length && candidate.length > 2 && candidate.endsWith("r") &&
-        !SYLLABLES.has(candidate);
+        !PINYIN_SYLLABLES.has(candidate);
       if (erhua) candidate = candidate.slice(0, -1);
-      if (!SYLLABLES.has(candidate)) continue;
+      if (!PINYIN_SYLLABLES.has(candidate)) continue;
       const current = best[end];
       if (!current || before.count + 1 < current.count) {
         best[end] = { count: before.count + 1, previous: start, erhua };

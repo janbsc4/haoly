@@ -192,10 +192,10 @@ describe("PUT /reminders", () => {
     expect((await mf.dispatchFetch("https://lei.example/reminders/contract", { method: "PUT" })).status).toBe(405);
   });
 
-  it("answers the browser's preflight for PUT and DELETE", async () => {
+  it("answers the browser's preflight for PUT, DELETE and POST", async () => {
     const response = await mf.dispatchFetch("https://lei.example/reminders", { method: "OPTIONS", headers: { Origin: origin } });
     expect(response.status).toBe(204);
-    expect(response.headers.get("Access-Control-Allow-Methods")).toBe("PUT, DELETE");
+    expect(response.headers.get("Access-Control-Allow-Methods")).toBe("PUT, DELETE, POST");
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe(origin);
   });
 
@@ -252,6 +252,67 @@ describe("PUT /reminders", () => {
   it("rejects other methods", async () => {
     const response = await mf.dispatchFetch("https://lei.example/reminders", { method: "GET", headers: { Origin: origin } });
     expect(response.status).toBe(405);
+  });
+});
+
+describe("POST /reminders/test", () => {
+  const test = (endpoint: string, headers: Record<string, string> = {}) => mf.dispatchFetch("https://lei.example/reminders/test", {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.5", ...headers },
+    body: JSON.stringify({ endpoint }),
+  });
+
+  it("notifies a stored device at once and says when its first reminder is due", async () => {
+    await start();
+    provider.mockImplementation(async () => new Response(null, { status: 201 }));
+    const device = subscription("web.push.apple.com");
+    await put(body({ subscription: device }));
+    const response = await test(device.endpoint);
+    expect(response.status).toBe(200);
+    const { nextReminderAt } = (await response.json()) as { nextReminderAt: number };
+    expect(nextReminderAt).toBeGreaterThan(Date.now());
+    expect(provider).toHaveBeenCalledOnce();
+    expect((provider.mock.calls[0][0] as Request).url).toBe(device.endpoint);
+  });
+
+  it("answers push-refused when the push service does not take the message", async () => {
+    await start();
+    provider.mockImplementation(async () => Response.json({ reason: "BadJwtToken" }, { status: 403 }));
+    const device = subscription("web.push.apple.com");
+    await put(body({ subscription: device }));
+    const response = await test(device.endpoint);
+    expect(response.status).toBe(502);
+    expect(await errorCode(response)).toBe("push-refused");
+  });
+
+  it("answers push-refused when the private key does not belong to the public one", async () => {
+    await start({ VAPID_PRIVATE_KEY: (await vapid()).VAPID_PRIVATE_KEY });
+    const device = subscription("web.push.apple.com");
+    expect((await put(body({ subscription: device }))).status).toBe(204);
+    expect((await test(device.endpoint)).status).toBe(502);
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("never sends to an endpoint that is not stored, or for another origin", async () => {
+    await start();
+    expect((await test(subscription().endpoint)).status).toBe(404);
+    expect((await test(subscription().endpoint, { Origin: "https://evil.test" })).status).toBe(403);
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("shares the daily limit per network with writes", async () => {
+    await start({ REMINDERS_NETWORK_DAILY_LIMIT: "2" });
+    provider.mockImplementation(async () => new Response(null, { status: 201 }));
+    const device = subscription();
+    await put(body({ subscription: device }));
+    expect((await test(device.endpoint)).status).toBe(200);
+    expect((await test(device.endpoint)).status).toBe(429);
+    expect(provider).toHaveBeenCalledOnce();
+  });
+
+  it("accepts only POST", async () => {
+    await start();
+    expect((await remove("/reminders/test", { endpoint: "x" })).status).toBe(405);
   });
 });
 
@@ -315,10 +376,17 @@ describe("DELETE", () => {
   it("requires a valid token to remove an account's devices", async () => {
     expect((await remove("/reminders/account")).status).toBe(401);
     expect((await remove("/reminders/account", undefined, { Authorization: "Bearer junk" })).status).toBe(401);
-    const noOrigin = await mf.dispatchFetch("https://lei.example/reminders/account", {
-      method: "DELETE", headers: { Authorization: `Bearer ${await token()}` },
+    const elsewhere = await mf.dispatchFetch("https://lei.example/reminders/account", {
+      method: "DELETE", headers: { Origin: "https://evil.test", Authorization: `Bearer ${await token()}` },
     });
-    expect(noOrigin.status).toBe(403);
+    expect(elsewhere.status).toBe(403);
+  });
+
+  it("lets the Mac app, which sends no Origin, remove an account's devices with a token", async () => {
+    const fromApp = (headers: Record<string, string>) =>
+      mf.dispatchFetch("https://lei.example/reminders/account", { method: "DELETE", headers });
+    expect((await fromApp({ Authorization: `Bearer ${await token()}` })).status).toBe(204);
+    expect((await fromApp({})).status).toBe(401);
   });
 });
 

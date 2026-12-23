@@ -1,0 +1,114 @@
+name: Mac app
+
+# Builds and tests the Mac app, then times it and records it flipping cards.
+# It also runs when the web study rules, cards or copy change, because the
+# Swift rules must keep giving the web app's answers.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &paths
+      - .github/workflows/mac-app.yml
+      - mac/**
+      - scripts/build_mac_data.mjs
+      - scripts/mac_art.mjs
+      - src/components/cardPictures.tsx
+      - src/components/packArt.tsx
+      - src/styles/**
+      - src/data/**
+      - src/lib/listening.ts
+      - src/lib/listeningMessages.ts
+      - src/lib/messages.ts
+      - src/lib/pinyinRuby.ts
+      - src/lib/properNames.ts
+      - src/lib/study.ts
+      - src/lib/tones.ts
+      - card_pack_membership.csv
+      - card_packs.json
+      - chino_flashcards.csv
+      - firestore.rules
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # macOS runners are free for public repositories.
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      PUBLIC_CHAT_ENABLED: ${{ vars.PUBLIC_CHAT_ENABLED }}
+      PUBLIC_CHAT_API_URL: ${{ vars.PUBLIC_CHAT_API_URL }}
+      PUBLIC_REMINDERS_API_URL: ${{ vars.PUBLIC_REMINDERS_API_URL }}
+      PUBLIC_FIREBASE_API_KEY: ${{ vars.PUBLIC_FIREBASE_API_KEY }}
+      PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.PUBLIC_FIREBASE_PROJECT_ID }}
+      PUBLIC_MAC_GOOGLE_CLIENT_ID: ${{ vars.PUBLIC_MAC_GOOGLE_CLIENT_ID }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the app
+        run: mac/build.sh
+
+      - name: Check the study rules against the web app's answers
+        run: swift test --package-path mac
+
+      - name: Use Java 21 for the Firebase emulators
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Check signing in and syncing against the Firestore rules
+        run: npm run test:mac-sync
+
+      # The runner has no real display or GPU of its own, so these times only
+      # show that the app runs; measure on a Mac for figures that mean something.
+      - name: Time and record the app
+        run: |
+          mkdir -p mac/build/report
+          # The runner's screen is only just tall enough for the window.
+          defaults write com.apple.dock autohide -bool true && killall Dock
+          screencapture -v -V 24 -x mac/build/report/recording.mov &
+          open -n -W mac/build/Haoly.app --args -measure "$PWD/mac/build/report/measurement.json" -muted YES -AppleLanguages '(en)' &
+          app=$!
+          sleep 6 && screencapture -x mac/build/report/screen.png
+          ( sleep 120 && pkill -x Haoly ) &
+          wait $app
+          wait %1 || true
+          cat mac/build/report/measurement.json | tee -a "$GITHUB_STEP_SUMMARY"
+          node -e '
+            const { cardsThatDoNotFit } = JSON.parse(require("fs").readFileSync("mac/build/report/measurement.json", "utf8"));
+            if (cardsThatDoNotFit.length > 0) throw new Error(`Cards cut off in the smallest window: ${cardsThatDoNotFit.join(", ")}`);'
+
+      - name: Take a picture of every screen
+        run: open -n -W mac/build/Haoly.app --args -tour "$PWD/mac/build/report/screens" -muted YES
+
+      - name: Package the app
+        run: ditto -c -k --keepParent mac/build/Haoly.app mac/build/Haoly.zip
+
+      - name: Upload the app and its report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: haoly-mac
+          path: |
+            mac/build/Haoly.zip
+            mac/build/report/
+            ~/Library/Logs/DiagnosticReports/Haoly*
+          if-no-files-found: warn

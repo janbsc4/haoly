@@ -1,5 +1,5 @@
 import { DEFAULT_REMINDER_HOUR, isReminderHour } from "../../shared/reminderHour";
-import type { ReminderFrequency } from "../../shared/reminders";
+import type { ReminderFrequency, ReminderTestResult } from "../../shared/reminders";
 import { currentFirebaseUser } from "./firebaseAuth";
 import { REMINDERS_STATE_KEY, pushSupported, remindersConfigured } from "./remindersSupport";
 
@@ -31,7 +31,14 @@ export interface StoredReminders {
   pendingDeletions: string[];
 }
 
-export type EnableResult = "enabled" | "denied" | "dismissed" | "failed";
+/** "refused": the push service would not take a notification for this device, so reminders stay off. */
+export type EnableResult = "enabled" | "denied" | "dismissed" | "failed" | "refused";
+
+export interface EnableOutcome {
+  result: EnableResult;
+  /** When the first reminder is due, in milliseconds; null unless a test notification was just sent. */
+  nextReminderAt: number | null;
+}
 export type HourResult = "saved" | "denied" | "failed";
 
 function apiUrl(): string | undefined {
@@ -98,7 +105,13 @@ async function currentOwner(): Promise<{ headers: Record<string, string>; accoun
   return { headers: { Authorization: `Bearer ${await user.getIdToken()}` }, account: user.uid };
 }
 
-async function send(method: "PUT" | "DELETE", path: string, body: unknown, headers: Record<string, string> = {}): Promise<void> {
+class ReminderRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`Reminders request failed with ${status}.`);
+  }
+}
+
+async function send(method: "PUT" | "DELETE" | "POST", path: string, body: unknown, headers: Record<string, string> = {}): Promise<Response> {
   const url = apiUrl();
   if (!url) throw new Error("Reminders are not configured.");
   const response = await fetch(`${url.replace(/\/$/, "")}${path}`, {
@@ -107,7 +120,8 @@ async function send(method: "PUT" | "DELETE", path: string, body: unknown, heade
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: "omit",
   });
-  if (!response.ok) throw new Error(`Reminders request failed with ${response.status}.`);
+  if (!response.ok) throw new ReminderRequestError(response.status);
+  return response;
 }
 
 async function registration(): Promise<ServiceWorkerRegistration> {
@@ -171,24 +185,45 @@ async function saveDevice(frequency: ReminderFrequency, hour: number): Promise<b
 // ---- turning reminders on --------------------------------------------------------------------
 
 /**
- * Asks for permission, subscribes and tells the Worker. Call it directly from the click that
- * chose the frequency: the permission request must happen inside the user gesture, before any await.
+ * Has the Worker send a notification to this device now, so a delivery problem shows while the
+ * learner is looking instead of as silence the next day.
+ */
+async function sendTestNotification(): Promise<EnableOutcome> {
+  try {
+    const response = await send("POST", "/test", { endpoint: readStoredReminders()?.endpoint });
+    const { nextReminderAt } = (await response.json()) as Partial<ReminderTestResult>;
+    return { result: "enabled", nextReminderAt: typeof nextReminderAt === "number" ? nextReminderAt : null };
+  } catch (error) {
+    if (error instanceof ReminderRequestError && error.status === 502) {
+      await disableReminders();
+      return { result: "refused", nextReminderAt: null };
+    }
+    // The device is saved; only the test is missing (offline again, or the daily limit).
+    return { result: "enabled", nextReminderAt: null };
+  }
+}
+
+/**
+ * Asks for permission, subscribes, tells the Worker and has it send a test notification. Call it
+ * directly from the click that chose the frequency: the permission request must happen inside the
+ * user gesture, before any await.
  * Without an hour, keeps the one saved here, or the default.
  */
 export async function enableReminders(
   frequency: ReminderFrequency,
   hour: number = readStoredReminders()?.hour ?? DEFAULT_REMINDER_HOUR,
-): Promise<EnableResult> {
+): Promise<EnableOutcome> {
+  const stopped = (result: EnableResult): EnableOutcome => ({ result, nextReminderAt: null });
   const permissionRequest = Notification.requestPermission();
   let permission: NotificationPermission;
   try {
     permission = await permissionRequest;
   } catch {
-    return "failed";
+    return stopped("failed");
   }
-  if (permission === "denied") return "denied";
-  if (permission !== "granted") return "dismissed";
-  return (await saveDevice(frequency, hour)) ? "enabled" : "failed";
+  if (permission === "denied") return stopped("denied");
+  if (permission !== "granted") return stopped("dismissed");
+  return (await saveDevice(frequency, hour)) ? sendTestNotification() : stopped("failed");
 }
 
 /**

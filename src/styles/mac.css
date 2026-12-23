@@ -1,0 +1,41 @@
+/* The Mac app's download page, on top of the reading column in privacy.css. */
+.mac-icon {
+  display: block;
+  margin-bottom: 20px;
+}
+
+.mac-download {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 16px 0 4px;
+}
+
+.privacy .mac-download a {
+  padding: 13px 26px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--surface);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.privacy .mac-download a:hover {
+  background: var(--primary-dark);
+}
+
+.mac-download span {
+  color: var(--muted);
+}
+
+.mac-beta {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.9rem;
+  letter-spacing: 0;
+  vertical-align: middle;
+}

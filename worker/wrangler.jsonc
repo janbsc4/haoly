@@ -46,8 +46,14 @@
   "triggers": {
     "crons": ["*/5 * * * *"],
   },
+  // Keeps what the Worker logs itself, such as why a push service refused a reminder.
+  // Invocation logs stay off: they would record every request, including learners' addresses.
   "observability": {
-    "enabled": false,
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false,
+    },
   },
   "account_id": "1d45d77183278a43c27ccb05c2497ee5",
 }

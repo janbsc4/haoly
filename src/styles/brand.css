@@ -47,10 +47,18 @@
   --picture-blue-soft: #dfe8f1;
   --picture-gold: #e2b23a;
   --picture-orange: #e48a2e;
+  /* Pack drawings and the logo; raspberry, ink and cream come from the interface palette. */
+  --art-gold: #ffd23f;
+  --art-coin: #d99a0b;
+  --art-orange: #ff6f2c;
+  --art-pink: #ff9dbf;
+  --art-jade: #1d9a6e;
   --focus: var(--primary);
   --shadow: 0 6px 24px rgba(90, 10, 40, 0.05);
   --font-ui: "Hanken Grotesk", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-hanzi: "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+  /* Heavy Hanzi for pack seals, matching the drawn 好 of the logo. */
+  --font-seal: "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
 }
 
 /* Keep keyboard focus visible without giving pointer clicks a persistent ring. */

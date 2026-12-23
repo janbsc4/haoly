@@ -1,4 +1,5 @@
 @import "./brand.css";
+@import "./packs.css";
 
 * {
   box-sizing: border-box;
@@ -1291,7 +1292,7 @@ html:has(dialog[open]) {
 .pack-choice__booster:hover .booster-pack,
 .pack-choice__booster:focus-visible .booster-pack {
   transform: translateY(-6px) rotate(1deg);
-  box-shadow: 8px 13px 0 rgba(64, 50, 32, 0.12);
+  box-shadow: 0 14px 26px rgba(90, 10, 40, 0.22);
 }
 
 .pack-choice__details {
@@ -1320,294 +1321,11 @@ html:has(dialog[open]) {
 .pack-status {
   display: inline-block;
   margin-bottom: 7px;
-  color: var(--cinnabar-dark);
+  color: var(--primary);
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-}
-
-.pack-choice--opened .pack-status {
-  color: var(--primary);
-}
-
-.booster-pack {
-  --pack-color: var(--cinnabar);
-  --pack-dark: var(--cinnabar-dark);
-  --pack-soft: var(--cinnabar-soft);
-  position: relative;
-  display: inline-block;
-  width: min(100%, 142px);
-  aspect-ratio: 0.66;
-  color: var(--pack-dark);
-  filter: saturate(0.96);
-  transform: translateZ(0);
-  transition: transform 160ms ease, box-shadow 160ms ease;
-}
-
-.booster-pack[data-theme="jade"] {
-  --pack-color: var(--jade);
-  --pack-dark: #234f43;
-  --pack-soft: var(--jade-soft);
-}
-
-.booster-pack[data-theme="amber"] {
-  --pack-color: var(--amber);
-  --pack-dark: #68430d;
-  --pack-soft: var(--amber-soft);
-}
-
-.booster-pack[data-theme="lilac"] {
-  --pack-color: var(--proper-name);
-  --pack-dark: #5e3375;
-  --pack-soft: var(--proper-name-soft);
-}
-
-.booster-pack__wrapper {
-  position: absolute;
-  z-index: 2;
-  inset: 0;
-  display: flex;
-  overflow: hidden;
-  padding: 28px 13px 25px;
-  flex-direction: column;
-  align-items: center;
-  border: 2px solid var(--pack-dark);
-  border-radius: 8px 8px 12px 12px;
-  background: var(--pack-soft);
-  box-shadow: 5px 8px 0 rgba(64, 50, 32, 0.1);
-}
-
-.booster-pack__wrapper::before,
-.booster-pack__wrapper::after {
-  position: absolute;
-  width: 58px;
-  height: 58px;
-  border: 1px solid color-mix(in srgb, var(--pack-color), transparent 52%);
-  border-radius: 50%;
-  content: "";
-}
-
-.booster-pack__wrapper::before {
-  top: 54px;
-  left: -33px;
-}
-
-.booster-pack__wrapper::after {
-  right: -38px;
-  bottom: 35px;
-}
-
-.booster-pack__crimp {
-  position: absolute;
-  z-index: 4;
-  right: 0;
-  left: 0;
-  height: 17px;
-  background: var(--pack-color);
-}
-
-.booster-pack__crimp::after {
-  position: absolute;
-  right: 5px;
-  left: 5px;
-  border-top: 2px dashed color-mix(in srgb, var(--surface), transparent 45%);
-  content: "";
-}
-
-.booster-pack__crimp--top {
-  top: 0;
-  border-bottom: 2px solid var(--pack-dark);
-}
-
-.booster-pack__crimp--top::after {
-  top: 7px;
-}
-
-.booster-pack__crimp--bottom {
-  bottom: 0;
-  border-top: 2px solid var(--pack-dark);
-}
-
-.booster-pack__crimp--bottom::after {
-  top: 6px;
-}
-
-.booster-pack__edition {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  color: var(--pack-dark);
-  font-size: 0.52rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-align: center;
-  text-transform: uppercase;
-}
-
-.booster-pack__mark {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  width: 68px;
-  height: 68px;
-  margin-top: 13px;
-  place-items: center;
-  border: 2px solid var(--pack-color);
-  border-radius: 50%;
-  background: var(--surface);
-  box-shadow: 4px 4px 0 color-mix(in srgb, var(--pack-color), transparent 68%);
-  font-family: var(--font-hanzi);
-  font-size: 2.65rem;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.booster-pack__title {
-  position: relative;
-  z-index: 2;
-  display: -webkit-box;
-  margin-top: 13px;
-  overflow: hidden;
-  color: var(--ink);
-  font-size: 0.77rem;
-  font-weight: 700;
-  line-height: 1.18;
-  text-align: center;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.booster-pack__count {
-  position: relative;
-  z-index: 2;
-  margin-top: auto;
-  color: var(--pack-dark);
-  font-size: 0.56rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.booster-pack__seal {
-  position: absolute;
-  z-index: 3;
-  right: 9px;
-  bottom: 24px;
-  display: grid;
-  width: 22px;
-  height: 22px;
-  place-items: center;
-  border: 1px solid var(--pack-color);
-  color: var(--pack-color);
-  font-family: var(--font-hanzi);
-  font-size: 0.72rem;
-  transform: rotate(-7deg);
-}
-
-.booster-pack__tear-strip {
-  position: absolute;
-  z-index: 6;
-  top: 14px;
-  right: -2px;
-  left: -2px;
-  height: 12px;
-  border-top: 2px solid var(--pack-dark);
-  border-bottom: 2px solid var(--pack-dark);
-  background: var(--pack-color);
-  transform-origin: right center;
-}
-
-.booster-pack__cards {
-  position: absolute;
-  z-index: 1;
-  inset: 18px 18px 8px;
-}
-
-.booster-pack__cards span {
-  --card-rotation: 0deg;
-  position: absolute;
-  right: 9px;
-  bottom: 4px;
-  left: 9px;
-  height: 78%;
-  border: 2px solid var(--pack-dark);
-  border-radius: 8px;
-  background: var(--surface);
-}
-
-.booster-pack__cards span:nth-child(2) {
-  --card-rotation: -4deg;
-  transform: rotate(var(--card-rotation));
-}
-
-.booster-pack__cards span:nth-child(3) {
-  --card-rotation: 4deg;
-  transform: rotate(var(--card-rotation));
-}
-
-.booster-pack__opened-stamp {
-  position: absolute;
-  z-index: 8;
-  top: 47%;
-  left: 50%;
-  padding: 5px 8px;
-  border: 2px solid var(--primary);
-  background: rgba(255, 252, 245, 0.88);
-  color: var(--primary);
-  font-size: 0.6rem;
-  font-weight: 950;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  transform: translate(-50%, -50%) rotate(-8deg);
-}
-
-.booster-pack--opened .booster-pack__wrapper {
-  clip-path: polygon(0 8%, 12% 4%, 25% 8%, 40% 3%, 54% 8%, 70% 4%, 84% 8%, 100% 3%, 100% 100%, 0 100%);
-  filter: saturate(0.45);
-  opacity: 0.72;
-  transform: rotate(-1.5deg);
-}
-
-.booster-pack--opened .booster-pack__tear-strip,
-.booster-pack--opened .booster-pack__crimp--top {
-  display: none;
-}
-
-.booster-pack--opening .booster-pack__tear-strip {
-  animation: booster-tear-strip 380ms ease-in both;
-}
-
-.booster-pack--opening .booster-pack__wrapper {
-  animation: booster-wrapper-open 1050ms ease-in-out both;
-}
-
-.booster-pack--opening .booster-pack__cards span {
-  animation: booster-cards-rise 1050ms ease-out both;
-}
-
-.booster-pack--compact {
-  width: 112px;
-  flex: 0 0 auto;
-}
-
-.booster-pack--compact .booster-pack__wrapper {
-  padding-top: 24px;
-  padding-right: 10px;
-  padding-bottom: 22px;
-  padding-left: 10px;
-}
-
-.booster-pack--compact .booster-pack__mark {
-  width: 54px;
-  height: 54px;
-  margin-top: 7px;
-  font-size: 2rem;
-}
-
-.booster-pack--compact .booster-pack__title {
-  margin-top: 8px;
-  font-size: 0.66rem;
 }
 
 .pack-opening-dialog {
@@ -2048,19 +1766,6 @@ html:has(dialog[open]) {
   }
 }
 
-@keyframes booster-tear-strip {
-  0% {
-    transform: translateX(0) rotate(0);
-  }
-  55% {
-    transform: translateX(42%) rotate(4deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(112%) rotate(9deg);
-  }
-}
-
 @keyframes pack-trigger-open {
   0% {
     transform: scale(1);
@@ -2092,30 +1797,6 @@ html:has(dialog[open]) {
   to {
     opacity: 0;
     transform: translateY(5px) rotate(-1deg);
-  }
-}
-
-@keyframes booster-wrapper-open {
-  0%, 34% {
-    clip-path: inset(0);
-    transform: translateY(0);
-  }
-  42% {
-    clip-path: inset(9% 0 0);
-    transform: translateY(0);
-  }
-  100% {
-    clip-path: inset(9% 0 0);
-    transform: translateY(16px) rotate(-1deg);
-  }
-}
-
-@keyframes booster-cards-rise {
-  0%, 38% {
-    transform: translateY(0) rotate(var(--card-rotation));
-  }
-  100% {
-    transform: translateY(-48px) rotate(var(--card-rotation));
   }
 }
 
@@ -2260,22 +1941,6 @@ html:has(dialog[open]) {
 
   .pack-choice__details p {
     font-size: 0.72rem;
-  }
-
-  .pack-choice .booster-pack__wrapper {
-    padding: 24px 9px 22px;
-  }
-
-  .pack-choice .booster-pack__mark {
-    width: 54px;
-    height: 54px;
-    margin-top: 8px;
-    font-size: 2rem;
-  }
-
-  .pack-choice .booster-pack__title {
-    margin-top: 8px;
-    font-size: 0.67rem;
   }
 
   .pack-opening-dialog {

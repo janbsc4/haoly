@@ -1,4 +1,9 @@
-import { reminderCancellationSchema, reminderRequestSchema } from "../../shared/reminders";
+import {
+  reminderCancellationSchema,
+  reminderRequestSchema,
+  reminderTestSchema,
+  type ReminderTestResult,
+} from "../../shared/reminders";
 import { verifyFirebaseToken } from "./auth";
 import { keyedHash } from "./keyedHash";
 import { readJsonBody } from "./readBody";
@@ -42,11 +47,17 @@ function bearerToken(request: Request): string | undefined {
 
 async function call(env: ReminderEnv, path: string, body: unknown) {
   const stub = env.STUDY_REMINDERS.get(env.STUDY_REMINDERS.idFromName("global"));
-  const { ok, status } = await stub.fetch(`https://reminders${path}`, {
+  return stub.fetch(`https://reminders${path}`, {
     method: "POST",
     body: JSON.stringify(body),
   });
-  return { ok, status };
+}
+
+/** Keyed hash of the caller's network for the daily limit, or null when Cloudflare sent no address. */
+async function networkKeyOf(request: Request, privateKey: string): Promise<string | null> {
+  const ip = request.headers.get("CF-Connecting-IP") ??
+    (new URL(request.url).hostname === "localhost" ? "127.0.0.1" : null);
+  return ip && ip.length <= 64 ? keyedHash(privateKey.trim(), NETWORK_LABEL, ip) : null;
 }
 
 export async function handleReminders(
@@ -59,14 +70,18 @@ export async function handleReminders(
     Response.json({ error: { code } }, { status, headers });
   const done = () => new Response(null, { status: 204, headers });
 
-  if (request.headers.get("Origin") !== env.ALLOWED_ORIGIN) return error(403, "permission-denied");
-  if (path !== "/reminders" && path !== "/reminders/account") return error(404, "not-found");
+  const origin = request.headers.get("Origin");
+  // Deleting an account from the Mac app, which sends no Origin, also ends its
+  // web reminders. The token that route requires proves who is asking.
+  const fromNativeApp = origin === null && path === "/reminders/account";
+  if (origin !== env.ALLOWED_ORIGIN && !fromNativeApp) return error(403, "permission-denied");
+  if (!["/reminders", "/reminders/account", "/reminders/test"].includes(path)) return error(404, "not-found");
   if (request.method === "OPTIONS")
     return new Response(null, {
       status: 204,
       headers: {
         ...headers,
-        "Access-Control-Allow-Methods": "PUT, DELETE",
+        "Access-Control-Allow-Methods": "PUT, DELETE, POST",
         "Access-Control-Allow-Headers": "Authorization, Content-Type",
         "Access-Control-Max-Age": "3600",
       },
@@ -92,7 +107,8 @@ export async function handleReminders(
       return result.ok ? done() : error(503, "unavailable");
     }
 
-    if (request.method !== "PUT" && request.method !== "DELETE")
+    const test = path === "/reminders/test";
+    if (test ? request.method !== "POST" : request.method !== "PUT" && request.method !== "DELETE")
       return error(405, "invalid-argument");
     let data: unknown;
     try {
@@ -111,6 +127,18 @@ export async function handleReminders(
     }
 
     if (!config) return error(503, "unavailable");
+    if (test) {
+      const wanted = reminderTestSchema.safeParse(data);
+      if (!wanted.success) return error(400, "invalid-argument");
+      const networkKey = await networkKeyOf(request, config.privateKey);
+      if (!networkKey) return error(503, "unavailable");
+      const result = await call(env, "/test", { endpoint: wanted.data.endpoint, networkKey });
+      if (result.ok) return Response.json(await result.json<ReminderTestResult>(), { headers });
+      if (result.status === 429) return error(429, "resource-exhausted");
+      if (result.status === 404) return error(404, "not-found");
+      return result.status === 502 ? error(502, "push-refused") : error(503, "unavailable");
+    }
+
     const parsed = reminderRequestSchema.safeParse(data);
     if (!parsed.success) return error(400, "invalid-argument");
     const { subscription, frequency, locale } = parsed.data;
@@ -135,9 +163,8 @@ export async function handleReminders(
         return error(401, "unauthenticated");
       }
     }
-    const ip = request.headers.get("CF-Connecting-IP") ??
-      (new URL(request.url).hostname === "localhost" ? "127.0.0.1" : null);
-    if (!ip || ip.length > 64) return error(503, "unavailable");
+    const networkKey = await networkKeyOf(request, config.privateKey);
+    if (!networkKey) return error(503, "unavailable");
 
     const result = await call(env, "/put", {
       endpoint: subscription.endpoint,
@@ -148,7 +175,7 @@ export async function handleReminders(
       locale,
       hour: parsed.data.hour ?? null,
       owner,
-      networkKey: await keyedHash(config.privateKey.trim(), NETWORK_LABEL, ip),
+      networkKey,
     });
     if (result.status === 429) return error(429, "resource-exhausted");
     return result.ok ? done() : error(503, "unavailable");

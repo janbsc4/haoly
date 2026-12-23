@@ -98,10 +98,10 @@ export function CardPackDialogs({
                         )}
                         onClick={() => onRequestOpen(pack)}
                       >
-                        <CardPackBooster pack={pack} unitCount={unitCount} m={m} locale={locale} />
+                        <CardPackBooster pack={pack} />
                       </button>
                       <div className="pack-choice__details">
-                        <span className="pack-status">{m.packs.unopenedStatus}</span>
+                        <span className="pack-status">{m.packs.cardCount(unitCount)}</span>
                         <h4>{localized(pack.title, locale)}</h4>
                         <p>{localized(pack.description, locale)}</p>
                       </div>
@@ -129,9 +129,9 @@ export function CardPackDialogs({
                     )}
                     key={pack.id}
                   >
-                    <CardPackBooster pack={pack} unitCount={unitCount} state="opened" m={m} locale={locale} />
+                    <CardPackBooster pack={pack} state="opened" />
                     <div className="pack-choice__details">
-                      <span className="pack-status">{m.packs.openedStatus}</span>
+                      <span className="pack-status">{m.packs.cardCount(unitCount)}</span>
                       <h4>{localized(pack.title, locale)}</h4>
                       <p>{localized(pack.description, locale)}</p>
                     </div>
@@ -158,10 +158,7 @@ export function CardPackDialogs({
           <div className="pack-opening-stage">
             <CardPackBooster
               pack={packToConfirm}
-              unitCount={packUnitCounts[packToConfirm.id] ?? 0}
               state={packOpening ? "opening" : "sealed"}
-              m={m}
-              locale={locale}
             />
           </div>
           <div className="pack-opening-copy">

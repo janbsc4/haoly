@@ -1834,15 +1834,13 @@ function SessionSummary({
         <article className="pack-suggestion">
           <CardPackBooster
             pack={suggestedPack}
-            unitCount={suggestedPackUnitCount}
             compact
-            m={m}
-            locale={locale}
           />
           <div className="pack-suggestion__copy">
             <p className="eyebrow">{m.summary.suggestionEyebrow}</p>
             <h3>{localized(suggestedPack.title, locale)}</h3>
             <p>{localized(suggestedPack.description, locale)}</p>
+            <p className="pack-status">{m.packs.cardCount(suggestedPackUnitCount)}</p>
             <div className="summary-actions">
               <button
                 type="button"

@@ -110,10 +110,10 @@ describe("shared visual identity", () => {
     }
   });
 
-  it("uses the same pack tints and needs-work feedback color as the app", () => {
-    for (const token of ["--cinnabar-soft", "--jade-soft", "--amber-soft", "--proper-name-soft"]) {
-      expect(app).toContain(`--pack-soft: var(${token})`);
-      expect(landing).toContain(`--pack-paper: var(${token})`);
+  it("draws packs from one stylesheet and shares the needs-work feedback color with the app", () => {
+    for (const css of [app, landing]) {
+      expect(css).toContain('@import "./packs.css";');
+      expect(css, "pack artwork is styled only in packs.css").not.toMatch(/\.booster-pack__|\.art-/);
     }
     expect(readSource("src/styles/conversation.css")).toContain("--assessment-color: var(--assessment-needs-work)");
     expect(declarations(landing, "lp-naturalness summary")).toContain("color: var(--assessment-needs-work)");

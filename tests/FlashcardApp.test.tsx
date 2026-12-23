@@ -1087,8 +1087,9 @@ describe("FlashcardApp", () => {
     expect(packsButton).toBeDisabled();
     const panel = await screen.findByRole("dialog", { name: "Packs de cartas" });
     expect(within(panel).getAllByText("2 cartas")).toHaveLength(2);
-    expect(within(panel).getAllByText("Abierto")).toHaveLength(2);
-    expect(within(panel).getByText("Sin abrir")).toBeInTheDocument();
+    // The first pack is open, so its card shows; the next one is still sealed.
+    expect(panel.querySelectorAll(".booster-pack--opened")).toHaveLength(1);
+    expect(panel.querySelectorAll(".booster-pack--sealed")).toHaveLength(1);
     expect(within(panel).getByRole("heading", { name: "Por abrir" })).toBeInTheDocument();
     expect(within(panel).getByRole("heading", { name: "Abiertos" })).toBeInTheDocument();
     expect(

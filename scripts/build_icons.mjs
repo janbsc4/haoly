@@ -1,5 +1,6 @@
 // Renders every Haoly icon from src/assets/haoly-logo.svg, and the social preview from src/assets/haoly-og.svg.
-// App icons sit on white, as installed apps expect an opaque tile; the mark and favicons keep transparency.
+// App icons stay square and opaque, since each platform cuts its own corners; the mark and favicons
+// are shown as they are, so they get rounded corners here.
 import { Buffer } from "node:buffer";
 import fs from "node:fs/promises";
 import sharp from "sharp";
@@ -12,9 +13,12 @@ const logo = await fs.readFile(logoPath);
 // Render once, large, and scale down: small sizes stay sharper than rasterizing the SVG at 16 px.
 const master = await sharp(logo, { density: 288 }).resize(1024, 1024).png().toBuffer();
 
+const corners = Buffer.from('<svg width="1024" height="1024"><rect width="1024" height="1024" rx="230"/></svg>');
+const rounded = await sharp(master).composite([{ input: corners, blend: "dest-in" }]).png().toBuffer();
+
 function render(size, { opaque }) {
-  const image = sharp(master).resize(size, size, { kernel: "lanczos3" });
-  return (opaque ? image.flatten({ background: "#ffffff" }) : image)
+  const image = sharp(opaque ? master : rounded).resize(size, size, { kernel: "lanczos3" });
+  return (opaque ? image.removeAlpha() : image)
     .png({ compressionLevel: 9, palette: opaque, quality: 92, effort: 10 })
     .toBuffer();
 }
@@ -48,12 +52,19 @@ async function ico(sizes) {
 }
 outputs["favicon.ico"] = await ico([16, 32, 48]);
 
-// Rendered from its path, not a buffer, so the embedded haoly-logo.svg resolves next to it.
 // JPEG, since lossless PNG spends a quarter megabyte on the grain. Full chroma (4:4:4)
 // keeps a dark fringe off the gold Hanzi on magenta.
 outputs["og.jpg"] = await sharp(ogPath.pathname, { density: 72 })
   .flatten({ background: "#c2185b" })
   .jpeg({ quality: 85, mozjpeg: true, chromaSubsampling: "4:4:4" })
+  .toBuffer();
+
+// macOS cuts no corners: the icon brings its own shape, on Apple's grid of 824 points in 1024.
+const macShape = Buffer.from('<svg width="824" height="824"><rect width="824" height="824" rx="186"/></svg>');
+const macIcon = await sharp(master).resize(824, 824).composite([{ input: macShape, blend: "dest-in" }]).png().toBuffer();
+outputs["../mac/Icon.png"] = await sharp(macIcon)
+  .extend({ top: 100, bottom: 100, left: 100, right: 100, background: { r: 0, g: 0, b: 0, alpha: 0 } })
+  .png({ compressionLevel: 9 })
   .toBuffer();
 
 for (const [name, data] of Object.entries(outputs)) {

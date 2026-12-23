@@ -43,8 +43,8 @@ const cards = Array.from({ length: 14 }, (_, index): Flashcard => ({
   etiquetas: "", nombres_propios: "", ingles: "", explicacion_ingles: "", ejemplo_ingles: "", etiquetas_ingles: "",
 }));
 
-/** Desktop Chrome with push, where the Worker accepts every request. */
-function openApp(initialPermission: NotificationPermission = "default") {
+/** Desktop Chrome with push, where the Worker stores every device; `answerTest` is its reply about the test notification. */
+function openApp(initialPermission: NotificationPermission = "default", answerTest = () => new Response(null, { status: 503 })) {
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue(desktopChrome);
   Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 0 });
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
@@ -70,7 +70,8 @@ function openApp(initialPermission: NotificationPermission = "default") {
     configurable: true,
     value: { register: vi.fn(async () => worker), ready: Promise.resolve(worker), getRegistration: vi.fn(async () => worker) },
   });
-  const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
+  const fetchMock = vi.fn<typeof fetch>(async (url) =>
+    typeof url === "string" && url.endsWith("/reminders/test") ? answerTest() : new Response(null, { status: 204 }));
   vi.stubGlobal("fetch", fetchMock);
   render(
     <FlashcardApp
@@ -129,6 +130,33 @@ describe("choosing the reminder time", () => {
     expect(await screen.findByText("Listo. Te avisaremos cada día a las 19:00.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cambiar la hora" }));
     expect(await screen.findByRole("dialog", { name: "Recordatorios de estudio" })).toBeInTheDocument();
+  });
+
+  it("says a test notification is on its way and which day the first reminder comes", async () => {
+    const { user } = openApp("default", () => Response.json({ nextReminderAt: new Date(2026, 11, 24, 19).getTime() }));
+    await mark(user, 6);
+    await user.click(await screen.findByRole("button", { name: "Cada día" }));
+    expect(await screen.findByText(
+      /^Listo\. Te avisaremos cada día a las 19:00\. El primero llega el jueves, 24 de diciembre\. Te acabamos de enviar una notificación de prueba/,
+    )).toBeInTheDocument();
+  });
+
+  it("says so and offers another try when the push service refuses the device, instead of claiming reminders are on", async () => {
+    let refused = true;
+    const { user } = openApp("default", () => refused
+      ? Response.json({ error: { code: "push-refused" } }, { status: 502 })
+      : Response.json({ nextReminderAt: Date.now() }));
+    await mark(user, 6);
+    await user.click(await screen.findByRole("button", { name: "Cambiar la hora" }));
+    const dialog = await screen.findByRole("dialog", { name: "Recordatorios de estudio" });
+    await user.click(within(dialog).getByRole("button", { name: "Cada día" }));
+    expect(await within(dialog).findByText(/ha rechazado la prueba, así que los recordatorios están apagados/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Apagados" })).toHaveAttribute("aria-pressed", "true");
+    expect(window.localStorage.getItem(REMINDERS_KEY)).toBeNull();
+
+    refused = false;
+    await user.click(within(dialog).getByRole("button", { name: "Cada día" }));
+    expect(await within(dialog).findByText(/^Listo\. Te avisaremos cada día/)).toBeInTheDocument();
   });
 
   it("sends one request when the learner saves a new time, never one per step of the picker", async () => {

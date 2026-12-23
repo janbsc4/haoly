@@ -1,0 +1,68 @@
+---
+import FontPreload from "../../../components/FontPreload.astro";
+import { SUPPORTED_LOCALES, localeUrl, macUrl } from "../../../lib/locale";
+import { MAC_DOWNLOAD_URL, SOURCE_URL, macMessages } from "../../../lib/macMessages";
+import type { Locale } from "../../../types";
+import "../../../styles/brand.css";
+import "../../../styles/privacy.css";
+import "../../../styles/mac.css";
+
+export function getStaticPaths() {
+  return SUPPORTED_LOCALES.map((locale) => ({ params: { locale } }));
+}
+
+const locale = Astro.params.locale as Locale;
+const copy = macMessages[locale];
+const pageUrl = (target: Locale) => new URL(macUrl(target), Astro.site);
+const rootUrl = new URL(import.meta.env.BASE_URL, Astro.site);
+const assetUrl = (filename: string) => `${import.meta.env.BASE_URL}${filename}`;
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="UTF-8" />
+    <FontPreload />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content={copy.description} />
+    <link rel="icon" href={assetUrl("favicon.ico")} sizes="16x16 32x32 48x48" />
+    <link rel="icon" href={assetUrl("favicon-32.png")} type="image/png" sizes="32x32" />
+    <link rel="canonical" href={pageUrl(locale)} />
+    {SUPPORTED_LOCALES.map((available) => (
+      <link rel="alternate" hreflang={available} href={pageUrl(available)} />
+    ))}
+    <link rel="alternate" hreflang="x-default" href={rootUrl} />
+    <title>{copy.title}</title>
+  </head>
+  <body>
+    <main class="privacy">
+      <nav class="privacy-nav">
+        <a href={localeUrl(locale)}>{copy.back}</a>
+        {SUPPORTED_LOCALES.filter((other) => other !== locale).map((other) => (
+          <a href={macUrl(other)} hreflang={other} lang={other}>{other.toUpperCase()}</a>
+        ))}
+      </nav>
+      <img class="mac-icon" src={assetUrl("haoly-mark.png")} alt="" width="96" height="96" />
+      <h1>{copy.title} <span class="mac-beta">{copy.beta.badge}</span></h1>
+      <p class="privacy-intro">{copy.intro}</p>
+      <p class="mac-download">
+        <a href={MAC_DOWNLOAD_URL}>{copy.download}</a>
+        <span>{copy.requirement}</span>
+      </p>
+      <p>{copy.beta.note}</p>
+      <section>
+        <h2>{copy.first.heading}</h2>
+        <p>{copy.first.intro}</p>
+        <ol>{copy.first.steps.map((step) => <li>{step}</li>)}</ol>
+        <p>{copy.first.note}</p>
+        <p>{copy.first.after}</p>
+      </section>
+      <section>
+        <h2>{copy.features.heading}</h2>
+        <ul>{copy.features.items.map((item) => <li>{item}</li>)}</ul>
+      </section>
+      <p>{copy.source.before}<a href={SOURCE_URL} rel="noopener">{copy.source.link}</a>{copy.source.after}</p>
+      <p>{copy.otherwise.before}<a href={localeUrl(locale)}>{copy.otherwise.link}</a>{copy.otherwise.after}</p>
+    </main>
+  </body>
+</html>

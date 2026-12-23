@@ -1,6 +1,7 @@
 import { DEFAULT_REMINDER_HOUR } from "../../shared/reminderHour";
 import type { ReminderFrequency } from "../../shared/reminders";
 import { firstReminder, movedReminder, nextReminder } from "./reminderSchedule";
+import { pushAccepted } from "./webPush";
 
 /** The part of the Durable Object SQL API this store uses. */
 export interface Sql {
@@ -81,10 +82,14 @@ function migrate(sql: Sql): void {
     if (!existing.has(name)) sql.exec(`ALTER TABLE reminders ADD COLUMN ${name} ${definition}`);
 }
 
-interface Row extends StoredReminder {
+/** A stored device and when its next reminder is due. */
+export interface DueReminder extends StoredReminder {
+  nextSendAt: number;
+}
+
+interface Row extends DueReminder {
   hour: number;
   weekday: number | null;
-  nextSendAt: number;
 }
 
 function toRow(raw: Record<string, unknown>): Row {
@@ -113,31 +118,49 @@ export class ReminderStore {
     migrate(sql);
   }
 
+  private today(): string {
+    return new Date(this.now()).toISOString().slice(0, 10);
+  }
+
+  private usedToday(networkKey: string): number {
+    const row = this.sql
+      .exec("SELECT count FROM write_counters WHERE network_key = ? AND day = ?", networkKey, this.today())
+      .toArray()[0];
+    return (row?.count as number | undefined) ?? 0;
+  }
+
+  private countRequest(networkKey: string): void {
+    const today = this.today();
+    this.sql.exec("DELETE FROM write_counters WHERE day < ?", today);
+    this.sql.exec(
+      `INSERT INTO write_counters (network_key, day, count) VALUES (?, ?, 1)
+       ON CONFLICT (network_key) DO UPDATE SET count = count + 1`,
+      networkKey,
+      today,
+    );
+  }
+
+  private find(endpoint: string): Row | undefined {
+    return this.sql
+      .exec(`SELECT ${COLUMNS} FROM reminders WHERE endpoint = ?`, endpoint)
+      .toArray()
+      .map(toRow)[0];
+  }
+
+  /** The stored device a test notification goes to. Counts against the same daily limit as a write. */
+  claimTest(endpoint: string, networkKey: string): DueReminder | "network-limit" | "unknown" {
+    if (this.usedToday(networkKey) >= this.limits.networkDailyLimit) return "network-limit";
+    this.countRequest(networkKey);
+    return this.find(endpoint) ?? "unknown";
+  }
+
   /** Creates or replaces a subscription. Everything here is synchronous, so it is atomic. */
   put(write: ReminderWrite): WriteResult {
     const now = this.now();
-    const today = new Date(now).toISOString().slice(0, 10);
-    this.sql.exec("DELETE FROM write_counters WHERE day < ?", today);
-    const used = this.sql.exec(
-      "SELECT count FROM write_counters WHERE network_key = ? AND day = ?",
-      write.networkKey,
-      today,
-    ).toArray()[0]?.count as number | undefined;
-    if ((used ?? 0) >= this.limits.networkDailyLimit) return "network-limit";
-
-    const existing = this.sql
-      .exec(`SELECT ${COLUMNS} FROM reminders WHERE endpoint = ?`, write.endpoint)
-      .toArray()
-      .map(toRow)[0];
+    if (this.usedToday(write.networkKey) >= this.limits.networkDailyLimit) return "network-limit";
+    const existing = this.find(write.endpoint);
     if (!existing && this.count() >= this.limits.maxSubscriptions) return "full";
-
-    this.sql.exec(
-      `INSERT INTO write_counters (network_key, day, count) VALUES (?, ?, ?)
-       ON CONFLICT (network_key) DO UPDATE SET day = excluded.day, count = excluded.count`,
-      write.networkKey,
-      today,
-      (used ?? 0) + 1,
-    );
+    this.countRequest(write.networkKey);
 
     // Versions of the app from before the hour existed send none: keep what the learner chose.
     const hour = write.hour ?? existing?.hour ?? DEFAULT_REMINDER_HOUR;
@@ -195,7 +218,7 @@ export class ReminderStore {
   /**
    * Sends what is due. Each row's next time is stored before its network call,
    * so a repeated or overlapping run can skip a reminder but never double it.
-   * `send` resolves with the push service's HTTP status.
+   * `send` resolves with the push service's HTTP status, or 0 when it gave none.
    */
   async processDue(send: (reminder: StoredReminder) => Promise<number>): Promise<RunSummary> {
     const summary: RunSummary = { sent: 0, skipped: 0, removed: 0, failed: 0 };
@@ -240,7 +263,7 @@ export class ReminderStore {
           if (status === 404 || status === 410) {
             this.cancel(reminder.endpoint);
             summary.removed += 1;
-          } else if (status >= 200 && status < 300) summary.sent += 1;
+          } else if (pushAccepted(status)) summary.sent += 1;
           else summary.failed += 1;
         } catch {
           summary.failed += 1;

@@ -1,0 +1,49 @@
+---
+// The Mac app on the landing page: folded, because it is a beta and the web app is the
+// way in. Someone who opens it gets the download and the way past macOS's warning.
+import shotEn from "../assets/mac-en.webp";
+import shotEs from "../assets/mac-es.webp";
+import { macUrl } from "../lib/locale";
+import { MAC_DOWNLOAD_URL, macMessages } from "../lib/macMessages";
+import type { Locale } from "../types";
+import T from "./LocaleText.astro";
+
+interface Props {
+  locales: Locale[];
+}
+
+const { locales } = Astro.props;
+const shots = { es: shotEs, en: shotEn };
+const langClass = (locale: Locale) => (locales.length > 1 ? `lang-${locale}` : undefined);
+type Copy = (typeof macMessages)[Locale];
+const pick = (read: (copy: Copy) => string) => ({ es: read(macMessages.es), en: read(macMessages.en) });
+---
+
+<section class="lp-mac lp-shell" id="mac">
+  <details>
+    <summary>
+      <T locales={locales} text={pick((c) => c.landing.teaser)} />
+      <span class="lp-mac-badge"><T locales={locales} text={pick((c) => c.beta.badge)} /></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>
+    </summary>
+    <div class="lp-mac-body">
+      <div>
+        {locales.map((locale) => (
+          <img class:list={["lp-mac-shot", langClass(locale)]} src={shots[locale].src} width={shots[locale].width} height={shots[locale].height} alt={macMessages[locale].landing.screenshot} loading="lazy" decoding="async" />
+        ))}
+      </div>
+      <div>
+        <p><T locales={locales} text={pick((c) => c.beta.note)} /></p>
+        <p class="lp-mac-download">
+          <a class="lp-button lp-button-small lp-button-light" href={MAC_DOWNLOAD_URL}><T locales={locales} text={pick((c) => c.download)} /></a>
+          <span><T locales={locales} text={pick((c) => c.requirement)} /></span>
+        </p>
+        <h3><T locales={locales} text={pick((c) => c.first.heading)} /></h3>
+        <p><T locales={locales} text={pick((c) => c.first.intro)} /></p>
+        <ol>{macMessages.en.first.steps.map((_, index) => <li><T locales={locales} text={pick((c) => c.first.steps[index])} /></li>)}</ol>
+        <p><T locales={locales} text={pick((c) => c.first.note)} /></p>
+        {locales.map((locale) => <a class:list={["lp-text-link", langClass(locale)]} href={macUrl(locale)}>{macMessages[locale].landing.more}</a>)}
+      </div>
+    </div>
+  </details>
+</section>

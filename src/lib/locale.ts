@@ -129,3 +129,8 @@ export function legacyLocaleRedirectScript(locale: Locale): string {
 export function privacyUrl(locale: Locale): string {
   return `${import.meta.env.BASE_URL}${locale}/privacy/`;
 }
+
+/** The Mac app's download page. */
+export function macUrl(locale: Locale): string {
+  return `${import.meta.env.BASE_URL}${locale}/mac/`;
+}

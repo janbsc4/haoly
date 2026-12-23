@@ -79,13 +79,13 @@ describe("VAPID", () => {
 describe("sending", () => {
   it("posts one encrypted record with TTL, urgency and topic, and never follows redirects", async () => {
     const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 201 }));
-    const status = await sendWebPush(
+    const result = await sendWebPush(
       { endpoint: "https://fcm.googleapis.com/fcm/send/abc", p256dh: vector.clientPublic, auth: vector.auth },
       { title: "t", body: "b", url: "/study/en/" },
       async () => "vapid t=x, k=y",
       send,
     );
-    expect(status).toBe(201);
+    expect(result).toEqual({ status: 201, reason: null });
     const [url, init] = send.mock.calls[0];
     expect(url).toBe("https://fcm.googleapis.com/fcm/send/abc");
     expect(init?.redirect).toBe("manual");
@@ -97,5 +97,19 @@ describe("sending", () => {
       Urgency: "normal",
       Topic: "haoly-study",
     });
+  });
+
+  it.each([
+    ["Apple's reason for a refusal", JSON.stringify({ reason: "BadJwtToken" }), "BadJwtToken"],
+    ["nothing when the reason is not a single word", JSON.stringify({ reason: "https://web.push.apple.com/device" }), null],
+    ["nothing when the body is not JSON", "push subscription has unsubscribed or expired.", null],
+  ])("reports %s", async (_what, body, reason) => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(body, { status: 403 }));
+    await expect(sendWebPush(
+      { endpoint: "https://web.push.apple.com/device", p256dh: vector.clientPublic, auth: vector.auth },
+      { title: "t" },
+      async () => "vapid t=x, k=y",
+      send,
+    )).resolves.toEqual({ status: 403, reason });
   });
 });

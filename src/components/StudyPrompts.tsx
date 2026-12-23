@@ -137,6 +137,15 @@ function InstallInvitation({
   );
 }
 
+/** What to say once reminders are on. After a test notification it adds the first reminder's day. */
+function enabledMessage(locale: Locale, frequency: Frequency, hour: number, nextReminderAt: number | null): string {
+  const copy = studyPromptMessages[locale].reminders;
+  const enabled = copy.enabled(frequency, formatReminderHour(hour));
+  if (nextReminderAt === null) return enabled;
+  const day = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(nextReminderAt);
+  return `${enabled} ${copy.testSent(day)}`;
+}
+
 type ReminderOutcome = "idle" | "saving" | EnableResult | "never";
 
 function ReminderQuestion({ locale, onClose, onOpenSettings, closeLabel }: {
@@ -148,33 +157,37 @@ function ReminderQuestion({ locale, onClose, onOpenSettings, closeLabel }: {
   const copy = studyPromptMessages[locale].reminders;
   const [outcome, setOutcome] = useState<ReminderOutcome>("idle");
   const [chosen, setChosen] = useState<Frequency | null>(null);
-  const time = formatReminderHour(storedReminderHour());
+  const [nextReminderAt, setNextReminderAt] = useState<number | null>(null);
+  const hour = storedReminderHour();
+  const canChoose = outcome === "idle" || outcome === "failed" || outcome === "refused";
 
   const choose = (frequency: Frequency) => {
     setChosen(frequency);
     setOutcome("saving");
     // enableReminders asks for permission before its first await, so it runs inside this click.
-    void enableReminders(frequency).then((result) => {
-      if (result === "dismissed") onClose();
-      else setOutcome(result);
+    void enableReminders(frequency).then((enabling) => {
+      setNextReminderAt(enabling.nextReminderAt);
+      if (enabling.result === "dismissed") onClose();
+      else setOutcome(enabling.result);
     });
   };
 
   const message =
-    outcome === "enabled" && chosen ? copy.enabled(chosen, time)
+    outcome === "enabled" && chosen ? enabledMessage(locale, chosen, hour, nextReminderAt)
       : outcome === "denied" ? copy.denied
         : outcome === "failed" ? copy.failed
-          : outcome === "saving" ? copy.saving
-            : null;
+          : outcome === "refused" ? copy.refused
+            : outcome === "saving" ? copy.saving
+              : null;
 
   return (
     <section className="study-prompt__card study-prompt__card--stacked" aria-labelledby="study-prompt-title">
       <div className="study-prompt__text">
         <strong id="study-prompt-title">{copy.title}</strong>
         <span>
-          {message ?? copy.body(time)}
+          {message ?? copy.body(formatReminderHour(hour))}
           {/* Inline in the sentence, both while asking and after confirming. */}
-          {outcome === "idle" || outcome === "failed" || outcome === "enabled" ? (
+          {canChoose || outcome === "enabled" ? (
             <>
               {" "}
               <button type="button" className="study-prompt__link" aria-haspopup="dialog" onClick={onOpenSettings}>
@@ -184,13 +197,13 @@ function ReminderQuestion({ locale, onClose, onOpenSettings, closeLabel }: {
           ) : null}
         </span>
       </div>
-      {outcome === "idle" || outcome === "failed" ? (
+      {canChoose ? (
         <div className="study-prompt__actions">
           <button type="button" className="button button-small button-primary" onClick={() => choose("daily")}>
-            {outcome === "failed" && chosen === "daily" ? copy.retry : copy.daily}
+            {outcome !== "idle" && chosen === "daily" ? copy.retry : copy.daily}
           </button>
           <button type="button" className="button button-small button-secondary" onClick={() => choose("weekly")}>
-            {outcome === "failed" && chosen === "weekly" ? copy.retry : copy.weekly}
+            {outcome !== "idle" && chosen === "weekly" ? copy.retry : copy.weekly}
           </button>
           <button type="button" className="text-button" onClick={onClose}>{copy.never}</button>
         </div>
@@ -309,7 +322,8 @@ function ReminderSettingsDialog({ locale, onClose, onHandled }: { locale: Locale
   // The hour the Worker has, and the one in the picker. Only Save or a frequency sends the picker's.
   const [savedHour, setSavedHour] = useState(storedReminderHour);
   const [hour, setHour] = useState(savedHour);
-  const [status, setStatus] = useState<"idle" | "saving" | "enabled" | "disabled" | "denied" | "failed" | "time-failed">("idle");
+  const [status, setStatus] = useState<"idle" | "saving" | "enabled" | "disabled" | "denied" | "failed" | "refused" | "time-failed">("idle");
+  const [nextReminderAt, setNextReminderAt] = useState<number | null>(null);
   const blocked = typeof Notification !== "undefined" && Notification.permission === "denied" && selected === "off";
 
   const choose = (choice: Frequency | "off") => {
@@ -324,13 +338,17 @@ function ReminderSettingsDialog({ locale, onClose, onHandled }: { locale: Locale
       return;
     }
     // Asked inside this click, before any await, as browsers require.
-    void enableReminders(choice, hour).then((result) => {
+    void enableReminders(choice, hour).then((enabling) => {
+      const { result } = enabling;
+      setNextReminderAt(enabling.nextReminderAt);
       if (result === "enabled") {
         setSelected(choice);
         setSavedHour(hour);
         setStatus("enabled");
       } else {
-        setStatus(result === "denied" ? "denied" : result === "dismissed" ? "idle" : "failed");
+        // A refused device was removed, even if reminders were on before.
+        if (result === "refused") setSelected("off");
+        setStatus(result === "dismissed" ? "idle" : result);
       }
     });
   };
@@ -342,6 +360,7 @@ function ReminderSettingsDialog({ locale, onClose, onHandled }: { locale: Locale
     void changeReminderHour(hour).then((result) => {
       if (result === "saved") {
         setSavedHour(hour);
+        setNextReminderAt(null);
         setStatus("enabled");
       } else {
         setStatus(result === "denied" ? "denied" : "time-failed");
@@ -350,13 +369,14 @@ function ReminderSettingsDialog({ locale, onClose, onHandled }: { locale: Locale
   };
 
   const message =
-    status === "enabled" && selected !== "off" ? copy.enabled(selected, formatReminderHour(savedHour))
+    status === "enabled" && selected !== "off" ? enabledMessage(locale, selected, savedHour, nextReminderAt)
       : status === "disabled" ? copy.disabled
         : status === "denied" || blocked ? copy.denied
           : status === "failed" ? copy.failed
-            : status === "time-failed" ? copy.timeFailed
-              : status === "saving" ? copy.saving
-                : null;
+            : status === "refused" ? copy.refused
+              : status === "time-failed" ? copy.timeFailed
+                : status === "saving" ? copy.saving
+                  : null;
   const options: Array<[Frequency | "off", string]> = [["daily", copy.daily], ["weekly", copy.weekly], ["off", copy.off]];
 
   return (

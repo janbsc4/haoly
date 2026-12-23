@@ -138,6 +138,8 @@ export function createVapidSigner(config: VapidConfig) {
     { name: "ECDSA", namedCurve: "P-256" },
     ["sign"],
   );
+  // Signing reports a bad key; without this the runtime also logs it as an unhandled rejection.
+  key.catch(() => undefined);
   return async (endpoint: string, nowSeconds = Math.floor(Date.now() / 1000)): Promise<string> => {
     const jwt = await new SignJWT()
       .setProtectedHeader({ typ: "JWT", alg: "ES256" })
@@ -160,13 +162,32 @@ export interface PushTarget {
 const TTL_SECONDS = "14400";
 const SEND_TIMEOUT_MS = 8000;
 
-/** Sends one message and returns the push service's HTTP status. Never follows redirects. */
+export interface PushResult {
+  status: number;
+  /** Apple names the cause of a refusal, such as "BadJwtToken"; other services may not. */
+  reason: string | null;
+}
+
+/** 2xx is the only answer that means the push service took the message. */
+export const pushAccepted = (status: number) => status >= 200 && status < 300;
+
+async function refusalReason(response: Response): Promise<string | null> {
+  try {
+    const { reason } = (await response.json()) as { reason?: unknown };
+    // A single word, so nothing about the device can slip into the logs through it.
+    return typeof reason === "string" && /^[A-Za-z]{1,64}$/.test(reason) ? reason : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Sends one message and returns the push service's answer. Never follows redirects. */
 export async function sendWebPush(
   target: PushTarget,
   message: unknown,
   sign: (endpoint: string) => Promise<string>,
   send: typeof fetch = fetch,
-): Promise<number> {
+): Promise<PushResult> {
   const body = await encryptWebPush(encoder.encode(JSON.stringify(message)), target);
   const response = await send(target.endpoint, {
     method: "POST",
@@ -182,6 +203,9 @@ export async function sendWebPush(
     },
     body: body as BodyInit,
   });
+  if (!pushAccepted(response.status)) {
+    return { status: response.status, reason: await refusalReason(response) };
+  }
   await response.body?.cancel();
-  return response.status;
+  return { status: response.status, reason: null };
 }
