@@ -34,6 +34,8 @@ self.addEventListener("push", (event) => {
       badge: new URL("favicon-32.png", self.registration.scope).href,
       // One reminder at a time: a new one replaces an unread older one.
       tag: "haoly-study-reminder",
+      // Without this, a reminder that replaces an unread one arrives without a sound or banner.
+      renotify: true,
       data: { url: sameOriginUrl(message.url) },
     }),
   );

@@ -45,6 +45,10 @@ export interface StudyPromptMessages {
     saveTime: string;
     saving: string;
     enabled: (frequency: "daily" | "weekly", time: string) => string;
+    /** Follows `enabled` once a test notification went out; `date` is the first reminder's day. */
+    testSent: (date: string) => string;
+    /** The push service would not take the test notification, so reminders were left off. */
+    refused: string;
     disabled: string;
     denied: string;
     failed: string;
@@ -112,6 +116,10 @@ export const studyPromptMessages: Record<Locale, StudyPromptMessages> = {
       saving: "Guardando…",
       enabled: (frequency, time) =>
         `Listo. Te avisaremos ${frequency === "daily" ? "cada día" : "cada semana"} a las ${time}.`,
+      testSent: (date) =>
+        `El primero llega el ${date}. Te acabamos de enviar una notificación de prueba: si no la ves, revisa las notificaciones de Haoly en los ajustes del dispositivo.`,
+      refused:
+        "El servicio de notificaciones de tu dispositivo ha rechazado la prueba, así que los recordatorios están apagados. Vuelve a intentarlo en unos minutos.",
       disabled: "Recordatorios apagados. No recibirás más avisos.",
       denied:
         "Tu navegador ha bloqueado las notificaciones. Para recibir recordatorios, permítelas para Haoly en los ajustes del sitio y vuelve a intentarlo.",
@@ -175,6 +183,10 @@ export const studyPromptMessages: Record<Locale, StudyPromptMessages> = {
       saveTime: "Save time",
       saving: "Saving…",
       enabled: (frequency, time) => `Done. We’ll remind you ${frequency === "daily" ? "every day" : "every week"} at ${time}.`,
+      testSent: (date) =>
+        `The first one arrives on ${date}. We just sent you a test notification: if you don’t see it, check Haoly’s notifications in your device settings.`,
+      refused:
+        "Your device’s notification service refused the test, so reminders are off. Try again in a few minutes.",
       disabled: "Reminders are off. You won’t get any more nudges.",
       denied:
         "Your browser has blocked notifications. To get reminders, allow notifications for Haoly in the site settings, then try again.",

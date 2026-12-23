@@ -7,7 +7,7 @@ const apiUrl = "https://lei.example/reminders";
 it("pins the request fields to the contract version, so a new field means raising it", () => {
   // An older Worker rejects fields it doesn't know. Add the field here and raise the version together.
   expect({ version: REMINDERS_CONTRACT_VERSION, fields: Object.keys(reminderRequestSchema.shape) }).toEqual({
-    version: 2,
+    version: 3,
     fields: ["subscription", "frequency", "timeZone", "locale", "hour"],
   });
 });

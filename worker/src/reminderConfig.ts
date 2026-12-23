@@ -39,6 +39,16 @@ const COPY: Record<"es" | "en", Omit<ReminderPushMessage, "url">> = {
   es: { title: "¿Unas cartas?", body: "Cuando quieras, seguimos con tu chino." },
 };
 
+// Sent once, right after opting in. Seeing it is the proof that reminders reach the device.
+const TEST_COPY: typeof COPY = {
+  en: { title: "Reminders are on", body: "This is how they’ll arrive." },
+  es: { title: "Recordatorios activados", body: "Así te llegarán." },
+};
+
+export function testMessage(locale: "es" | "en"): ReminderPushMessage {
+  return { ...TEST_COPY[locale], url: `/study/${locale}/` };
+}
+
 export function reminderMessage(locale: "es" | "en"): ReminderPushMessage {
   return { ...COPY[locale], url: `/study/${locale}/` };
 }
