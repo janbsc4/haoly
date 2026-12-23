@@ -50,9 +50,19 @@ beforeEach(() => {
 });
 
 describe("storing subscriptions", () => {
-  it("schedules a new daily opt-in for 19:00 the next local day", () => {
+  it("schedules a new daily opt-in for 19:00 the same day while that is still ahead", () => {
     expect(store.put(write("a"))).toBe("stored");
-    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-14T23:00:00.000Z");
+    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-13T23:00:00.000Z");
+  });
+
+  it("leaves a reminder already stored for tomorrow alone when the app refreshes the device", () => {
+    // What a device stored before same-day first reminders existed looks like: opted in at 09:00, due the next day.
+    store.put(write("a"));
+    const tomorrow = Date.parse("2026-05-14T23:00:00Z");
+    db.prepare("UPDATE reminders SET next_send_at = ?").run(tomorrow);
+    clock += HOUR;
+    store.put(write("a", { hour: 19, locale: "es" }));
+    expect(nextSend("a")!.t).toBe(tomorrow);
   });
 
   it("keeps the existing schedule when the same settings arrive again (a refresh)", () => {
@@ -66,6 +76,7 @@ describe("storing subscriptions", () => {
 
   it("recomputes when the frequency changes", () => {
     store.put(write("a"));
+    clock += 11 * HOUR; // 20:00, after today's reminder
     store.put(write("a", { frequency: "weekly" }));
     expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-20T23:00:00.000Z");
     expect(db.prepare("SELECT weekday FROM reminders").get()).toEqual({ weekday: 3 });
@@ -99,7 +110,7 @@ const hourOf = (name: string) =>
   (db.prepare("SELECT hour FROM reminders WHERE endpoint LIKE ?").get(`%${name}`) as { hour: number }).hour;
 
 describe("the chosen hour", () => {
-  it("schedules a new opt-in at the chosen hour the next local day", () => {
+  it("schedules a new opt-in at the chosen hour the next day once it has passed", () => {
     store.put(write("a", { hour: 8 }));
     expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-14T12:00:00.000Z"); // Thu 08:00 New York
     expect(hourOf("a")).toBe(8);
@@ -120,15 +131,17 @@ describe("the chosen hour", () => {
   });
 
   it("moves only the time of the scheduled reminder when the hour changes", () => {
-    store.put(write("a")); // Wednesday 09:00, first reminder Thursday 19:00
+    clock += 11 * HOUR;
+    store.put(write("a")); // Wednesday 20:00, first reminder Thursday 19:00
     clock += 10 * 60_000;
-    store.put(write("a", { hour: 20 }));
-    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-15T00:00:00.000Z"); // Thu 20:00, not tonight
-    expect(hourOf("a")).toBe(20);
+    store.put(write("a", { hour: 21 }));
+    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-15T01:00:00.000Z"); // Thu 21:00, not tonight
+    expect(hourOf("a")).toBe(21);
   });
 
-  it("never moves to the day of opting in when a new zone comes with the new hour", () => {
-    store.put(write("a")); // Wednesday 09:00 New York, first reminder Thursday 19:00
+  it("never moves to an earlier day when a new zone comes with the new hour", () => {
+    clock += 11 * HOUR;
+    store.put(write("a")); // Wednesday 20:00 New York, first reminder Thursday 19:00
     clock += 10 * 60_000;
     store.put(write("a", { hour: 20, timeZone: "Europe/Madrid" }));
     expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-14T18:00:00.000Z"); // Thu 20:00 Madrid
@@ -260,7 +273,7 @@ describe("sending due reminders", () => {
     expect(first.sent + second.sent).toBe(1);
     expect(send).toHaveBeenCalledTimes(1);
     expect((await store.processDue(send)).sent).toBe(0);
-    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-15T23:00:00.000Z");
+    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-14T23:00:00.000Z");
   });
 
   it("stores the next time before the network call, so a crash cannot cause a duplicate", async () => {
@@ -329,7 +342,7 @@ describe("sending due reminders", () => {
     store.put(write("a", { frequency: "weekly" }));
     clock = nextSend("a")!.t + 60_000;
     await store.processDue(vi.fn().mockResolvedValue(201));
-    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-27T23:00:00.000Z");
+    expect(new Date(nextSend("a")!.t).toISOString()).toBe("2026-05-20T23:00:00.000Z");
   });
 
   it("does not send reminders that are not yet due", async () => {

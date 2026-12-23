@@ -93,17 +93,15 @@ export interface Schedule {
   weekday: number | null;
 }
 
-/** A fresh opt-in never gets a reminder on the day it happens. */
+/** The first reminder comes on the day of opting in when its hour is still ahead, otherwise a day or a week later. */
 export function firstReminder(
   now: number,
   frequency: ReminderFrequency,
   timeZone: string,
   hour: number,
 ): Schedule {
-  const today = localDate(now, timeZone);
-  if (frequency === "daily")
-    return { nextSendAt: reminderInstant(addDays(today, 1), timeZone, hour), weekday: null };
-  return { nextSendAt: reminderInstant(addDays(today, 7), timeZone, hour), weekday: weekdayOf(today) };
+  const weekday = frequency === "weekly" ? weekdayOf(localDate(now, timeZone)) : null;
+  return { nextSendAt: nextReminder(now, frequency, weekday, timeZone, hour), weekday };
 }
 
 /** The first reminder time strictly after `now`; weekly keeps its weekday. */
@@ -127,7 +125,7 @@ export function nextReminder(
 /**
  * The scheduled reminder moved to another hour, perhaps in a new zone: the new hour on the date it
  * was scheduled for when that is still ahead, otherwise its next occurrence. Never an earlier date,
- * so changing the time cannot add a reminder: none on the day of opting in, and never two in one day.
+ * so changing the time after today's reminder went out cannot add a second one today.
  * The date is read where it was scheduled, which keeps a weekly reminder on its weekday.
  */
 export function movedReminder(
