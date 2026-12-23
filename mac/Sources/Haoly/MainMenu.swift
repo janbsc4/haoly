@@ -4,20 +4,44 @@ import HaolyCore
 /// The menu bar. Actions without a target go to whoever answers them: the
 /// window, its controller or the app delegate.
 enum MainMenu {
-    static func make(_ strings: Strings, locale: AppLocale) -> NSMenu {
+    /// A new language only changes the titles: macOS adds its own items, such as those
+    /// for tabs, once.
+    static func show(_ strings: Strings, locale: AppLocale) {
+        let bar = make(strings, locale: locale)
+        if let shown = NSApp.mainMenu {
+            translate(shown, like: bar)
+            return
+        }
+        NSApp.servicesMenu = bar.items.first?.submenu?.items.first { $0.submenu != nil }?.submenu
+        NSApp.windowsMenu = bar.items.dropLast().last?.submenu
+        NSApp.helpMenu = bar.items.last?.submenu
+        NSApp.mainMenu = bar
+    }
+
+    private static func translate(_ menu: NSMenu, like new: NSMenu) {
+        menu.title = new.title
+        for item in new.items where !item.isSeparatorItem {
+            let shown = menu.items.first {
+                $0.tag == item.tag && $0.action == item.action && $0.isAlternate == item.isAlternate
+                    && ($0.submenu == nil) == (item.submenu == nil)
+            }
+            shown?.title = item.title
+            if let submenu = shown?.submenu, let new = item.submenu { translate(submenu, like: new) }
+        }
+    }
+
+    private static func make(_ strings: Strings, locale: AppLocale) -> NSMenu {
         let text = locale.text
-        let window = windowMenu(text)
-        NSApp.windowsMenu = window
         let help = NSMenu(title: text("Ayuda", "Help"))
         help.addItem(withTitle: strings.help.title, action: #selector(AppDelegate.showHaolyHelp), keyEquivalent: "?")
-        NSApp.helpMenu = help
 
         let bar = NSMenu()
         for menu in [
             appMenu(text, locale), fileMenu(text), editMenu(strings, text), viewMenu(strings, text),
-            cardMenu(strings, text), goMenu(strings, text), window, help,
+            cardMenu(strings, text), goMenu(strings, text), windowMenu(text), help,
         ] {
             let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
+            item.tag = bar.items.count
             item.submenu = menu
             bar.addItem(item)
         }
@@ -61,7 +85,6 @@ enum MainMenu {
         menu.addItem(withTitle: settingsTitle(locale) + "…", action: #selector(AppDelegate.showSettings), keyEquivalent: ",")
         menu.addItem(.separator())
         let services = NSMenu(title: text("Servicios", "Services"))
-        NSApp.servicesMenu = services
         menu.addItem(withTitle: services.title, action: nil, keyEquivalent: "").submenu = services
         menu.addItem(.separator())
         menu.addItem(withTitle: text("Ocultar Haoly", "Hide Haoly"),

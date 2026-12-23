@@ -36,7 +36,11 @@ final class Windows: NSObject, NSWindowRestoration {
 
     /// The main window the learner used last.
     var front: MainWindowController? {
-        NSApp.orderedWindows.lazy.compactMap { $0.windowController as? MainWindowController }.first ?? controllers.last
+        // A window that was just closed can still be among the ordered ones.
+        for window in NSApp.orderedWindows {
+            if let controller = controllers.first(where: { $0.window === window }) { return controller }
+        }
+        return controllers.last
     }
 
     /// Without a screen the window opens on the last study view.
@@ -44,9 +48,11 @@ final class Windows: NSObject, NSWindowRestoration {
     func open(
         _ screen: Screen? = nil, from source: NSWindow? = nil, asTab: Bool = false, showsSidebar: Bool = true
     ) -> MainWindowController {
+        // One without a sidebar would pass that on to the next window that opens by itself.
+        let isRemembered = remembers && showsSidebar && controllers.isEmpty
         let controller = MainWindowController(
             model: StudyModel(learner: learner, screen: screen), account: account, windows: self,
-            showsSidebar: showsSidebar, frameName: remembers && controllers.isEmpty ? "main" : nil
+            showsSidebar: showsSidebar, frameName: isRemembered ? "main" : nil
         )
         controllers.append(controller)
         guard let window = controller.window else { return controller }
@@ -104,7 +110,7 @@ final class Windows: NSObject, NSWindowRestoration {
     private func showMenuBar() {
         guard shownLocale != learner.locale else { return }
         shownLocale = learner.locale
-        NSApp.mainMenu = MainMenu.make(learner.strings, locale: learner.locale)
+        MainMenu.show(learner.strings, locale: learner.locale)
     }
 
     private func showSignIn() {

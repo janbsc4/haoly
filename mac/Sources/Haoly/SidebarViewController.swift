@@ -186,14 +186,13 @@ private final class AccountButton: NSButton {
         words.spacing = 3
         let row = NSStackView(views: [icon, words])
         row.spacing = 12
-        row.edgeInsets = NSEdgeInsets(top: 10, left: 8, bottom: 10, right: 8)
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
         NSLayoutConstraint.activate([
-            row.topAnchor.constraint(equalTo: topAnchor),
-            row.bottomAnchor.constraint(equalTo: bottomAnchor),
-            row.leadingAnchor.constraint(equalTo: leadingAnchor),
-            row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+            row.topAnchor.constraint(equalTo: topAnchor, constant: 10),
+            row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+            row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
         ])
         addTrackingArea(NSTrackingArea(
             rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self
@@ -208,7 +207,8 @@ private final class AccountButton: NSButton {
         self.name.stringValue = name
         self.status.stringValue = status
         toolTip = name
-        setAccessibilityLabel("\(name), \(status)")
+        // VoiceOver reads the cell, not the view.
+        cell?.setAccessibilityLabel("\(name), \(status)")
     }
 
     /// The labels are only drawing; the whole row is the button.

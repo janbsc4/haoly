@@ -17,7 +17,7 @@ enum HaolyApp {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let learner: Learner
     private let account: AccountModel
     /// Where everything is saved, or nil when nothing should be.
@@ -104,6 +104,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // MARK: Menu items that work without a window
+
+    /// Without a window no screen is showing.
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(openScreen) { item.state = .off }
+        return true
+    }
 
     @objc func newWindow(_ sender: Any?) { windows.open() }
     @objc func newWindowForTab(_ sender: Any?) { windows.open() }
