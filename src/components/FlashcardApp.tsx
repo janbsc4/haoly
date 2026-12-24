@@ -194,18 +194,6 @@ function writePreference(key: string, value: string): void {
   }
 }
 
-function secondaryDecisionLabel(
-  m: Messages,
-  view: StudyView,
-  status: ProgressStatus | undefined,
-  review: boolean,
-): string {
-  if (review || view === "mastered" || (view === "favorites" && status === "known")) {
-    return m.decisions.moveToStudy;
-  }
-  return m.decisions.moveToMastered;
-}
-
 export default function FlashcardApp({
   cards,
   packs,
@@ -771,6 +759,8 @@ export default function FlashcardApp({
     : offersMissed
       ? m.decisions.recalled
       : m.decisions.continue;
+
+  const secondaryLabel = keepsKnownOnPrimary ? m.decisions.moveToStudy : m.decisions.moveToMastered;
 
   const swipeableCard = useEffectEvent((): SwipeableCard | null => {
     const element = cardRef.current;
@@ -1421,22 +1411,34 @@ export default function FlashcardApp({
                       {m.session.reveal} <kbd>{m.session.spaceKey}</kbd>
                     </button>
                   ) : (
-                    <div className={`decision-buttons${offersMissed ? " has-missed" : ""}`}>
-                      {offersMissed ? (
-                        <button type="button" className="button button-secondary missed-button" aria-keyshortcuts="1" onClick={chooseMissed}>
-                          {m.decisions.missed}
-                          <kbd>1</kbd>
+                    <>
+                      <div className="decision-buttons">
+                        {offersMissed ? (
+                          <button type="button" className="button button-secondary" aria-keyshortcuts="1" onClick={chooseMissed}>
+                            {m.decisions.missed}
+                            <kbd>1</kbd>
+                          </button>
+                        ) : null}
+                        {/* Whether a mastered card still is: here moving it to Study is one of the answers. */}
+                        {currentIsReview ? (
+                          <button type="button" className="button button-secondary" aria-keyshortcuts="2" onClick={chooseSecondary}>
+                            {secondaryLabel}
+                            <kbd>2</kbd>
+                          </button>
+                        ) : null}
+                        <button type="button" className="button button-primary" aria-keyshortcuts="Space" onClick={choosePrimary}>
+                          {primaryLabel}
+                          <kbd>{m.session.spaceKey}</kbd>
+                        </button>
+                      </div>
+                      {!currentIsReview ? (
+                        <button type="button" className="move-button" aria-keyshortcuts="2" onClick={chooseSecondary}>
+                          <AppIcon name={keepsKnownOnPrimary ? "study" : "mastered"} />
+                          {secondaryLabel}
+                          <kbd>2</kbd>
                         </button>
                       ) : null}
-                      <button type="button" className="button button-primary" aria-keyshortcuts="Space" onClick={choosePrimary}>
-                        {primaryLabel}
-                        <kbd>{m.session.spaceKey}</kbd>
-                      </button>
-                      <button type="button" className="button button-secondary" onClick={chooseSecondary}>
-                        {secondaryDecisionLabel(m, activeView, currentStatus, currentIsReview)}
-                        <kbd>2</kbd>
-                      </button>
-                    </div>
+                    </>
                   )}
                 </div>
               </>
