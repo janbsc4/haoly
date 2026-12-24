@@ -190,6 +190,8 @@ export interface Messages {
     title: string;
     closeAria: string;
     steps: Record<StudyView | "packs" | "converse", HelpStep>;
+    /** Web only: the Mac app explains its own gestures. */
+    swiping: HelpStep;
     detailsFlow: string;
     properNames: { before: string; highlight: string; after: string };
     detailsAccount: string;
@@ -495,6 +497,11 @@ const es: Messages = {
         body:
           "Elige un tema y Léi, tu compañero de conversación con IA, te pregunta en chino. Responde con tu propia frase usando las palabras que estás aprendiendo; si te equivocas, te explica por qué. Prueba tres mensajes sin cuenta y luego inicia sesión para seguir, con límites de uso. Necesita internet.",
       },
+    },
+    swiping: {
+      title: "Desliza las cartas",
+      body:
+        "En el móvil, desliza la carta hacia un lado para ver la respuesta. Después, hacia la derecha si la sabías o hacia la izquierda si no. En un trackpad, hazlo con dos dedos.",
     },
     detailsFlow:
       "Las palabras y frases se practican por separado en chino → español y español → chino. Cada sentido tiene su propio progreso: pasar uno a Dominadas no cambia el otro. Los conceptos plantean una sola pregunta en español para recordar la regla. La búsqueda y los filtros solo cambian qué fichas ves en la cola actual.",
@@ -827,6 +834,11 @@ const en: Messages = {
         body:
           "Pick a topic and Léi, your AI conversation partner, asks in Chinese. Answer with your own sentence using the words you are learning; if you get it wrong, Léi explains why. Try three messages without an account, then sign in to keep going, within usage limits. Internet required.",
       },
+    },
+    swiping: {
+      title: "Swipe the cards",
+      body:
+        "On a phone, swipe the card sideways to see the answer. Then swipe right if you got it, or left if you missed it. On a trackpad, do it with two fingers.",
     },
     detailsFlow:
       "Words and phrases are practiced separately in Chinese → English and English → Chinese. Each direction has its own progress: moving one to Mastered does not change the other. Concepts ask a single question in English to recall the rule. Search and filters only change which cards you see in the current queue.",
