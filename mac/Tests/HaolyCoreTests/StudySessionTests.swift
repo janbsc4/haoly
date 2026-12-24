@@ -160,6 +160,38 @@ private struct Learner {
         #expect(learner.session.isCompleted)
     }
 
+    @Test func aCardMovesToMasteredWithoutShowingItsAnswer() throws {
+        var learner = try Learner()
+        let unit = try #require(learner.session.current)
+        #expect(learner.session.canMoveCard(to: .mastered, learner.state))
+        #expect(learner.session.canMoveCard(to: .favorites, learner.state))
+        #expect(!learner.session.canMoveCard(to: .study, learner.state))
+
+        learner.session.moveCard(state: &learner.state, now: now)
+        #expect(learner.state.isKnown(unit))
+        // Nobody said that they knew it.
+        #expect(learner.state.progress[unit.key]?.streak == nil)
+        #expect(learner.session.tally.secondary == 1)
+        #expect(learner.session.current?.key != unit.key)
+    }
+
+    @Test func aMasteredCardMovesBackToStudy() throws {
+        var learner = try Learner(.mastered) { state, units in
+            state.record(units[0], status: .known, outcome: .recalled, now: now - day)
+            state.toggleFavorite(units[0].card, now: now)
+        }
+        let unit = try #require(learner.session.current)
+        #expect(learner.session.canMoveCard(to: .study, learner.state))
+        #expect(!learner.session.canMoveCard(to: .mastered, learner.state))
+        #expect(!learner.session.canMoveCard(to: .favorites, learner.state))
+
+        learner.session.moveCard(state: &learner.state, now: now)
+        #expect(!learner.state.isKnown(unit))
+        #expect(learner.state.progress[unit.key]?.lapses == nil)
+        #expect(learner.session.current == nil)
+        for view in StudyView.allCases { #expect(!learner.session.canMoveCard(to: view, learner.state)) }
+    }
+
     @Test func takingTheLastStarAwayEmptiesFavorites() throws {
         var learner = try Learner(.favorites) { state, units in state.toggleFavorite(units[0].card, now: now) }
         learner.state.toggleFavorite(learner.units[0].card, now: now)

@@ -17,7 +17,7 @@ struct ChatView: View {
             if model.isAvailable {
                 header
                 transcript
-                if !model.session.turns.isEmpty { composer }
+                if model.showsComposer { composer }
             } else {
                 Text(copy.unavailable).font(.title3).frame(maxWidth: 420, maxHeight: .infinity)
             }
@@ -283,6 +283,7 @@ private struct TurnView: View {
 
     @ViewBuilder private func reply(_ line: ChatReply.Line) -> some View {
         ChineseLine(text: model.pinyin.text(line.chinese, line.pinyin), showsPinyin: showsPinyin)
+            .draggable(line.chinese)
             .contextMenu {
                 Button(copy.listen) { model.learner.speak(line.chinese) }.disabled(model.learner.isMuted)
                 Button(model.learner.locale.text("Copiar", "Copy")) {
