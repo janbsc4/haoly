@@ -7,7 +7,7 @@ import HaolyCore
 /// There are two cards of two faces each: the one on screen, and the next one,
 /// already drawn. Faces out of sight are transparent instead of hidden, because
 /// a hidden view is only drawn once it appears.
-final class StudyCardView: NSView {
+final class StudyCardView: NSView, NSDraggingSource {
     enum Key { case space, one, two, three }
 
     var onKey: ((Key) -> Void)?
@@ -20,6 +20,10 @@ final class StudyCardView: NSView {
     /// What a swipe over the answer says, or nil in a direction that has no answer.
     var swipeTitle: ((CardSwipe.Direction) -> String?)?
     var onSwipe: ((CardSwipe.Direction) -> Void)?
+    var makeDrag: (() -> DraggedCard?)?
+    /// The card that the mouse is dragging.
+    private(set) var draggedCard: DraggedCard?
+    private var mouseDownAt: NSPoint?
 
     private struct Sides {
         let front, back: CardFaceView
@@ -97,10 +101,12 @@ final class StudyCardView: NSView {
         if swipe != nil { settle() }
     }
 
-    /// Transparent faces still lie under the pointer, so skip them.
+    /// Transparent faces still lie under the pointer, so skip them. So do the texts, which
+    /// would keep the mouse from dragging the card.
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard !isHidden, frame.contains(point) else { return nil }
-        return visibleFace.hitTest(convert(point, from: superview)) ?? self
+        let hit = visibleFace.hitTest(convert(point, from: superview))
+        return hit is NSButton || hit is HanziView ? hit : self
     }
 
     // MARK: Content
@@ -389,6 +395,38 @@ final class StudyCardView: NSView {
     override func viewDidHide() {
         super.viewDidHide()
         endSwipe()
+    }
+
+    // MARK: Dragging
+
+    override func mouseDown(with event: NSEvent) {
+        mouseDownAt = event.locationInWindow
+        super.mouseDown(with: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        mouseDownAt = nil
+        super.mouseUp(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = mouseDownAt else { return super.mouseDragged(with: event) }
+        let now = event.locationInWindow
+        guard hypot(now.x - start.x, now.y - start.y) > 4, let card = makeDrag?() else { return }
+        mouseDownAt = nil
+        if swipe != nil { settle() }
+        draggedCard = card
+        beginDraggingSession(with: [card.item(at: convert(now, from: nil))], event: event, source: self)
+    }
+
+    func draggingSession(
+        _ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext
+    ) -> NSDragOperation {
+        context == .withinApplication ? [.move, .copy] : .copy
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt point: NSPoint, operation: NSDragOperation) {
+        draggedCard = nil
     }
 
     // MARK: Input

@@ -78,6 +78,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                 NSApp.sendAction(#selector(AppDelegate.showSettings), to: nil, from: self)
             }
         }
+        sidebar.dropOperation = { [weak self] in self?.dropOperation($0, on: $1) ?? [] }
+        sidebar.onDrop = { [weak self] in self?.drop($0, on: $1) ?? false }
         muteItem.action = #selector(toggleMute)
         favoriteItem.action = #selector(toggleFavorite)
         for item in [muteItem, favoriteItem] {
@@ -248,6 +250,44 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     func window(_ window: NSWindow, willEncodeRestorableState state: NSCoder) {
         state.encode(model.screen.id, forKey: Windows.RestorableState.screen)
         state.encode(sidebarItem.isCollapsed, forKey: Windows.RestorableState.hidesSidebar)
+    }
+
+    // MARK: Dropping on the sidebar
+
+    /// The card may come from another window, whose session it then moves on.
+    private func dropOperation(_ info: NSDraggingInfo, on screen: Screen) -> NSDragOperation {
+        if let card = (info.draggingSource as? StudyCardView)?.draggedCard {
+            return switch screen {
+            case .study(let view) where card.isCurrent && card.model.canMoveCard(to: view):
+                view == .favorites ? .copy : .move
+            case .chat where card.chinese != nil && windows.chat.canAsk: .copy
+            default: []
+            }
+        }
+        return screen == .study(.study) && sealedPack(info) != nil ? .copy : []
+    }
+
+    private func drop(_ info: NSDraggingInfo, on screen: Screen) -> Bool {
+        guard !dropOperation(info, on: screen).isEmpty else { return false }
+        if let card = (info.draggingSource as? StudyCardView)?.draggedCard {
+            if case .study(let view) = screen {
+                card.model.moveCard(to: view)
+            } else if let word = card.chinese {
+                windows.chat.ask(about: word)
+                model.show(.chat)
+            }
+        } else if let pack = sealedPack(info) {
+            // Asks first, as a click does: a pack stays open for good.
+            model.show(.packs)
+            model.packToOpen = pack
+        }
+        return true
+    }
+
+    private func sealedPack(_ info: NSDraggingInfo) -> Pack? {
+        guard let id = info.draggingPasteboard.string(forType: .haolyPack), !model.state.openPackIds.contains(id)
+        else { return nil }
+        return model.library.packs.first { $0.id == id }
     }
 
     // MARK: Actions

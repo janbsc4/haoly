@@ -21,6 +21,13 @@ struct HelpView: View {
                         "Swipe sideways with two fingers to see the answer. Then swipe right if you got it, or left if you missed it. ⌘Z takes back the last answer."
                     ))
                 }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(model.locale.text("Con el ratón", "With the mouse")).font(.headline)
+                    Text(model.locale.text(
+                        "Arrastra una tarjeta a Estudiar, Dominadas o Favoritas en la barra lateral para moverla ahí, o a Léi para preguntar por ella. También puedes arrastrar un sobre cerrado a Estudiar, y el chino de una tarjeta a otra app.",
+                        "Drag a card to Study, Mastered or Favorites in the sidebar to move it there, or to Léi to ask about it. You can also drag a sealed envelope to Study, and a card’s Chinese to another app."
+                    ))
+                }
                 Divider()
                 Text(help.flow)
                 Text(help.account)

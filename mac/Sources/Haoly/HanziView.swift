@@ -24,6 +24,7 @@ final class HanziView: NSView {
 
     private let text: NSAttributedString
     private let clusters: [Cluster]
+    private let size: CGFloat
     private let centered: Bool
     private let gap: CGFloat
     private let readingHeight: CGFloat
@@ -31,18 +32,22 @@ final class HanziView: NSView {
     private let hanziHeight: CGFloat
     private let lineSpacing: CGFloat
 
-    init(_ chinese: ChineseText, size: CGFloat, showsPinyin: Bool, centered: Bool) {
+    init(
+        _ chinese: ChineseText, size: CGFloat, showsPinyin: Bool, centered: Bool,
+        pinyinColor: NSColor = Theme.cinnabarDark
+    ) {
         let font = Theme.hanziFont(size)
         let readingFont = NSFont.systemFont(ofSize: max(12, (size * 0.3).rounded()), weight: .medium)
         let readings = showsPinyin ? chinese.readings : nil
         text = Self.withLatinInInterfaceFont(chinese.hanzi.attributed(font: font, color: Theme.ink), size: size)
+        self.size = size
         self.centered = centered
         gap = readings == nil ? 0 : (size * 0.12).rounded()
         readingHeight = readings == nil ? 0 : (readingFont.ascender - readingFont.descender).rounded(.up)
         hanziAscent = font.ascender.rounded(.up)
         hanziHeight = (font.ascender - font.descender).rounded(.up)
         lineSpacing = (size * 0.2).rounded()
-        clusters = Self.clusters(text, readings: readings, readingFont: readingFont)
+        clusters = Self.clusters(text, readings: readings, readingFont: readingFont, pinyinColor: pinyinColor)
         super.init(frame: .zero)
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
@@ -58,7 +63,7 @@ final class HanziView: NSView {
     // MARK: Layout
 
     private static func clusters(
-        _ text: NSAttributedString, readings: [String]?, readingFont: NSFont
+        _ text: NSAttributedString, readings: [String]?, readingFont: NSFont, pinyinColor: NSColor
     ) -> [Cluster] {
         let string = text.string as NSString
         var characters: [NSRange] = []
@@ -84,7 +89,7 @@ final class HanziView: NSView {
             let isName = text.attribute(.foregroundColor, at: whole.location, effectiveRange: nil) as? NSColor == Theme.properName
             let reading = (isHan ? remaining.popFirst() : nil).map {
                 CTLineCreateWithAttributedString(NSAttributedString(string: $0, attributes: [
-                    .font: readingFont, .foregroundColor: isName ? Theme.properName : Theme.cinnabarDark,
+                    .font: readingFont, .foregroundColor: isName ? Theme.properName : pinyinColor,
                 ]))
             }
             let letterGap = reading == nil ? 0 : readingFont.pointSize * 0.3
@@ -113,7 +118,20 @@ final class HanziView: NSView {
         string.substring(with: range).unicodeScalars.allSatisfy(CharacterSet.alphanumerics.contains)
     }
 
+    /// As few lines as fit, about equally long, so that no character ends up alone on the last one.
     private func lines(in width: CGFloat) -> [Line] {
+        let lines = filledLines(in: width)
+        guard lines.count > 1 else { return lines }
+        // The narrowest width that takes no more lines.
+        var (tooNarrow, narrowest) = (CGFloat(0), width)
+        while narrowest - tooNarrow > 1 {
+            let middle = (tooNarrow + narrowest) / 2
+            if filledLines(in: middle).count > lines.count { tooNarrow = middle } else { narrowest = middle }
+        }
+        return filledLines(in: narrowest)
+    }
+
+    private func filledLines(in width: CGFloat) -> [Line] {
         var lines: [Line] = []
         for index in clusters.indices {
             let cluster = clusters[index]
@@ -136,7 +154,15 @@ final class HanziView: NSView {
         return NSSize(width: (lines.map(\.width).max() ?? 0).rounded(.up), height: max(0, height))
     }
 
-    func lineCount(fitting width: CGFloat) -> Int { lines(in: width).count }
+    func lineCount(fitting width: CGFloat) -> Int { filledLines(in: width).count }
+
+    /// Where the last line ends, halfway up its characters.
+    func end(fitting width: CGFloat) -> NSPoint {
+        let lines = lines(in: width)
+        let baseline = CGFloat(lines.count) * (lineHeight + lineSpacing) - lineSpacing - hanziHeight + hanziAscent
+        // Chinese characters reach from a little below the baseline to most of the ascent.
+        return NSPoint(x: lines.last?.width ?? 0, y: baseline - 0.38 * size)
+    }
 
     /// Every cluster with the left end of its baseline, in this view's coordinates.
     private func positions() -> [(cluster: Cluster, origin: NSPoint)] {

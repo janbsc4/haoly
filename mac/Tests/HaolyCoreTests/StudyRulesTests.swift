@@ -191,6 +191,16 @@ struct StudyRulesTests {
         }
     }
 
+    @Test func anExampleThatRepeatsThePhraseIsLeftOut() throws {
+        let cards = try Dictionary(uniqueKeysWithValues: loadLibrary().cards.map { ($0.id, $0) })
+        // "My birthday is June 20.", twice.
+        #expect(try !#require(cards["FC228"]).hasExample)
+        // Dumplings, and "I like eating dumplings."
+        #expect(try #require(cards["FC201"]).hasExample)
+        // How months are named: the example is the only Chinese to see.
+        #expect(try #require(cards["FC211"]).hasExample)
+    }
+
     @Test func anotherPackIsSuggestedAtTheSamePoint() throws {
         let library = try loadLibrary()
         let units = StudyRules.createStudyUnits(library.cards)

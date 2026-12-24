@@ -71,15 +71,37 @@ public struct StudySession: Sendable {
     /// Saves the answer in `state` and moves on. Does nothing before the answer is shown.
     @discardableResult
     public mutating func choose(_ choice: Choice, state: inout LearnerState, now: Int) -> Bool {
-        guard isRevealed, let unit = current, choice != .missed || offersMissed else { return false }
+        guard isRevealed, current != nil, choice != .missed || offersMissed else { return false }
+        answer(choice, state: &state, now: now)
+        return true
+    }
+
+    /// Whether the current card can be moved to a view that it is not in yet.
+    public func canMoveCard(to view: StudyView, _ state: LearnerState) -> Bool {
+        guard let current else { return false }
+        return switch view {
+        case .study: isMastered(in: state)
+        case .mastered: !isMastered(in: state)
+        case .favorites: !state.isFavorite(current.card)
+        }
+    }
+
+    /// Moves the current card between Study and Mastered, also before the answer is shown.
+    public mutating func moveCard(state: inout LearnerState, now: Int) {
+        if current != nil { answer(.secondary, state: &state, now: now) }
+    }
+
+    private mutating func answer(_ choice: Choice, state: inout LearnerState, now: Int) {
+        guard let unit = current else { return }
         let review = isReview
         let isMastered = isMastered(in: state)
         let becomesKnown = choice == .missed ? false : isMastered == (choice == .primary)
         let missed = choice == .missed || (isMastered && choice == .secondary)
         state.record(
             unit, status: becomesKnown ? .known : .learning,
-            // Leafing through favorites says nothing about how hard a card is.
-            outcome: view == .favorites ? nil : missed ? .missed : .recalled, now: now
+            // Neither leafing through favorites nor moving a card before seeing its answer
+            // says how hard it is.
+            outcome: view == .favorites || !isRevealed ? nil : missed ? .missed : .recalled, now: now
         )
 
         switch (review, choice) {
@@ -96,7 +118,6 @@ public struct StudySession: Sendable {
             relearnCounts[unit.key] = relearns + 1
         }
         advance(state)
-        return true
     }
 
     public mutating func skip(_ state: LearnerState) {

@@ -120,7 +120,7 @@ final class CardFaceView: NSView {
         column.add(eyebrow, x: inset, size: fit(eyebrow, width), spacing: 32)
 
         if content.promptIsChinese {
-            let hanzi = hanzi(card.word, sizes: [96, 80, 64, 52, 44], scale: scale, width: width, lines: 2,
+            let hanzi = hanzi(card.word, onOneLine: [96], onTwo: [80, 64, 52, 44], scale: scale, width: width,
                               showsPinyin: content.showsPromptPinyin, centered: true)
             column.add(hanzi, x: inset, size: NSSize(width: width, height: hanzi.size(fitting: width).height), spacing: 20)
             // A few cards list alternative readings, which cannot sit above single characters.
@@ -148,31 +148,17 @@ final class CardFaceView: NSView {
 
     private func back(_ content: CardContent, size: NSSize, scale: CGFloat) -> Column {
         let card = content.unit.card
-        let strings = content.strings
         let locale = content.locale
         let isConcept = card.kind == .concept
         let inset: CGFloat = 36
         let width = size.width - 2 * inset
         var column = Column()
 
-        let reference = label(NSAttributedString(string: "\(card.id) · \(content.packTitle)", attributes: [
-            .font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: Theme.muted,
-        ]))
-        let title = eyebrow(strings.answerTitle, alignment: .natural)
-        let titleSize = fit(title, width)
-        column.add(title, x: inset, size: titleSize, spacing: 28 * scale)
-        let referenceSize = fit(reference, width - titleSize.width - 16)
-        reference.frame = NSRect(
-            x: size.width - inset - referenceSize.width, y: title.frame.minY,
-            width: referenceSize.width, height: referenceSize.height
-        )
-        column.views.append(reference)
-
         if isConcept {
             let question = label(card.meaning[locale].attributed(
                 font: .systemFont(ofSize: 17 * scale, weight: .medium), color: Theme.muted
             ))
-            column.add(question, x: inset, size: fit(question, width), spacing: 14 * scale)
+            column.add(question, x: inset, size: fit(question, width), spacing: 34 * scale)
             let answer = label(card.explanation[locale].attributed(
                 font: .systemFont(ofSize: 23 * scale, weight: .semibold), color: Theme.ink
             ))
@@ -180,16 +166,23 @@ final class CardFaceView: NSView {
         } else {
             addAnswer(to: &column, content: content, inset: inset, width: width, scale: scale)
             let explanation = label(card.explanation[locale].attributed(
-                font: .systemFont(ofSize: 15 * max(scale, 0.87)), color: Theme.ink
+                font: .systemFont(ofSize: 15 * max(scale, 0.87)), color: Theme.muted
             ))
             column.add(explanation, x: inset, size: fit(explanation, width), spacing: 18 * scale)
         }
 
-        if !card.example.hanzi.text.isEmpty {
-            let example = exampleBlock(content, width: width, scale: scale)
-            column.add(example, x: inset, size: example.frame.size, spacing: 24 * scale)
-        }
-        column.y += 28 * scale
+        if card.hasExample { addExample(to: &column, content: content, inset: inset, width: width, scale: scale) }
+
+        // Out of the way of the answer, at the bottom of every card.
+        let reference = label(NSAttributedString(string: "\(card.id) · \(content.packTitle)", attributes: [
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: Theme.muted,
+        ]))
+        let referenceSize = fit(reference, width)
+        reference.frame = NSRect(
+            origin: NSPoint(x: inset, y: size.height - 24 - referenceSize.height), size: referenceSize
+        )
+        column.views.append(reference)
+        column.y += 20 * scale + referenceSize.height + 24
         return column
     }
 
@@ -204,13 +197,14 @@ final class CardFaceView: NSView {
         let wordWidth = picture == nil ? width : width - pictureSide - 20
         let textWidth = content.canSpeak ? wordWidth - button - 16 : wordWidth
 
-        let hanzi = hanzi(card.word, sizes: [68, 56, 46, 38], scale: scale, width: textWidth, lines: 2,
+        let hanzi = hanzi(card.word, onOneLine: [68, 56, 46], onTwo: [46, 38], scale: scale, width: textWidth,
                           showsPinyin: true, centered: false)
         let hanziSize = hanzi.size(fitting: textWidth)
-        column.add(hanzi, x: inset, size: hanziSize, spacing: 14 * scale)
+        column.add(hanzi, x: inset, size: hanziSize, spacing: 30 * scale)
         if content.canSpeak {
+            let end = hanzi.end(fitting: textWidth)
             speakButton.frame = NSRect(
-                x: inset + hanziSize.width + 16, y: hanzi.frame.maxY - button - 14 * scale, width: button, height: button
+                x: inset + end.x + 16, y: (hanzi.frame.minY + end.y - button / 2).rounded(), width: button, height: button
             )
             speakButton.layer?.cornerRadius = button / 2
             speakButton.setAccessibilityLabel(content.strings.speak)
@@ -233,46 +227,53 @@ final class CardFaceView: NSView {
             column.add(pinyin, x: inset, size: fit(pinyin, width), spacing: 4 * scale)
         }
         let meaning = label(card.meaning[content.locale].attributed(
-            font: .systemFont(ofSize: 27 * scale, weight: .semibold), color: Theme.ink
+            font: .systemFont(ofSize: 24 * scale, weight: .semibold), color: Theme.ink
         ))
-        column.add(meaning, x: inset, size: fit(meaning, wordWidth), spacing: 8 * scale)
+        column.add(meaning, x: inset, size: fit(meaning, wordWidth), spacing: 12 * scale)
         if picture != nil { column.y = max(column.y, hanzi.frame.minY + 4 * scale + pictureSide) }
     }
 
-    private func exampleBlock(_ content: CardContent, width: CGFloat, scale: CGFloat) -> NSView {
+    /// Quieter than the answer: only a line sets it apart, and its pinyin is not in color.
+    private func addExample(
+        to column: inout Column, content: CardContent, inset: CGFloat, width: CGFloat, scale: CGFloat
+    ) {
         let card = content.unit.card
-        let inset: CGFloat = 20
-        let inner = width - 2 * inset
-        var column = Column()
+        let line = NSView()
+        line.wantsLayer = true
+        line.layer?.backgroundColor = Theme.border.cgColor
+        column.add(line, x: inset, size: NSSize(width: width, height: 1), spacing: 24 * scale)
         let title = eyebrow(content.strings.example, alignment: .natural)
-        column.add(title, x: inset, size: fit(title, inner), spacing: 16 * scale)
-        let sentence = HanziView(card.example, size: (26 * scale).rounded(), showsPinyin: true, centered: false)
-        column.add(sentence, x: inset, size: sentence.size(fitting: inner), spacing: 10 * scale)
+        column.add(title, x: inset, size: fit(title, width), spacing: 20 * scale)
+        let sentence = HanziView(
+            card.example, size: (26 * scale).rounded(), showsPinyin: true, centered: false, pinyinColor: Theme.muted
+        )
+        column.add(sentence, x: inset, size: sentence.size(fitting: width), spacing: 10 * scale)
         if card.example.readings == nil {
-            let pinyin = label(card.example.pinyin.attributed(font: .systemFont(ofSize: 14), color: Theme.cinnabarDark))
-            column.add(pinyin, x: inset, size: fit(pinyin, inner), spacing: 4 * scale)
+            let pinyin = label(card.example.pinyin.attributed(font: .systemFont(ofSize: 14), color: Theme.muted))
+            column.add(pinyin, x: inset, size: fit(pinyin, width), spacing: 4 * scale)
         }
         let meaning = label(card.exampleMeaning[content.locale].attributed(
             font: .systemFont(ofSize: 15 * max(scale, 0.87)), color: Theme.muted
         ))
-        column.add(meaning, x: inset, size: fit(meaning, inner), spacing: 8 * scale)
-
-        let block = ExampleBlockView(frame: NSRect(x: 0, y: 0, width: width, height: column.y + 18 * scale))
-        block.subviews = column.views
-        return block
+        column.add(meaning, x: inset, size: fit(meaning, width), spacing: 8 * scale)
     }
 
     // MARK: Pieces
 
-    /// The largest of `sizes` that keeps the Chinese within `lines`.
+    /// The largest size that keeps the Chinese on one line, or else on two. The smallest takes
+    /// as many lines as it needs.
     private func hanzi(
-        _ chinese: ChineseText, sizes: [CGFloat], scale: CGFloat, width: CGFloat, lines: Int,
+        _ chinese: ChineseText, onOneLine: [CGFloat], onTwo: [CGFloat], scale: CGFloat, width: CGFloat,
         showsPinyin: Bool, centered: Bool
     ) -> HanziView {
-        var view = HanziView(chinese, size: (sizes[0] * scale).rounded(), showsPinyin: showsPinyin, centered: centered)
-        for size in sizes.dropFirst() where view.lineCount(fitting: width) > (size == sizes[1] ? 1 : lines) {
-            view = HanziView(chinese, size: (size * scale).rounded(), showsPinyin: showsPinyin, centered: centered)
-        }
+        var view: HanziView
+        var sizes = onOneLine.map { (size: $0, lines: 1) } + onTwo.map { (size: $0, lines: 2) }
+        repeat {
+            let size = (sizes[0].size * scale).rounded()
+            view = HanziView(chinese, size: size, showsPinyin: showsPinyin, centered: centered)
+            if view.lineCount(fitting: width) <= sizes[0].lines { break }
+            sizes.removeFirst()
+        } while !sizes.isEmpty
         return view
     }
 
@@ -303,19 +304,4 @@ final class CardFaceView: NSView {
             .alignment == .center
         return NSSize(width: isCentered ? width : min(width, size.width.rounded(.up)), height: size.height.rounded(.up))
     }
-}
-
-private final class ExampleBlockView: NSView {
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        layer?.backgroundColor = Theme.surfaceWarm.cgColor
-        layer?.cornerRadius = 18
-        layer?.cornerCurve = .continuous
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("Not used from a nib") }
-
-    override var isFlipped: Bool { true }
 }
