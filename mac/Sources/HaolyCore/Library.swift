@@ -55,6 +55,14 @@ public final class Card: Decodable, Sendable, Identifiable {
     public let explanation: Localized<StyledText>
     public let example: ChineseText
     public let exampleMeaning: Localized<StyledText>
+
+    /// Whether the answer should show an example. That of many phrases is the phrase again.
+    /// A concept's is the only Chinese on its card.
+    public var hasExample: Bool {
+        let letters = { (text: ChineseText) in text.hanzi.text.filter { $0.isLetter || $0.isNumber } }
+        let example = letters(example)
+        return !example.isEmpty && (kind == .concept || example != letters(word))
+    }
 }
 
 public struct Pack: Decodable, Sendable, Identifiable {
