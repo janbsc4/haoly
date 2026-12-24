@@ -24,6 +24,7 @@ final class HanziView: NSView {
 
     private let text: NSAttributedString
     private let clusters: [Cluster]
+    private let size: CGFloat
     private let centered: Bool
     private let gap: CGFloat
     private let readingHeight: CGFloat
@@ -39,6 +40,7 @@ final class HanziView: NSView {
         let readingFont = NSFont.systemFont(ofSize: max(12, (size * 0.3).rounded()), weight: .medium)
         let readings = showsPinyin ? chinese.readings : nil
         text = Self.withLatinInInterfaceFont(chinese.hanzi.attributed(font: font, color: Theme.ink), size: size)
+        self.size = size
         self.centered = centered
         gap = readings == nil ? 0 : (size * 0.12).rounded()
         readingHeight = readings == nil ? 0 : (readingFont.ascender - readingFont.descender).rounded(.up)
@@ -152,7 +154,15 @@ final class HanziView: NSView {
         return NSSize(width: (lines.map(\.width).max() ?? 0).rounded(.up), height: max(0, height))
     }
 
-    func lineCount(fitting width: CGFloat) -> Int { lines(in: width).count }
+    func lineCount(fitting width: CGFloat) -> Int { filledLines(in: width).count }
+
+    /// Where the last line ends, halfway up its characters.
+    func end(fitting width: CGFloat) -> NSPoint {
+        let lines = lines(in: width)
+        let baseline = CGFloat(lines.count) * (lineHeight + lineSpacing) - lineSpacing - hanziHeight + hanziAscent
+        // Chinese characters reach from a little below the baseline to most of the ascent.
+        return NSPoint(x: lines.last?.width ?? 0, y: baseline - 0.38 * size)
+    }
 
     /// Every cluster with the left end of its baseline, in this view's coordinates.
     private func positions() -> [(cluster: Cluster, origin: NSPoint)] {
