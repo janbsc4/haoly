@@ -253,7 +253,7 @@ private final class DecisionBarView: NSView {
     }
 }
 
-/// The web app's pill button, with the key that presses it.
+/// The web app's pill button in the system's own glass, with the key that presses it.
 private final class PillButton: NSButton {
     private let isMain: Bool
     /// Nil for the space bar, whose name depends on the language.
@@ -265,17 +265,17 @@ private final class PillButton: NSButton {
         self.key = key
         self.perform = perform
         super.init(frame: .zero)
-        isBordered = false
-        setButtonType(.momentaryChange)
+        bezelStyle = .glass
+        borderShape = .capsule
+        controlSize = .extraLarge
+        if isMain {
+            bezelColor = Theme.primary
+            tintProminence = .primary
+        }
         // The card keeps the keyboard, so Space always answers it.
         refusesFirstResponder = true
         target = self
         action = #selector(press)
-        wantsLayer = true
-        layer?.backgroundColor = (isMain ? Theme.primary : Theme.surface).cgColor
-        layer?.borderColor = Theme.primary.cgColor
-        layer?.borderWidth = 1
-        layer?.cornerRadius = DecisionBarView.buttonHeight / 2
     }
 
     @available(*, unavailable)
@@ -292,10 +292,6 @@ private final class PillButton: NSButton {
         ]))
         attributedTitle = text
         setAccessibilityLabel(title)
-    }
-
-    override var isHighlighted: Bool {
-        didSet { alphaValue = isHighlighted ? 0.7 : 1 }
     }
 
     @objc private func press() { perform() }

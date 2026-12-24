@@ -27,14 +27,12 @@ struct SettingsView: View {
                     ForEach(voices) { Text($0.name).tag(Optional($0.id)) }
                 }
                 LabeledContent {
-                    Link(
-                        model.locale.text("Abrir Ajustes", "Open Settings"),
-                        destination: URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent")!
-                    )
+                    // The row of the system voice. The list of downloads has no address of its own.
+                    systemSettingsLink("com.apple.Accessibility-Settings.extension?AX_SPOKEN_VOICE")
                 } label: {
                     Text(model.locale.text(
-                        "Las voces mejoradas y prémium suenan más naturales. Descárgalas en Accesibilidad → Lectura y voz, con el botón de información junto a la voz del sistema.",
-                        "Enhanced and premium voices sound more natural. Download them in Accessibility → Read & Speak, with the info button next to the system voice."
+                        "Las voces mejoradas y prémium suenan más naturales. Descárgalas en Accesibilidad → Lectura y voz, con el botón de información junto a la voz del sistema, y elige chino.",
+                        "Enhanced and premium voices sound more natural. Download them in Accessibility → Read & Speak, with the info button next to the system voice, then choose Chinese."
                     ))
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -59,6 +57,14 @@ struct SettingsView: View {
         } message: {
             Text(account.account == nil ? strings.reset.guestDescription : strings.reset.accountDescription)
         }
+    }
+
+    private func systemSettingsLink(_ page: String) -> some View {
+        Link(
+            model.locale.text("Abrir Ajustes", "Open Settings"),
+            destination: URL(string: "x-apple.systempreferences:\(page)")!
+        )
+        .foregroundStyle(Color.raspberry)
     }
 
     private func reset() {
@@ -95,10 +101,7 @@ struct SettingsView: View {
                     "macOS no deja que Haoly envíe notificaciones. Permítelas y vuelve a intentarlo.",
                     "macOS doesn't let Haoly send notifications. Allow them, then try again."
                 )) {
-                    Link(
-                        model.locale.text("Abrir Ajustes", "Open Settings"),
-                        destination: URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!
-                    )
+                    systemSettingsLink("com.apple.Notifications-Settings.extension")
                 }
             }
         }
