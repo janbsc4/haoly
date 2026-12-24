@@ -301,13 +301,21 @@ private final class PillButton: DecisionButton {
 
     func setTitle(_ title: String, spaceKey: String) {
         guard accessibilityLabel() != title else { return }
-        let color = isMain ? Theme.surface : Theme.primary
         let text = NSMutableAttributedString(string: title, attributes: [
-            .font: NSFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: color,
+            .font: NSFont.systemFont(ofSize: 14, weight: .semibold),
         ])
         text.append(NSAttributedString(string: "  \(key ?? spaceKey)", attributes: [
-            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: color.withAlphaComponent(0.75),
+            .font: NSFont.systemFont(ofSize: 11),
         ]))
+        // The glass of the main button loses its color while another app is in front. The system
+        // then turns white text dark, unless the text brings a color of its own.
+        if !isMain {
+            text.addAttribute(.foregroundColor, value: Theme.primary, range: NSRange(location: 0, length: title.utf16.count))
+            text.addAttribute(
+                .foregroundColor, value: Theme.primary.withAlphaComponent(0.75),
+                range: NSRange(location: title.utf16.count, length: text.length - title.utf16.count)
+            )
+        }
         attributedTitle = text
         setAccessibilityLabel(title)
     }
