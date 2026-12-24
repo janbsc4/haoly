@@ -52,6 +52,8 @@ a {
 
 .app-shell {
   padding: 0 32px 48px;
+  /* A card swiped to the side must not make the page wider. */
+  overflow-x: clip;
 }
 
 .site-header {
@@ -2357,6 +2359,52 @@ html:has(dialog[open]) {
   height: 44px;
 }
 
+/* Swiping (src/lib/cardSwipeGestures.ts). The mark says what letting go of the card
+   answers; the leaving copy flies off over the page while the next card shows. */
+.swipe-mark {
+  position: absolute;
+  left: 50%;
+  z-index: 3;
+  padding: 7px 20px;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  translate: -50%;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.swipe-mark.is-right {
+  color: var(--primary);
+}
+.swipe-mark.is-armed {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+.swipe-mark.is-right.is-armed {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.study-card.is-leaving {
+  position: fixed;
+  z-index: 30;
+  margin: 0;
+  pointer-events: none;
+}
+/* The mark appears where this line stands. */
+.study-card:has(.swipe-mark) .card-prompt .eyebrow {
+  visibility: hidden;
+}
+/* A copy would play its entrance again. */
+.study-card.is-leaving,
+.study-card.is-leaving * {
+  animation: none;
+}
+
 /* Converse morph (morphMainCard): only the card moves; the rest of the page
    stays live and swaps at once. Snapshots keep their natural size so text
    never stretches. */
@@ -2366,6 +2414,10 @@ html:has(dialog[open]) {
 .empty-state,
 .conversation {
   view-transition-name: main-card;
+}
+/* Two elements with one name would cancel the morph. */
+.study-card.is-leaving {
+  view-transition-name: none;
 }
 /* iOS Safari's root snapshot stops at the status
    bar, so a scrolled header would be cut off there until the morph ends. */

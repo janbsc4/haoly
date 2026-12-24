@@ -4,6 +4,7 @@ import {
   type ComponentType,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -47,6 +48,8 @@ import {
   parseLocaleFromPath,
 } from "../lib/locale";
 import { cardScrollDelta } from "../lib/cardScroll";
+import type { SwipeDirection } from "../lib/cardSwipe";
+import type { SwipeableCard } from "../lib/cardSwipeGestures";
 import { applyLocaleMetadata } from "../lib/documentMetadata";
 import { messages, topicDisplayLabel, type Messages } from "../lib/messages";
 import {
@@ -300,6 +303,7 @@ export default function FlashcardApp({
   const promptRef = useRef<HTMLHeadingElement>(null);
   const answerRef = useRef<HTMLElement>(null);
   const cardRef = useRef<HTMLElement>(null);
+  const sessionPanelRef = useRef<HTMLElement>(null);
   const decisionAreaRef = useRef<HTMLDivElement>(null);
   const cardScrollArmedRef = useRef(false);
   const accountButtonRef = useRef<HTMLButtonElement>(null);
@@ -761,6 +765,48 @@ export default function FlashcardApp({
     setTally((value) => ({ ...value, skipped: value.skipped + 1 }));
     advance();
   }, [activeView, advance, current]);
+
+  const primaryLabel = currentIsReview
+    ? m.decisions.stillKnown
+    : offersMissed
+      ? m.decisions.recalled
+      : m.decisions.continue;
+
+  const swipeableCard = useEffectEvent((): SwipeableCard | null => {
+    const element = cardRef.current;
+    if (!element || !current || completed) return null;
+    return {
+      element,
+      key: `${queueIndex}:${current.key}:${revealed}`,
+      revealed,
+      labels: { right: primaryLabel, left: offersMissed ? m.decisions.missed : undefined },
+    };
+  });
+
+  // At once, so that the next card is there when the swiped one starts to leave.
+  const answerSwipe = useEffectEvent((direction: SwipeDirection) => flushSync(() => {
+    if (!revealed) setRevealed(true);
+    else if (direction === "right") choosePrimary();
+    else chooseMissed();
+  }));
+
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let unmounted = false;
+    import("../lib/cardSwipeGestures")
+      .then(({ followSwipes }) => {
+        const panel = sessionPanelRef.current;
+        if (panel && !unmounted) {
+          stop = followSwipes(panel, () => swipeableCard(), (direction) => answerSwipe(direction));
+        }
+      })
+      // Offline before it loaded: the buttons still answer.
+      .catch(() => undefined);
+    return () => {
+      unmounted = true;
+      stop?.();
+    };
+  }, []);
 
   const openSearch = useCallback(() => {
     setSearchOpen(true);
@@ -1315,7 +1361,7 @@ export default function FlashcardApp({
         </div>
 
         <main className="study-layout">
-          <section className="session-panel" aria-label={m.session.panelAria(m.views[activeView])}>
+          <section className="session-panel" ref={sessionPanelRef} aria-label={m.session.panelAria(m.views[activeView])}>
             {!loaded || !queueReady ? (
               <div className="queue-loading" aria-live="polite">
                 <div className="loading-progress skeleton" />
@@ -1383,11 +1429,7 @@ export default function FlashcardApp({
                         </button>
                       ) : null}
                       <button type="button" className="button button-primary" aria-keyshortcuts="Space" onClick={choosePrimary}>
-                        {currentIsReview
-                          ? m.decisions.stillKnown
-                          : offersMissed
-                            ? m.decisions.recalled
-                            : m.decisions.continue}
+                        {primaryLabel}
                         <kbd>{m.session.spaceKey}</kbd>
                       </button>
                       <button type="button" className="button button-secondary" onClick={chooseSecondary}>
@@ -1531,7 +1573,7 @@ export default function FlashcardApp({
             </div>
 
             <ol className="help-steps">
-              {Object.values(m.help.steps).map((step) => (
+              {[...Object.values(m.help.steps), m.help.swiping].map((step) => (
                 <li key={step.title}>
                   <strong>{step.title}</strong>
                   <p>{step.body}</p>
