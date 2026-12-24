@@ -120,7 +120,7 @@ final class CardFaceView: NSView {
         column.add(eyebrow, x: inset, size: fit(eyebrow, width), spacing: 32)
 
         if content.promptIsChinese {
-            let hanzi = hanzi(card.word, sizes: [96, 80, 64, 52, 44], scale: scale, width: width, lines: 2,
+            let hanzi = hanzi(card.word, onOneLine: [96], onTwo: [80, 64, 52, 44], scale: scale, width: width,
                               showsPinyin: content.showsPromptPinyin, centered: true)
             column.add(hanzi, x: inset, size: NSSize(width: width, height: hanzi.size(fitting: width).height), spacing: 20)
             // A few cards list alternative readings, which cannot sit above single characters.
@@ -197,13 +197,14 @@ final class CardFaceView: NSView {
         let wordWidth = picture == nil ? width : width - pictureSide - 20
         let textWidth = content.canSpeak ? wordWidth - button - 16 : wordWidth
 
-        let hanzi = hanzi(card.word, sizes: [68, 56, 46, 38], scale: scale, width: textWidth, lines: 1,
+        let hanzi = hanzi(card.word, onOneLine: [68, 56, 46], onTwo: [46, 38], scale: scale, width: textWidth,
                           showsPinyin: true, centered: false)
         let hanziSize = hanzi.size(fitting: textWidth)
         column.add(hanzi, x: inset, size: hanziSize, spacing: 30 * scale)
         if content.canSpeak {
+            let end = hanzi.end(fitting: textWidth)
             speakButton.frame = NSRect(
-                x: inset + hanziSize.width + 16, y: hanzi.frame.maxY - button - 14 * scale, width: button, height: button
+                x: inset + end.x + 16, y: (hanzi.frame.minY + end.y - button / 2).rounded(), width: button, height: button
             )
             speakButton.layer?.cornerRadius = button / 2
             speakButton.setAccessibilityLabel(content.strings.speak)
@@ -228,7 +229,7 @@ final class CardFaceView: NSView {
         let meaning = label(card.meaning[content.locale].attributed(
             font: .systemFont(ofSize: 24 * scale, weight: .semibold), color: Theme.ink
         ))
-        column.add(meaning, x: inset, size: fit(meaning, wordWidth), spacing: 8 * scale)
+        column.add(meaning, x: inset, size: fit(meaning, wordWidth), spacing: 12 * scale)
         if picture != nil { column.y = max(column.y, hanzi.frame.minY + 4 * scale + pictureSide) }
     }
 
@@ -259,15 +260,20 @@ final class CardFaceView: NSView {
 
     // MARK: Pieces
 
-    /// The largest of `sizes` that keeps the Chinese within `lines`.
+    /// The largest size that keeps the Chinese on one line, or else on two. The smallest takes
+    /// as many lines as it needs.
     private func hanzi(
-        _ chinese: ChineseText, sizes: [CGFloat], scale: CGFloat, width: CGFloat, lines: Int,
+        _ chinese: ChineseText, onOneLine: [CGFloat], onTwo: [CGFloat], scale: CGFloat, width: CGFloat,
         showsPinyin: Bool, centered: Bool
     ) -> HanziView {
-        var view = HanziView(chinese, size: (sizes[0] * scale).rounded(), showsPinyin: showsPinyin, centered: centered)
-        for size in sizes.dropFirst() where view.lineCount(fitting: width) > (size == sizes[1] ? 1 : lines) {
-            view = HanziView(chinese, size: (size * scale).rounded(), showsPinyin: showsPinyin, centered: centered)
-        }
+        var view: HanziView
+        var sizes = onOneLine.map { (size: $0, lines: 1) } + onTwo.map { (size: $0, lines: 2) }
+        repeat {
+            let size = (sizes[0].size * scale).rounded()
+            view = HanziView(chinese, size: size, showsPinyin: showsPinyin, centered: centered)
+            if view.lineCount(fitting: width) <= sizes[0].lines { break }
+            sizes.removeFirst()
+        } while !sizes.isEmpty
         return view
     }
 
