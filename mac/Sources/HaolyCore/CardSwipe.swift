@@ -2,7 +2,8 @@ import Foundation
 
 /// Two fingers moving sideways over the study card. The card follows them one to one,
 /// and this decides when the swipe counts. It knows nothing about views or events, so
-/// it can be tested without a trackpad.
+/// it can be tested without a trackpad. The web app has the same rules in
+/// `src/lib/cardSwipe.ts`.
 public struct CardSwipe: Sendable {
     public enum Direction: Sendable, CaseIterable { case left, right }
 
