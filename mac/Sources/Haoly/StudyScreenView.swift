@@ -165,6 +165,10 @@ private final class SessionHeaderView: NSView {
 
 /// The answer buttons, and below them the optional move to another view. Every set of
 /// buttons exists from the start and they take turns.
+///
+/// Buttons out of sight are transparent instead of hidden, and those of the answer get
+/// their titles with the question. The system only makes the glass, the symbol and the
+/// text of a hidden button once it appears, which would hold up the first answer.
 private final class DecisionBarView: NSView {
     private enum Step: CaseIterable { case question, questionWithoutSkip, rating, review, keeping }
 
@@ -210,11 +214,23 @@ private final class DecisionBarView: NSView {
     override var isFlipped: Bool { true }
 
     func show(_ session: StudySession, strings: Strings) {
-        let step: Step = switch (session.isRevealed, session.offersMissed) {
-        case (false, _): session.offersSkip ? .question : .questionWithoutSkip
-        case (true, true): .rating
-        case (true, false): session.isReview ? .review : .keeping
+        let answers: Step = session.offersMissed ? .rating : session.isReview ? .review : .keeping
+        let step: Step = session.isRevealed ? answers : session.offersSkip ? .question : .questionWithoutSkip
+        setTitles(of: answers, strings)
+        if step != answers { setTitles(of: step, strings) }
+        if move.show(model.title(of: .secondary), to: session.isMastered(in: model.state) ? .study : .mastered) {
+            needsLayout = true
         }
+
+        guard shown != step else { return }
+        shown = step
+        for (candidate, buttons) in rows {
+            for button in buttons { button.isOnShow = candidate == step }
+        }
+        move.isOnShow = step == .rating || step == .keeping
+    }
+
+    private func setTitles(of step: Step, _ strings: Strings) {
         let titles = switch step {
         case .question: [strings.skip, strings.reveal]
         case .questionWithoutSkip: [strings.reveal]
@@ -223,17 +239,6 @@ private final class DecisionBarView: NSView {
         case .keeping: [model.title(of: .primary)]
         }
         for (button, title) in zip(rows[step] ?? [], titles) { button.setTitle(title, spaceKey: strings.spaceKey) }
-        let offersMove = step == .rating || step == .keeping
-        if offersMove, move.show(model.title(of: .secondary), to: session.isMastered(in: model.state) ? .study : .mastered) {
-            needsLayout = true
-        }
-        if move.isHidden == offersMove { move.isHidden = !offersMove }
-
-        guard shown != step else { return }
-        shown = step
-        for (candidate, buttons) in rows {
-            for button in buttons { button.isHidden = candidate != step }
-        }
     }
 
     override func layout() {
@@ -253,8 +258,21 @@ private final class DecisionBarView: NSView {
     }
 }
 
+/// A button that is ready before anyone sees it.
+private class DecisionButton: NSButton {
+    var isOnShow = true {
+        didSet {
+            guard isOnShow != oldValue else { return }
+            alphaValue = isOnShow ? 1 : 0
+            setAccessibilityHidden(!isOnShow)
+        }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { isOnShow ? super.hitTest(point) : nil }
+}
+
 /// The web app's pill button in the system's own glass, with the key that presses it.
-private final class PillButton: NSButton {
+private final class PillButton: DecisionButton {
     private let isMain: Bool
     /// Nil for the space bar, whose name depends on the language.
     private let key: String?
@@ -299,7 +317,7 @@ private final class PillButton: NSButton {
 
 /// Moves the card to Mastered or back to Study. Quieter than the answers, because nobody
 /// has to choose it to go on.
-private final class MoveButton: NSButton {
+private final class MoveButton: DecisionButton {
     static let height: CGFloat = 26
 
     private let key: String
@@ -348,15 +366,17 @@ private final class MoveButton: NSButton {
     }
 
     override var isHighlighted: Bool {
-        didSet { alphaValue = isHighlighted ? 0.7 : 1 }
+        didSet { if isOnShow { alphaValue = isHighlighted ? 0.7 : 1 } }
     }
 
-    override func viewDidHide() {
-        super.viewDidHide()
-        layer?.backgroundColor = nil
+    override var isOnShow: Bool {
+        didSet { if !isOnShow { layer?.backgroundColor = nil } }
     }
 
-    override func mouseEntered(with event: NSEvent) { layer?.backgroundColor = Theme.surfaceWarm.cgColor }
+    override func mouseEntered(with event: NSEvent) {
+        if isOnShow { layer?.backgroundColor = Theme.surfaceWarm.cgColor }
+    }
+
     override func mouseExited(with event: NSEvent) { layer?.backgroundColor = nil }
 
     @objc private func press() { perform() }
