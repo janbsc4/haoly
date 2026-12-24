@@ -35,6 +35,7 @@ struct PacksView: View {
                                 PackTile(pack: pack, locale: model.locale, isOpen: false)
                             }
                             .buttonStyle(.plain)
+                            .onDrag { pack.dragged } preview: { PackEnvelope(pack: pack, width: 80) }
                         }
                     }
                 }

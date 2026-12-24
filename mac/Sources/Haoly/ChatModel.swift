@@ -10,6 +10,8 @@ final class ChatModel {
     let account: AccountModel
     private(set) var session = ChatSession()
     var draft = ""
+    /// Whether a card came with a question before the conversation started.
+    private var hasQuestion = false
     /// The message Léi is answering. The one that only starts a conversation is not shown.
     private(set) var pending: String?
     private(set) var isBusy = false
@@ -60,6 +62,7 @@ final class ChatModel {
         session = file.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(ChatSession.self, from: $0) }
             ?? ChatSession()
         draft = ""
+        hasQuestion = false
         failure = nil
         remaining = isGuest ? ChatClient.guestLimit - Guest.used : nil
     }
@@ -92,6 +95,18 @@ final class ChatModel {
         return learner.library.cards.filter { ids.contains($0.id) }
     }
 
+    /// Before the first message there is only a button to start with, unless a card asks something.
+    var showsComposer: Bool { hasQuestion || !session.turns.isEmpty }
+    var canAsk: Bool { isAvailable && !isOutOfMessages }
+
+    /// Writes a question about a word without sending it, after what the learner has already written.
+    func ask(about word: String) {
+        open()
+        hasQuestion = true
+        let question = learner.locale.text("¿Cómo se usa «\(word)»?", "How do I use “\(word)”?")
+        draft = draft.isEmpty ? question : "\(draft) \(word)"
+    }
+
     func start() { send(copy.startMessage, isShown: false) }
 
     func sendDraft() {
@@ -105,7 +120,7 @@ final class ChatModel {
         isBusy = true
         failure = nil
         pending = isShown ? message : nil
-        draft = ""
+        if isShown { draft = "" }
         let owner = owner
         let sender: ChatClient.Learner = if !isGuest, let account = account.client { .account(account) } else { .guest(Guest.id) }
         let request = session.request(message, locale: learner.locale, state: learner.state, cards: learner.library.cards)

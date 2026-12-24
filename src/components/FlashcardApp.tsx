@@ -146,7 +146,7 @@ async function morphMainCard(update: () => void, ready?: Promise<unknown>) {
     // Another tab was chosen while this one loaded.
     if (morph !== latestMorph) return;
   }
-  document.startViewTransition(() => {
+  const transition = document.startViewTransition(() => {
     flushSync(update);
     // The study panel fades its content in on every view; the morph already
     // blends old into new, so skip to the end instead of fading twice.
@@ -154,6 +154,10 @@ async function morphMainCard(update: () => void, ready?: Promise<unknown>) {
       for (const animation of element.getAnimations()) animation.finish();
     }
   });
+  // A tab chosen mid-morph replaces this transition, and WebKit rejects the
+  // replaced one's `ready` without marking it handled: Safari would report an
+  // uncaught AbortError. The new morph carries on, so there is nothing to do.
+  transition.ready.catch(() => undefined);
 }
 
 function initials(

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { renderToString } from "react-dom/server";
 
 import FlashcardApp from "../src/components/FlashcardApp";
-import { appLoaded, clickTab, tabLabels, touchTab } from "../scripts/ios_safari_check.mjs";
+import { appLoaded, clickTab, tabLabels, touchTab } from "../scripts/phone_check.mjs";
 import { unitKey } from "../src/lib/study";
 import type {
   FavoriteEntry,
@@ -1305,7 +1305,7 @@ describe("FlashcardApp", () => {
   });
 });
 
-describe("FlashcardApp as the iPhone Safari check drives it", () => {
+describe("FlashcardApp as the phone browser checks drive it", () => {
   it("keeps the tab bar inert until progress loads, so the check waits for it", () => {
     const page = document.createElement("div");
     page.innerHTML = renderToString(
@@ -1581,5 +1581,40 @@ describe("FlashcardApp morphing into a lazily loaded tab", () => {
     });
     expect(returned).toBeUndefined();
     expect(document.querySelector(panel)).not.toBeNull();
+  });
+});
+
+// A tab chosen mid-morph replaces the running view transition. WebKit then
+// rejects the old one's `ready` without marking it handled (Chrome marks it
+// handled, as the spec says), so the iPhone Safari check caught an uncaught
+// "AbortError: Old view transition aborted by new view transition.".
+describe("FlashcardApp switching tabs during a morph", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(document, "startViewTransition");
+  });
+
+  it("handles the AbortError WebKit gives the morph that the next one replaces", async () => {
+    const unhandled: unknown[] = [];
+    const recordUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", recordUnhandled);
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: () => ({
+        finished: Promise.resolve(),
+        ready: Promise.reject(new DOMException("Old view transition aborted by new view transition.", "AbortError")),
+        updateCallbackDone: Promise.resolve(),
+      }),
+    });
+    try {
+      renderApp([card]);
+      await waitFor(() => expect(appLoaded()).toBe(true));
+
+      await userEvent.click(screen.getByRole("button", { name: /Dominadas/ }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", recordUnhandled);
+    }
   });
 });

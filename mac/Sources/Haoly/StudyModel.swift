@@ -154,10 +154,23 @@ final class StudyModel {
     }
 
     func choose(_ choice: StudySession.Choice) {
-        guard session.isRevealed, choice != .missed || session.offersMissed, let unit = session.current else { return }
+        guard session.isRevealed, choice != .missed || session.offersMissed else { return }
+        answer(title(of: choice)) { session.choose(choice, state: &$0, now: Learner.now) }
+    }
+
+    /// Whether the current card can be dropped on a view in the sidebar.
+    func canMoveCard(to view: StudyView) -> Bool { session.canMoveCard(to: view, state) }
+
+    func moveCard(to view: StudyView) {
+        guard canMoveCard(to: view) else { return }
+        if view == .favorites { return toggleFavorite() }
+        answer(title(of: .secondary)) { session.moveCard(state: &$0, now: Learner.now) }
+    }
+
+    private func answer(_ name: String, _ change: (inout LearnerState) -> Void) {
+        guard let unit = session.current else { return }
         let before = Moment(session: session, answer: state.savedAnswer(unit.key))
-        let name = title(of: choice)
-        learner.change { session.choose(choice, state: &$0, now: Learner.now) }
+        learner.change(change)
         presentation += 1
         registerUndo(name, before)
     }

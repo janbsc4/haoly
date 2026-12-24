@@ -53,6 +53,7 @@ export default defineConfig(
         fetch: "readonly",
         process: "readonly",
         URL: "readonly",
+        WebSocket: "readonly",
       },
     },
   },

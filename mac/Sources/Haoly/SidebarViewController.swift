@@ -9,6 +9,9 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
     /// `wasJustSelected` tells that the first click of a double-click had already opened the screen here.
     var onOpen: ((_ screen: Screen, _ place: Place, _ wasJustSelected: Bool) -> Void)?
     var onAccount: (() -> Void)?
+    /// What dropping something on a screen would do; nothing when it does not belong there.
+    var dropOperation: ((NSDraggingInfo, Screen) -> NSDragOperation)?
+    var onDrop: ((NSDraggingInfo, Screen) -> Bool)?
 
     private let table = NSTableView()
     private let accountButton = AccountButton()
@@ -30,6 +33,7 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         table.doubleAction = #selector(openClickedRow)
         table.menu = NSMenu()
         table.menu?.delegate = self
+        table.registerForDraggedTypes([.haolyCard, .haolyPack])
 
         let scroll = NSScrollView()
         scroll.documentView = table
@@ -86,6 +90,26 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         guard rows.indices.contains(table.selectedRow) else { return }
         selectedAt = NSApp.currentEvent?.timestamp ?? 0
         onSelect?(rows[table.selectedRow].screen)
+    }
+
+    // MARK: Dropping cards and packs
+
+    func tableView(
+        _ tableView: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow row: Int,
+        proposedDropOperation dropOperation: NSTableView.DropOperation
+    ) -> NSDragOperation {
+        // Near its edge a row counts as the gap beside it, where nothing can go.
+        let row = table.row(at: table.convert(info.draggingLocation, from: nil))
+        guard rows.indices.contains(row) else { return [] }
+        table.setDropRow(row, dropOperation: .on)
+        return self.dropOperation?(info, rows[row].screen) ?? []
+    }
+
+    func tableView(
+        _ tableView: NSTableView, acceptDrop info: any NSDraggingInfo, row: Int,
+        dropOperation: NSTableView.DropOperation
+    ) -> Bool {
+        rows.indices.contains(row) && onDrop?(info, rows[row].screen) ?? false
     }
 
     // MARK: Windows of their own

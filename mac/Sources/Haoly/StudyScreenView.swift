@@ -24,6 +24,7 @@ final class StudyScreenView: NSView {
 
         card.onSpeak = { model.speakCurrentCard() }
         card.chineseOnShow = { model.chineseOnShow }
+        card.makeDrag = { DraggedCard(model) }
         card.swipeTitle = { direction in
             switch direction {
             case .right: model.title(of: .primary)
@@ -89,7 +90,7 @@ final class StudyScreenView: NSView {
         let x = ((bounds.width - width) / 2).rounded()
         let warningHeight = warning.isHidden
             ? 0 : (warning.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 200)).height ?? 0) + 12
-        let around = warningHeight + SessionHeaderView.height + 14 + 14 + DecisionBarView.height + 24
+        let around = warningHeight + SessionHeaderView.height + 14 + 14 + DecisionBarView.height + 12
         let cardHeight = min(680, bounds.height - around)
 
         var y = ((bounds.height - around - cardHeight) / 2).rounded()
@@ -162,14 +163,21 @@ private final class SessionHeaderView: NSView {
     }
 }
 
-/// The answer buttons. Every set exists from the start and they take turns.
+/// The answer buttons, and below them the optional move to another view. Every set of
+/// buttons exists from the start and they take turns.
+///
+/// Buttons out of sight are transparent instead of hidden, and those of the answer get
+/// their titles with the question. The system only makes the glass, the symbol and the
+/// text of a hidden button once it appears, which would hold up the first answer.
 private final class DecisionBarView: NSView {
-    private enum Step: CaseIterable { case question, questionWithoutSkip, rating, keeping }
+    private enum Step: CaseIterable { case question, questionWithoutSkip, rating, review, keeping }
 
-    static let height: CGFloat = 46
+    static let buttonHeight: CGFloat = 46
+    static let height = buttonHeight + 8 + MoveButton.height
 
     private let model: StudyModel
     private let rows: [Step: [PillButton]]
+    private let move: MoveButton
     private var shown: Step?
 
     init(model: StudyModel) {
@@ -185,39 +193,52 @@ private final class DecisionBarView: NSView {
             .rating: [
                 PillButton(key: "1") { model.choose(.missed) },
                 PillButton(isMain: true) { model.choose(.primary) },
+            ],
+            // Whether a mastered card still is: here moving it to Study is one of the answers.
+            .review: [
                 PillButton(key: "2") { model.choose(.secondary) },
+                PillButton(isMain: true) { model.choose(.primary) },
             ],
             .keeping: [
                 PillButton(isMain: true) { model.choose(.primary) },
-                PillButton(key: "2") { model.choose(.secondary) },
             ],
         ]
+        move = MoveButton(key: "2") { model.choose(.secondary) }
         super.init(frame: .zero)
-        subviews = rows.values.flatMap(\.self)
+        subviews = rows.values.flatMap(\.self) + [move]
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Not used from a nib") }
 
+    override var isFlipped: Bool { true }
+
     func show(_ session: StudySession, strings: Strings) {
-        let step: Step = switch (session.isRevealed, session.offersMissed) {
-        case (false, _): session.offersSkip ? .question : .questionWithoutSkip
-        case (true, true): .rating
-        case (true, false): .keeping
+        let answers: Step = session.offersMissed ? .rating : session.isReview ? .review : .keeping
+        let step: Step = session.isRevealed ? answers : session.offersSkip ? .question : .questionWithoutSkip
+        setTitles(of: answers, strings)
+        if step != answers { setTitles(of: step, strings) }
+        if move.show(model.title(of: .secondary), to: session.isMastered(in: model.state) ? .study : .mastered) {
+            needsLayout = true
         }
-        let titles = switch step {
-        case .question: [strings.skip, strings.reveal]
-        case .questionWithoutSkip: [strings.reveal]
-        case .rating: [model.title(of: .missed), model.title(of: .primary), model.title(of: .secondary)]
-        case .keeping: [model.title(of: .primary), model.title(of: .secondary)]
-        }
-        for (button, title) in zip(rows[step] ?? [], titles) { button.setTitle(title, spaceKey: strings.spaceKey) }
 
         guard shown != step else { return }
         shown = step
         for (candidate, buttons) in rows {
-            for button in buttons { button.isHidden = candidate != step }
+            for button in buttons { button.isOnShow = candidate == step }
         }
+        move.isOnShow = step == .rating || step == .keeping
+    }
+
+    private func setTitles(of step: Step, _ strings: Strings) {
+        let titles = switch step {
+        case .question: [strings.skip, strings.reveal]
+        case .questionWithoutSkip: [strings.reveal]
+        case .rating: [model.title(of: .missed), model.title(of: .primary)]
+        case .review: [model.title(of: .secondary), model.title(of: .primary)]
+        case .keeping: [model.title(of: .primary)]
+        }
+        for (button, title) in zip(rows[step] ?? [], titles) { button.setTitle(title, spaceKey: strings.spaceKey) }
     }
 
     override func layout() {
@@ -226,14 +247,32 @@ private final class DecisionBarView: NSView {
         for buttons in rows.values {
             let width = (bounds.width - gap * CGFloat(buttons.count - 1)) / CGFloat(buttons.count)
             for (index, button) in buttons.enumerated() {
-                button.frame = NSRect(x: CGFloat(index) * (width + gap), y: 0, width: width, height: bounds.height)
+                button.frame = NSRect(x: CGFloat(index) * (width + gap), y: 0, width: width, height: Self.buttonHeight)
             }
         }
+        let width = move.fittingWidth
+        move.frame = NSRect(
+            x: ((bounds.width - width) / 2).rounded(), y: bounds.height - MoveButton.height,
+            width: width, height: MoveButton.height
+        )
     }
 }
 
-/// The web app's pill button, with the key that presses it.
-private final class PillButton: NSButton {
+/// A button that is ready before anyone sees it.
+private class DecisionButton: NSButton {
+    var isOnShow = true {
+        didSet {
+            guard isOnShow != oldValue else { return }
+            alphaValue = isOnShow ? 1 : 0
+            setAccessibilityHidden(!isOnShow)
+        }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { isOnShow ? super.hitTest(point) : nil }
+}
+
+/// The web app's pill button in the system's own glass, with the key that presses it.
+private final class PillButton: DecisionButton {
     private let isMain: Bool
     /// Nil for the space bar, whose name depends on the language.
     private let key: String?
@@ -244,17 +283,17 @@ private final class PillButton: NSButton {
         self.key = key
         self.perform = perform
         super.init(frame: .zero)
-        isBordered = false
-        setButtonType(.momentaryChange)
+        bezelStyle = .glass
+        borderShape = .capsule
+        controlSize = .extraLarge
+        if isMain {
+            bezelColor = Theme.primary
+            tintProminence = .primary
+        }
         // The card keeps the keyboard, so Space always answers it.
         refusesFirstResponder = true
         target = self
         action = #selector(press)
-        wantsLayer = true
-        layer?.backgroundColor = (isMain ? Theme.primary : Theme.surface).cgColor
-        layer?.borderColor = Theme.primary.cgColor
-        layer?.borderWidth = 1
-        layer?.cornerRadius = DecisionBarView.height / 2
     }
 
     @available(*, unavailable)
@@ -273,9 +312,72 @@ private final class PillButton: NSButton {
         setAccessibilityLabel(title)
     }
 
-    override var isHighlighted: Bool {
-        didSet { alphaValue = isHighlighted ? 0.7 : 1 }
+    @objc private func press() { perform() }
+}
+
+/// Moves the card to Mastered or back to Study. Quieter than the answers, because nobody
+/// has to choose it to go on.
+private final class MoveButton: DecisionButton {
+    static let height: CGFloat = 26
+
+    private let key: String
+    private let perform: () -> Void
+
+    init(key: String, perform: @escaping () -> Void) {
+        self.key = key
+        self.perform = perform
+        super.init(frame: .zero)
+        isBordered = false
+        setButtonType(.momentaryChange)
+        // The card keeps the keyboard, so Space always answers it.
+        refusesFirstResponder = true
+        target = self
+        action = #selector(press)
+        imagePosition = .imageLeading
+        imageHugsTitle = true
+        symbolConfiguration = .init(pointSize: 12, weight: .medium)
+        contentTintColor = Theme.muted
+        wantsLayer = true
+        layer?.cornerRadius = Self.height / 2
+        addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self
+        ))
     }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Not used from a nib") }
+
+    var fittingWidth: CGFloat { intrinsicContentSize.width.rounded(.up) + 28 }
+
+    /// Returns whether it changed, and its width with it.
+    func show(_ title: String, to view: StudyView) -> Bool {
+        guard accessibilityLabel() != title else { return false }
+        // The symbol that the view has in the sidebar.
+        image = NSImage(systemSymbolName: Screen.study(view).symbol, accessibilityDescription: nil)
+        let text = NSMutableAttributedString(string: " \(title)", attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: Theme.muted,
+        ])
+        text.append(NSAttributedString(string: "  \(key)", attributes: [
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: Theme.muted.withAlphaComponent(0.75),
+        ]))
+        attributedTitle = text
+        setAccessibilityLabel(title)
+        return true
+    }
+
+    override var isHighlighted: Bool {
+        didSet { if isOnShow { alphaValue = isHighlighted ? 0.7 : 1 } }
+    }
+
+    override var isOnShow: Bool {
+        didSet { if !isOnShow { layer?.backgroundColor = nil } }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        if isOnShow { layer?.backgroundColor = Theme.surfaceWarm.cgColor }
+    }
+
+    override func mouseExited(with event: NSEvent) { layer?.backgroundColor = nil }
 
     @objc private func press() { perform() }
 }
