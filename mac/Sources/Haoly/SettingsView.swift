@@ -26,12 +26,19 @@ struct SettingsView: View {
                     Text(strings.voice.systemDefault).tag(String?.none)
                     ForEach(voices) { Text($0.name).tag(Optional($0.id)) }
                 }
-                Text(model.locale.text(
-                    "Las voces mejoradas y prémium suenan más naturales. Descárgalas en Ajustes del Sistema → Accesibilidad → Lectura y voz, con el botón de información junto a la voz del sistema.",
-                    "Enhanced and premium voices sound more natural. Download them in System Settings → Accessibility → Read & Speak, with the info button next to the system voice."
-                ))
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                LabeledContent {
+                    Link(
+                        model.locale.text("Abrir Ajustes", "Open Settings"),
+                        destination: URL(string: "x-apple.systempreferences:com.apple.Accessibility-Settings.extension?SpokenContent")!
+                    )
+                } label: {
+                    Text(model.locale.text(
+                        "Las voces mejoradas y prémium suenan más naturales. Descárgalas en Accesibilidad → Lectura y voz, con el botón de información junto a la voz del sistema.",
+                        "Enhanced and premium voices sound more natural. Download them in Accessibility → Read & Speak, with the info button next to the system voice."
+                    ))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                }
             }
             reminderSettings(strings.reminders)
             Section {
