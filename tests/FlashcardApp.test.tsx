@@ -976,6 +976,33 @@ describe("FlashcardApp", () => {
     expect(screen.queryByRole("region", { name: "Respuesta" })).not.toBeInTheDocument();
   });
 
+  it("sets the optional move apart from the answers, except when it answers a review", async () => {
+    const user = userEvent.setup();
+    const answers = () =>
+      [...document.querySelectorAll(".decision-buttons button")].map((button) => button.textContent);
+    const longAgo = { ...savedProgress("hanzi-meaning", "known"), clientUpdatedAt: 123, reviewStage: 0, resetAt: 0, schemaVersion: 2 };
+    window.localStorage.setItem("yuwenke:guest-progress:v1", JSON.stringify({
+      schemaVersion: 1,
+      entries: { [unitKey(card.id, "hanzi-meaning")]: longAgo },
+    }));
+    renderApp([card]);
+
+    await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
+    expect(answers()).toEqual(["No la sabía1", "La sabíaEspacio"]);
+    expect(document.querySelector(".move-button")).toHaveTextContent("Pasar a Dominadas2");
+
+    await user.click(screen.getByRole("button", { name: /La sabía/ }));
+    expect(await screen.findByText("Repaso · ya dominada")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Mostrar respuesta/ }));
+    expect(answers()).toEqual(["Pasar a Estudiar2", "Aún la séEspacio"]);
+    expect(document.querySelector(".move-button")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: /^Dominadas/ }));
+    await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
+    expect(answers()).toEqual(["ContinuarEspacio"]);
+    expect(document.querySelector(".move-button")).toHaveTextContent("Pasar a Estudiar2");
+  });
+
   it("preserves the revealed card when filter changes are cancelled", async () => {
     const user = userEvent.setup();
     renderApp([card, secondCard]);

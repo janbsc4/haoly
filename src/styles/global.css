@@ -52,6 +52,8 @@ a {
 
 .app-shell {
   padding: 0 32px 48px;
+  /* A card swiped to the side must not make the page wider. */
+  overflow-x: clip;
 }
 
 .site-header {
@@ -944,22 +946,46 @@ select {
 
 .decision-area {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 6px;
   min-height: 76px;
   padding: 18px 0;
 }
 
 .decision-buttons {
   display: grid;
-  flex: 1;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 0 0 100%;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   gap: 10px;
 }
 
-.decision-buttons.has-missed {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+/* Quieter than the answers, because nobody has to choose it to go on. */
+.move-button {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+/* A touch screen would keep the last tap's hover on what appears under it. */
+@media (hover: hover) {
+  .move-button:hover {
+    background: var(--surface-warm);
+    color: var(--ink);
+  }
+}
+.move-button .app-icon {
+  width: 17px;
+  height: 17px;
 }
 
 .reveal-button {
@@ -1005,6 +1031,7 @@ kbd {
 }
 
 .button-secondary kbd,
+.move-button kbd,
 .skip-button kbd {
   border-color: var(--border-dark);
   background: var(--surface-warm);
@@ -1899,7 +1926,7 @@ html:has(dialog[open]) {
   .decision-buttons .button {
     min-width: 0;
     padding: 10px 8px;
-    font-size: 0.78rem;
+    font-size: 0.875rem;
   }
 
   .skip-button {
@@ -2112,7 +2139,7 @@ html:has(dialog[open]) {
 }
 @media (max-width: 959px) {
   .app-shell {
-    padding: 0 20px calc(172px + env(safe-area-inset-bottom));
+    padding: 0 20px calc(206px + env(safe-area-inset-bottom));
   }
   .site-header {
     display: flex;
@@ -2230,7 +2257,9 @@ html:has(dialog[open]) {
     position: fixed;
     z-index: 40;
     inset: auto 0 calc(69px + env(safe-area-inset-bottom));
-    min-height: 78px;
+    /* As tall with one row as with two: a second tap on Show answer must not hit the move. */
+    min-height: 112px;
+    align-content: flex-start;
     padding: 12px max(20px, calc((100vw - 720px) / 2));
     background: var(--paper);
     border-top: 1px solid var(--border);
@@ -2239,7 +2268,11 @@ html:has(dialog[open]) {
     min-height: 340px;
   }
   .toast {
-    bottom: calc(164px + env(safe-area-inset-bottom));
+    bottom: calc(198px + env(safe-area-inset-bottom));
+  }
+  .move-button {
+    min-height: 40px;
+    margin-bottom: -6px;
   }
   .login-dialog {
     position: fixed;
@@ -2357,6 +2390,52 @@ html:has(dialog[open]) {
   height: 44px;
 }
 
+/* Swiping (src/lib/cardSwipeGestures.ts). The mark says what letting go of the card
+   answers; the leaving copy flies off over the page while the next card shows. */
+.swipe-mark {
+  position: absolute;
+  left: 50%;
+  z-index: 3;
+  padding: 7px 20px;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  translate: -50%;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.swipe-mark.is-right {
+  color: var(--primary);
+}
+.swipe-mark.is-armed {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+}
+.swipe-mark.is-right.is-armed {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.study-card.is-leaving {
+  position: fixed;
+  z-index: 30;
+  margin: 0;
+  pointer-events: none;
+}
+/* The mark appears where this line stands. */
+.study-card:has(.swipe-mark) .card-prompt .eyebrow {
+  visibility: hidden;
+}
+/* A copy would play its entrance again. */
+.study-card.is-leaving,
+.study-card.is-leaving * {
+  animation: none;
+}
+
 /* Converse morph (morphMainCard): only the card moves; the rest of the page
    stays live and swaps at once. Snapshots keep their natural size so text
    never stretches. */
@@ -2366,6 +2445,10 @@ html:has(dialog[open]) {
 .empty-state,
 .conversation {
   view-transition-name: main-card;
+}
+/* Two elements with one name would cancel the morph. */
+.study-card.is-leaving {
+  view-transition-name: none;
 }
 /* iOS Safari's root snapshot stops at the status
    bar, so a scrolled header would be cut off there until the morph ends. */

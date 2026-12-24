@@ -43,7 +43,7 @@
   /* Fade the card out under the floating actions instead of drawing a rule. */
   .app-shell .decision-area { border-top: 0; background: linear-gradient(to bottom, transparent, var(--paper) 28%); }
   /* With less chrome above it, the unrevealed card takes the room it freed. */
-  .app-shell .study-card:not(.is-revealed) .card-prompt { min-height: clamp(280px, 52vh, 480px); }
+  .app-shell .study-card:not(.is-revealed) .card-prompt { min-height: clamp(280px, 52vh - 34px, 480px); }
 }
 
 /* Toolbar: text buttons, no outlines. */
@@ -79,6 +79,7 @@
 .app-shell .speak-button { border: 0; background: var(--primary-soft); color: var(--primary); }
 .app-shell .example-block { border: 0; background: var(--surface-warm); }
 
-/* Decisions: one filled action, one quiet one. */
+/* Decisions: one filled answer, one outlined, and the optional move as plain text. */
+.app-shell .move-button kbd { opacity: 0.6; }
 .app-shell .decision-area .button { font-weight: 600; }
 .app-shell .decision-area .button-primary { border-color: transparent; }
