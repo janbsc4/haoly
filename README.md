@@ -22,13 +22,14 @@ It includes:
 - lilac highlighting for proper names across Hanzi, pinyin, and Spanish;
 - an in-app guide explaining the study flow and visual conventions;
 - twenty-eight editable card packs for progressive discovery: sixteen for HSK 1–2 and one of extras;
-- guest progress, favorites, and open packs in local storage;
+- a progress screen in the account menu with graphs of mastered cards, weekly answers, cards remembered, and packs;
+- guest progress, daily records, favorites, and open packs in local storage;
 - optional Google or email sign-in, account settings, account deletion and Firestore synchronization for study state;
 - a privacy policy in Spanish and English at `/es/privacy/` and `/en/privacy/`.
 - an `Escucha` tab with listening drills on the device's Chinese voice: name the tones you hear, pick the pinyin from tone variants, or pick the meaning;
 - an optional Converse mode with Léi, using each learner's vocabulary and a privately hosted inference key.
 
-The flashcard content and pack membership are compiled from repository files during the build. Firestore stores each user's progress, card-level favorites, open packs, and reset boundary. Léi runs on Cloudflare Workers with private usage counters in a SQLite-backed Durable Object. Card content and chat transcripts stay outside Firestore.
+The flashcard content and pack membership are compiled from repository files during the build. Firestore stores each user's progress, daily records, card-level favorites, open packs, and reset boundary. Léi runs on Cloudflare Workers with private usage counters in a SQLite-backed Durable Object. Card content and chat transcripts stay outside Firestore.
 
 To enable conversation, follow [the backend and API key setup](docs/conversation.md). The backend is optional and deploys separately from GitHub Pages.
 
@@ -96,7 +97,7 @@ firebase deploy --only firestore:rules --project YOUR_PROJECT_ID
 
 ### Deleting accounts
 
-Account settings can delete an account. The browser first requires a sign-in from the last few minutes, then writes `users/{uid}/state/deletion` (only a server timestamp) together with the deletion of `users/{uid}/state/cardPacks` in one batch, deletes progress and favorites, and finally deletes the Firebase user. `firestore.rules` lets the pack state be deleted only alongside that marker, never lets clients delete the marker, and refuses study writes from any session that signed in before the marker's timestamp. A device that is still signed in therefore cannot recreate the data, while the learner can sign in again and start clean if removing the Firebase user failed.
+Account settings can delete an account. The browser first requires a sign-in from the last few minutes, then writes `users/{uid}/state/deletion` (only a server timestamp) together with the deletion of `users/{uid}/state/cardPacks` in one batch, deletes progress, daily records and favorites, and finally deletes the Firebase user. `firestore.rules` lets the pack state be deleted only alongside that marker, never lets clients delete the marker, and refuses study writes from any session that signed in before the marker's timestamp. A device that is still signed in therefore cannot recreate the data, while the learner can sign in again and start clean if removing the Firebase user failed.
 
 ### Local Firebase emulators
 

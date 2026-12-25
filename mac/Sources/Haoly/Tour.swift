@@ -100,12 +100,25 @@ final class Tour {
         account.isSigningIn = false
         try await Task.sleep(for: .milliseconds(500))
 
-        for (name, action) in [("settings", #selector(AppDelegate.showSettings)), ("help", #selector(AppDelegate.showHaolyHelp))] {
+        let panels = [
+            ("settings", #selector(AppDelegate.showSettings)), ("help", #selector(AppDelegate.showHaolyHelp)),
+            ("stats", #selector(AppDelegate.showStats)),
+        ]
+        learner.change { $0 = afterFourMonths() }
+        for (name, action) in panels {
             NSApp.sendAction(action, to: nil, from: nil)
             try await Task.sleep(for: .milliseconds(600))
             // Not `keyWindow`: there is none while another app is in front.
             guard let panel = NSApp.orderedWindows.first(where: { $0 !== window && $0.isVisible }) else { continue }
+            // Tall enough to see all of it without scrolling.
+            if name == "stats" { panel.setContentSize(NSSize(width: 900, height: 1240)) }
             try await save(panel, "\(prefix)-\(name)")
+            panel.close()
+        }
+        learner.resetStudy()
+        NSApp.sendAction(#selector(AppDelegate.showStats), to: nil, from: nil)
+        if let panel = NSApp.orderedWindows.first(where: { $0 !== window && $0.isVisible }) {
+            try await save(panel, "\(prefix)-stats-new")
             panel.close()
         }
         if let own = (NSApp.delegate as? AppDelegate)?.windows.open(.packs, from: window, showsSidebar: false).window {
@@ -113,6 +126,31 @@ final class Tour {
             own.close()
         }
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Someone who has studied most days, for pictures of their progress. The same each time.
+    private func afterFourMonths() -> LearnerState {
+        var draws = UInt64(7)
+        let random: StudyRules.Random = {
+            draws = draws &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Double(draws >> 33) / Double(1 << 31)
+        }
+        let day = 24 * 60 * 60 * 1000
+        var state = learner.freshState
+        for ago in (1...120).reversed() where random() < 0.7 {
+            let now = Learner.now - ago * day
+            let packs = learner.library.packs.prefix(1 + (120 - ago) / 14)
+            packs.forEach { state.openPack($0.id, now: now) }
+            var session = StudySession(units: learner.units, state: state, now: now, random: random)
+            for _ in 0..<(8 + Int(random() * 14)) {
+                session.reveal()
+                let remembers = random() < 0.92 - Double(ago) / 300
+                let choice: StudySession.Choice = session.isReview
+                    ? (remembers ? .primary : .secondary) : !remembers ? .missed : random() < 0.35 ? .secondary : .primary
+                session.choose(choice, state: &state, now: now)
+            }
+        }
+        return state
     }
 
     private func save(_ window: NSWindow, _ name: String, ofSheet: Bool = false) async throws {

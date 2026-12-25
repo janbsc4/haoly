@@ -105,10 +105,10 @@ import Observation
         guard let state = owner?.state, !state.isSynced else { return }
         // Packs are merged with what the server has.
         if state.unsynced.packs { return try await exchange() }
-        let (progress, favorites) = (state.unsyncedProgress, state.unsyncedFavorites)
-        if !progress.isEmpty || !favorites.isEmpty {
-            try await cloud.write(progress: progress, favorites: favorites)
-            update { $0.markSynced(progress: progress, favorites: favorites) }
+        let (progress, favorites, days) = (state.unsyncedProgress, state.unsyncedFavorites, state.unsyncedDays)
+        if !progress.isEmpty || !favorites.isEmpty || !days.isEmpty {
+            try await cloud.write(progress: progress, favorites: favorites, studyDays: days)
+            update { $0.markSynced(progress: progress, favorites: favorites, studyDays: days) }
         }
     }
 

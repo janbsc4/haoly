@@ -1,9 +1,11 @@
 import { Timestamp, type DocumentSnapshot, type QuerySnapshot } from "firebase/firestore";
 
 import {
+  documentsIfKnown,
   snapshotCardPackState,
   snapshotFavorites,
   snapshotProgress,
+  snapshotStudyDays,
 } from "../src/lib/firebaseClient";
 
 function snapshot(
@@ -65,6 +67,43 @@ describe("Firebase review stage and recall count snapshots", () => {
     expect(result["FC001::hanzi-meaning"]).toMatchObject({ reviewStage: 2, lapses: 3, streak: 1 });
     expect(result["FC002::hanzi-meaning"]).not.toHaveProperty("reviewStage");
     expect(result["FC003::hanzi-meaning"]).not.toHaveProperty("reviewStage");
+  });
+});
+
+describe("Firebase daily records", () => {
+  const data = {
+    day: "2026-12-25",
+    source: "thisbrowser1",
+    answered: 3,
+    missed: 1,
+    recalled: 2,
+    mastered: 40,
+    learning: 12,
+    clientUpdatedAt: Timestamp.fromMillis(10),
+    serverUpdatedAt: Timestamp.fromMillis(11),
+    resetAt: Timestamp.fromMillis(5),
+    schemaVersion: 2,
+  };
+
+  it("reads well-formed records and leaves out the rest", () => {
+    const result = snapshotStudyDays(
+      snapshot([
+        { id: "2026-12-25_thisbrowser1", data },
+        { id: "2026-12-24_thisbrowser1", data },
+        { id: "2026-12-25_otherbrowser", data: { ...data, source: "otherbrowser", answered: "3" } },
+      ]),
+    );
+    expect(result).toEqual({
+      "2026-12-25_thisbrowser1": { ...data, clientUpdatedAt: 10, serverUpdatedAt: 11, resetAt: 5 },
+    });
+  });
+
+  it("lets a learner start over while the database rules do not know them yet", async () => {
+    const refused = Object.assign(new Error("refused"), { code: "permission-denied" });
+    const offline = Object.assign(new Error("offline"), { code: "unavailable" });
+    expect(await documentsIfKnown(Promise.reject(refused))).toEqual([]);
+    await expect(documentsIfKnown(Promise.reject(offline))).rejects.toThrow("offline");
+    expect(await documentsIfKnown(Promise.resolve(snapshot([{ id: "a", data }])))).toHaveLength(1);
   });
 });
 

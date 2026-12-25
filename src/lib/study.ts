@@ -13,6 +13,7 @@ import {
   type ProgressStatus,
   type RecallOutcome,
   type PackIdByCardId,
+  type StudyDayMap,
   type StudyDirection,
   type StudyUnit,
   type StudyView,
@@ -262,7 +263,7 @@ export function packOpeningThresholdReached(
   return mastered / openUnits.length >= 0.8;
 }
 
-type ResettableMap = ProgressMap | FavoriteMap;
+type ResettableMap = ProgressMap | FavoriteMap | StudyDayMap;
 
 export function entriesWithResetBoundary<T extends ResettableMap>(
   entries: T,

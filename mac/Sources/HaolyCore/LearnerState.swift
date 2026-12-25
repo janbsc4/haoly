@@ -7,6 +7,11 @@ public struct LearnerState: Codable, Equatable, Sendable {
     public private(set) var favorites: FavoriteMap = [:]
     public private(set) var openPackIds: [String]
     public private(set) var packsUpdatedAt = 0
+    /// What the stats screen shows of the past.
+    public private(set) var studyDays: StudyDayMap = [:]
+    /// Signs this device's days. New after starting over or changing accounts, so that a day
+    /// starting again from zero never overwrites what was already sent.
+    private(set) var source = StudyDays.newSource()
     /// Study state older than this must not come back after a reset.
     public private(set) var resetAt = 0
     /// What the account's other devices do not have yet. A guest's is never read.
@@ -18,14 +23,15 @@ public struct LearnerState: Codable, Equatable, Sendable {
         var progress: Set<String> = []
         var favorites: Set<String> = []
         var packs = false
-        var isEmpty: Bool { progress.isEmpty && favorites.isEmpty && !packs }
+        var days: Set<String> = []
+        var isEmpty: Bool { progress.isEmpty && favorites.isEmpty && !packs && days.isEmpty }
     }
 
     public init(firstPackId: String) {
         openPackIds = [firstPackId]
     }
 
-    /// Files from before there were accounts lack the last two.
+    /// Files from before there were accounts, or days, lack the later ones.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
@@ -35,7 +41,12 @@ public struct LearnerState: Codable, Equatable, Sendable {
         packsUpdatedAt = try container.decode(Int.self, forKey: .packsUpdatedAt)
         resetAt = try container.decode(Int.self, forKey: .resetAt)
         unsynced = try container.decodeIfPresent(Unsynced.self, forKey: .unsynced) ?? Unsynced()
-        cursor = try container.decodeIfPresent(Int.self, forKey: .cursor) ?? 0
+        if let days = try container.decodeIfPresent(StudyDayMap.self, forKey: .studyDays) {
+            studyDays = days
+            source = try container.decode(String.self, forKey: .source)
+            cursor = try container.decodeIfPresent(Int.self, forKey: .cursor) ?? 0
+        }
+        // Otherwise the cursor stays 0: other devices may have recorded days before this one could read them.
     }
 
     public func isFavorite(_ card: Card) -> Bool {
@@ -51,7 +62,8 @@ public struct LearnerState: Codable, Equatable, Sendable {
     }
 
     mutating func record(_ unit: StudyUnit, status: ProgressStatus, outcome: RecallOutcome?, now: Int) {
-        let previous = progress[unit.key]
+        let before = progress
+        let previous = before[unit.key]
         let stage = StudyRules.nextReviewStage(previous, status: status, now: now)
         let (lapses, streak) = StudyRules.nextRecallStats(previous, outcome: outcome)
         // Zero counts are left out, as on the web: the database rules refuse them.
@@ -68,6 +80,15 @@ public struct LearnerState: Codable, Equatable, Sendable {
             streak: streak > 0 ? streak : nil
         )
         unsynced.progress.insert(unit.key)
+
+        let changed = StudyDays.recordAnswer(
+            studyDays, before: before, after: progress, outcome: outcome, source: source,
+            today: StudyDays.localDay(now), now: now, resetAt: resetAt
+        )
+        for (key, day) in changed {
+            studyDays[key] = day
+            unsynced.days.insert(key)
+        }
     }
 
     /// What is saved about one unit, kept to take a later answer back.
@@ -75,10 +96,14 @@ public struct LearnerState: Codable, Equatable, Sendable {
         public let unitKey: String
         fileprivate let entry: ProgressEntry?
         fileprivate let isUnsynced: Bool
+        fileprivate let studyDays: StudyDayMap
     }
 
     public func savedAnswer(_ unitKey: String) -> SavedAnswer {
-        SavedAnswer(unitKey: unitKey, entry: progress[unitKey], isUnsynced: unsynced.progress.contains(unitKey))
+        SavedAnswer(
+            unitKey: unitKey, entry: progress[unitKey], isUnsynced: unsynced.progress.contains(unitKey),
+            studyDays: studyDays
+        )
     }
 
     /// Puts back exactly what was saved, dates included, so a review that was due is due again.
@@ -92,6 +117,21 @@ public struct LearnerState: Codable, Equatable, Sendable {
             unsynced.progress.insert(saved.unitKey)
         } else {
             unsynced.progress.remove(saved.unitKey)
+        }
+        restoreDay(saved.studyDays)
+    }
+
+    /// The answer no longer counts in its day. A day's record is newer each time it changes,
+    /// also when its counts go down, because the database refuses anything older.
+    private mutating func restoreDay(_ saved: StudyDayMap) {
+        let totals = StudyDays.totals(progress)
+        for (key, day) in studyDays where day.source == source && day.answered != saved[key]?.answered ?? 0 {
+            studyDays[key] = StudyDay(
+                day: day.day, source: source, answered: saved[key]?.answered ?? 0, missed: saved[key]?.missed ?? 0,
+                recalled: saved[key]?.recalled ?? 0, mastered: totals.mastered, learning: totals.learning,
+                clientUpdatedAt: day.clientUpdatedAt + 1, serverUpdatedAt: nil, resetAt: resetAt, schemaVersion: 2
+            )
+            unsynced.days.insert(key)
         }
     }
 
@@ -136,6 +176,12 @@ extension LearnerState {
             guard entry.clientUpdatedAt > favorites[id]?.clientUpdatedAt ?? 0 else { continue }
             favorites[id] = entry.moved(to: resetAt)
             unsynced.favorites.insert(id)
+        }
+        source = guest.source
+        for (key, day) in guest.studyDays where day.clientUpdatedAt >= resetAt {
+            guard day.clientUpdatedAt > studyDays[key]?.clientUpdatedAt ?? -1 else { continue }
+            studyDays[key] = day.moved(to: resetAt)
+            unsynced.days.insert(key)
         }
         open(guest.openPackIds, updatedAt: guest.packsUpdatedAt)
     }
@@ -182,6 +228,14 @@ extension LearnerState {
                 unsynced.favorites.remove(entry.cardId)
             }
         }
+        for day in cloud.studyDays where day.resetAt == resetAt {
+            if let own = studyDays[day.key], own.clientUpdatedAt > day.clientUpdatedAt {
+                unsynced.days.insert(day.key)
+            } else {
+                studyDays[day.key] = day
+                unsynced.days.remove(day.key)
+            }
+        }
         cursor = max(cursor, cloud.cursor)
     }
 
@@ -198,6 +252,8 @@ extension LearnerState {
         resetAt = packs.resetAt
         progress = progress.filter { $1.clientUpdatedAt > packs.resetAt }.mapValues { $0.moved(to: packs.resetAt) }
         favorites = favorites.filter { $1.clientUpdatedAt > packs.resetAt }.mapValues { $0.moved(to: packs.resetAt) }
+        // A day's counts cannot be split at the moment of starting over.
+        studyDays = [:]
         openPackIds = packs.openPackIds
         packsUpdatedAt = packs.clientUpdatedAt
         unsynced = Unsynced(progress: Set(progress.keys), favorites: Set(favorites.keys))
@@ -206,14 +262,20 @@ extension LearnerState {
     var packs: CloudPacks { CloudPacks(openPackIds: openPackIds, clientUpdatedAt: packsUpdatedAt, resetAt: resetAt) }
     var unsyncedProgress: [ProgressEntry] { unsynced.progress.compactMap { progress[$0]?.moved(to: resetAt) } }
     var unsyncedFavorites: [FavoriteEntry] { unsynced.favorites.compactMap { favorites[$0]?.moved(to: resetAt) } }
+    var unsyncedDays: [StudyDay] { unsynced.days.compactMap { studyDays[$0]?.moved(to: resetAt) } }
 
     /// The server has these now. Anything answered again in the meantime stays unsynced.
-    mutating func markSynced(progress sent: [ProgressEntry], favorites sentFavorites: [FavoriteEntry]) {
+    mutating func markSynced(
+        progress sent: [ProgressEntry], favorites sentFavorites: [FavoriteEntry], studyDays sentDays: [StudyDay]
+    ) {
         for entry in sent where progress[entry.key]?.clientUpdatedAt == entry.clientUpdatedAt {
             unsynced.progress.remove(entry.key)
         }
         for entry in sentFavorites where favorites[entry.cardId]?.clientUpdatedAt == entry.clientUpdatedAt {
             unsynced.favorites.remove(entry.cardId)
+        }
+        for day in sentDays where studyDays[day.key]?.clientUpdatedAt == day.clientUpdatedAt {
+            unsynced.days.remove(day.key)
         }
     }
 
@@ -250,6 +312,27 @@ extension FavoriteEntry {
             cardId: cardId, favorite: favorite, clientUpdatedAt: clientUpdatedAt, serverUpdatedAt: serverUpdatedAt,
             resetAt: resetAt, schemaVersion: 2
         )
+    }
+}
+
+extension StudyDay {
+    fileprivate func moved(to resetAt: Int) -> StudyDay {
+        StudyDay(
+            day: day, source: source, answered: answered, missed: missed, recalled: recalled, mastered: mastered,
+            learning: learning, clientUpdatedAt: clientUpdatedAt, serverUpdatedAt: serverUpdatedAt,
+            resetAt: resetAt, schemaVersion: 2
+        )
+    }
+}
+
+extension LearnerState.Unsynced {
+    /// Files from before there were days lack those.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        progress = try container.decode(Set<String>.self, forKey: .progress)
+        favorites = try container.decode(Set<String>.self, forKey: .favorites)
+        packs = try container.decode(Bool.self, forKey: .packs)
+        days = try container.decodeIfPresent(Set<String>.self, forKey: .days) ?? []
     }
 }
 

@@ -46,6 +46,10 @@ _Avoid_: Relearning, due card
 The learner's answer, after revealing a Study card, to whether they got it. Misses bring a unit back later in the session and earlier in future sessions; recalls in a row push it later.
 _Avoid_: Ease, grade, difficulty button
 
+**Study Day**:
+What one device recorded on one calendar day: how many units were answered, missed and recalled, and how many were known and learning after the last answer. Counts from several devices add up; the totals come from the device used last. The weeks before a learner's first Study Day are estimated once from their saved progress.
+_Avoid_: Streak, daily goal, activity log
+
 **Skipped Unit**:
 A Study Unit bypassed during the current Study session without changing durable progress.
 _Avoid_: Skipped status, deferred card

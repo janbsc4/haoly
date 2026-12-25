@@ -39,7 +39,7 @@ const en: PrivacyMessages = {
       paragraphs: ["Signing in lets your progress follow you to other devices. We use Google's Firebase for this:"],
       items: [
         "Firebase Authentication keeps your email address and, if you sign in with Google, your name. Passwords are handled by Firebase; we never see them. Firebase also sends the verification and password reset emails, and logs IP addresses for a limited time to prevent abuse.",
-        "Firestore keeps your study state: which cards you are learning or have mastered, your favorites, your open packs and when you last reset your study. It does not store card content or conversations.",
+        "Firestore keeps your study state: which cards you are learning or have mastered, how many you answered, remembered and knew each day, your favorites, your open packs and when you last reset your study. It does not store card content or conversations.",
       ],
     },
     {
@@ -67,7 +67,7 @@ const en: PrivacyMessages = {
       items: [
         "ask you to sign in again if your last sign-in was a while ago;",
         "remove your reminder subscriptions;",
-        "delete your progress, favorites and open packs from Firestore;",
+        "delete your progress, daily records, favorites and open packs from Firestore;",
         "delete your Firebase account, including your email;",
         "clear this account's data from this browser.",
       ],
@@ -110,7 +110,7 @@ const es: PrivacyMessages = {
       paragraphs: ["Iniciar sesión permite que tu progreso te siga a otros dispositivos. Para ello usamos Firebase, de Google:"],
       items: [
         "Firebase Authentication guarda tu correo y, si entras con Google, tu nombre. Firebase gestiona las contraseñas; nosotros nunca las vemos. También envía los correos de verificación y de restablecimiento, y registra direcciones IP durante un tiempo limitado para evitar abusos.",
-        "Firestore guarda tu estado de estudio: qué cartas estás aprendiendo o dominas, tus favoritas, tus packs abiertos y cuándo restableciste tu estudio por última vez. No guarda el contenido de las cartas ni las conversaciones.",
+        "Firestore guarda tu estado de estudio: qué cartas estás aprendiendo o dominas, cuántas respondiste, recordaste y sabías cada día, tus favoritas, tus packs abiertos y cuándo restableciste tu estudio por última vez. No guarda el contenido de las cartas ni las conversaciones.",
       ],
     },
     {
@@ -138,7 +138,7 @@ const es: PrivacyMessages = {
       items: [
         "te pide iniciar sesión de nuevo si tu último inicio de sesión fue hace un rato;",
         "elimina tus suscripciones a recordatorios;",
-        "borra de Firestore tu progreso, favoritas y packs abiertos;",
+        "borra de Firestore tu progreso, tus registros diarios, tus favoritas y tus packs abiertos;",
         "elimina tu cuenta de Firebase, incluido tu correo;",
         "borra los datos de esta cuenta de este navegador.",
       ],

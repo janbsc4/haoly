@@ -70,6 +70,8 @@ export interface Messages {
     signIn: string;
     menuAria: string;
     yourAccount: string;
+    stats: string;
+    statsMastered: (count: number) => string;
     promptPinyin: string;
     resetStudy: string;
     signOut: string;
@@ -262,6 +264,8 @@ const es: Messages = {
     signIn: "Guardar progreso",
     menuAria: "Abrir menú de cuenta",
     yourAccount: "Tu cuenta",
+    stats: "Tu progreso",
+    statsMastered: (count) => (count === 1 ? "1 dominada" : `${count} dominadas`),
     promptPinyin: "Pinyin en la pregunta",
     resetStudy: "Restablecer estudio",
     signOut: "Cerrar sesión",
@@ -603,6 +607,8 @@ const en: Messages = {
     signIn: "Save progress",
     menuAria: "Open account menu",
     yourAccount: "Your account",
+    stats: "Your progress",
+    statsMastered: (count) => `${count} mastered`,
     promptPinyin: "Pinyin on the prompt",
     resetStudy: "Reset study",
     signOut: "Sign out",

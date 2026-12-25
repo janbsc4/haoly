@@ -12,6 +12,7 @@ import type {
   ProgressStatus,
   RecallOutcome,
   PackIdByCardId,
+  StudyDayMap,
 } from "../types";
 import { isFirebaseConfigured } from "../lib/firebaseConfig";
 import {
@@ -37,6 +38,7 @@ import {
   unitKey,
   inferOpenPacksForPackStateMigration,
 } from "../lib/study";
+import { useStudyDays } from "./useStudyDays";
 
 export type { ProgressSyncFirebaseClient };
 
@@ -76,6 +78,7 @@ export type SyncState =
 
 interface UseProgressSyncResult {
   progress: ProgressMap;
+  studyDays: StudyDayMap;
   favorites: FavoriteMap;
   openPackIds: string[];
   ready: boolean;
@@ -271,6 +274,15 @@ export function useProgressSync(
     loadFirebaseClientRef.current = loadFirebaseClient;
     beforeAccountDeletedRef.current = beforeAccountDeleted;
   }, [loadFirebaseClient, beforeAccountDeleted]);
+
+  const { studyDays, recordStudyDay, forgetStudyDays, stopStudyDaysSync } = useStudyDays({
+    cards,
+    uid: user?.uid ?? null,
+    resetAt: packState?.resetAt ?? null,
+    synced: syncState === "synced",
+    restarts: syncRestarts,
+    loadFirebaseClient,
+  });
 
   const replaceProgress = useCallback((next: ProgressMap) => {
     progressRef.current = next;
@@ -871,6 +883,7 @@ export function useProgressSync(
         ...(streak ? { streak } : {}),
       };
       const next = { ...progressRef.current, [key]: entry };
+      recordStudyDay(progressRef.current, next, outcome);
       replaceProgress(next);
 
       const currentUser = userRef.current;
@@ -889,7 +902,7 @@ export function useProgressSync(
       setSyncState("syncing");
       void flushOutboxes(currentUser.uid, generationRef.current);
     },
-    [flushOutboxes, replaceProgress],
+    [flushOutboxes, recordStudyDay, replaceProgress],
   );
 
   const setFavorite = useCallback(
@@ -974,6 +987,7 @@ export function useProgressSync(
       };
       localProgress.clearGuest();
       localFavorites.clearGuest();
+      forgetStudyDays();
       localCardPacks.writeGuest(next);
       replaceProgress({});
       replaceFavorites({});
@@ -1009,6 +1023,7 @@ export function useProgressSync(
       localFavorites.clearUser(currentUser.uid);
       localProgress.clearOutbox(currentUser.uid);
       localFavorites.clearOutbox(currentUser.uid);
+      forgetStudyDays();
       localCardPacks.writeUser(currentUser.uid, next);
       localCardPacks.clearOutbox(currentUser.uid);
       replaceProgress({});
@@ -1024,7 +1039,7 @@ export function useProgressSync(
     } finally {
       setResetting(false);
     }
-  }, [orderedPackIds, replaceFavorites, replacePackState, replaceProgress]);
+  }, [forgetStudyDays, orderedPackIds, replaceFavorites, replacePackState, replaceProgress]);
 
   const signIn = useCallback(async () => {
     setNotice(null);
@@ -1049,7 +1064,8 @@ export function useProgressSync(
     unsubscribeProgressRef.current = null;
     unsubscribeFavoritesRef.current = null;
     unsubscribeCardPacksRef.current = null;
-  }, []);
+    stopStudyDaysSync();
+  }, [stopStudyDaysSync]);
 
   const signOut = useCallback(async () => {
     const currentUser = userRef.current;
@@ -1062,6 +1078,7 @@ export function useProgressSync(
     localProgress.clearGuest();
     localFavorites.clearGuest();
     localCardPacks.clearGuest();
+    forgetStudyDays({ keepUnsent: true });
     userRef.current = null;
     setUser(null);
     rememberSignedIn(false);
@@ -1086,7 +1103,7 @@ export function useProgressSync(
     } finally {
       setNotice("signedOut");
     }
-  }, [orderedPackIds, replaceFavorites, replacePackState, replaceProgress, stopSync]);
+  }, [forgetStudyDays, orderedPackIds, replaceFavorites, replacePackState, replaceProgress, stopSync]);
 
   const deleteAccount = useCallback(async (): Promise<DeleteAccountResult> => {
     const currentUser = userRef.current;
@@ -1127,6 +1144,7 @@ export function useProgressSync(
     localProgress.clearGuest();
     localFavorites.clearGuest();
     localCardPacks.clearGuest();
+    forgetStudyDays();
     userRef.current = null;
     setUser(null);
     rememberSignedIn(false);
@@ -1144,7 +1162,7 @@ export function useProgressSync(
     setSyncState("local");
     setNotice("accountDeleted");
     return "deleted";
-  }, [orderedPackIds, replaceFavorites, replacePackState, replaceProgress, stopSync]);
+  }, [forgetStudyDays, orderedPackIds, replaceFavorites, replacePackState, replaceProgress, stopSync]);
 
   const retry = useCallback(async () => {
     const currentUser = userRef.current;
@@ -1157,6 +1175,7 @@ export function useProgressSync(
 
   return {
     progress,
+    studyDays,
     favorites,
     openPackIds: packState?.openPackIds ?? orderedPackIds.slice(0, 1),
     // Ready means the study state belongs to its expected owner: local

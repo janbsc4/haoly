@@ -96,11 +96,15 @@ private struct Learner {
 
         learner.state.restore(saved)
         learner.session = session
-        #expect(learner.state == state)
+        #expect(learner.state.progress == state.progress)
         #expect(learner.session.current?.key == unit.key)
+        let today = try #require(learner.state.studyDays.values.first { $0.source == learner.state.source })
+        #expect(today.answered == 1 && today.missed == 1 && today.mastered == 0 && today.learning == 1)
 
         learner.state.restore(answered)
         #expect(learner.state.progress[unit.key]?.status == .known)
+        #expect(learner.state.studyDays[today.key]?.answered == 2)
+        #expect(learner.state.studyDays[today.key]?.mastered == 1)
         #expect(!learner.state.isSynced)
     }
 
@@ -230,6 +234,28 @@ private struct Learner {
         store.save(learner.state)
         store.flush()
         #expect(store.load() == learner.state)
+    }
+
+    /// Losing one would lose what a learner studied before they updated the app.
+    @Test func aFileFromBeforeThereWereDaysIsStillRead() throws {
+        var learner = try Learner()
+        learner.answer(.primary)
+        learner.state.cursor = 9
+        let whole = try JSONSerialization.jsonObject(with: JSONEncoder().encode(learner.state))
+        var old = try #require(whole as? [String: Any])
+        old["studyDays"] = nil
+        old["source"] = nil
+        var unsynced = try #require(old["unsynced"] as? [String: Any])
+        unsynced["days"] = nil
+        old["unsynced"] = unsynced
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: old).write(to: directory.appending(path: "guest-state.json"))
+
+        let state = try #require(LearnerStore(directory: directory, onFailure: {}).load())
+        #expect(state.progress == learner.state.progress && state.unsynced.progress.count == 1)
+        #expect(state.studyDays.isEmpty)
+        // Reads the account once more in full, for the days other devices recorded.
+        #expect(state.cursor == 0)
     }
 
     @Test func anUnreadableFileIsKeptAside() throws {

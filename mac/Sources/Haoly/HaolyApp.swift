@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private(set) lazy var windows = makeWindows()
     private var settings: NSWindow?
     private var help: NSWindow?
+    private var stats: NSWindow?
     private let updater = Updater()
 
     override init() {
@@ -141,6 +142,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         help = window
         window.title = learner.strings.help.title
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    @objc func showStats(_ sender: Any?) {
+        let window = stats ?? panel(
+            StatsView(model: learner) { [windows] in windows.show(.study(.study)) },
+            styleMask: [.titled, .closable, .miniaturizable, .resizable]
+        )
+        if stats == nil {
+            window.setContentSize(NSSize(width: 900, height: 780))
+            window.center()
+        }
+        stats = window
+        window.title = learner.strings.stats.title
         window.makeKeyAndOrderFront(nil)
     }
 
