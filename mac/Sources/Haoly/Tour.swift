@@ -110,9 +110,14 @@ final class Tour {
             try await Task.sleep(for: .milliseconds(600))
             // Not `keyWindow`: there is none while another app is in front.
             guard let panel = NSApp.orderedWindows.first(where: { $0 !== window && $0.isVisible }) else { continue }
-            // Tall enough to see all of it without scrolling.
-            if name == "stats" { panel.setContentSize(NSSize(width: 900, height: 1240)) }
+            let style = panel.styleMask
+            if name == "stats" {
+                // Tall enough to see all of it without scrolling. macOS keeps windows with a title bar as small as the screen.
+                panel.styleMask = .borderless
+                panel.setContentSize(NSSize(width: 900, height: 1240))
+            }
             try await save(panel, "\(prefix)-\(name)")
+            panel.styleMask = style
             panel.close()
         }
         learner.resetStudy()
