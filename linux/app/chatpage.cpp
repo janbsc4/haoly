@@ -40,6 +40,7 @@ ChatPage::ChatPage(Core &core, Speech &speech, Navigator &navigator)
     layout->addLayout(header);
 
     m_transcript->setWidgetResizable(true);
+    m_transcript->setFrameShape(QFrame::NoFrame);
     m_transcript->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     layout->addWidget(m_transcript, 1);
 

@@ -1,5 +1,4 @@
 #include <QBoxLayout>
-#include <QFrame>
 #include <QLabel>
 #include <QProgressBar>
 #include <QPushButton>
@@ -58,7 +57,10 @@ void StudyPage::showCard(const QJsonObject &session) {
     const QJsonObject card = m_core.card(session["card"].toString());
     const int index = session["index"].toInt() + 1, total = session["total"].toInt();
 
+    // In line with the card, whose shadow takes some room.
+    const QMargins sides(Look::Sheet::shadow, 0, Look::Sheet::shadow, 0);
     auto *header = new QHBoxLayout;
+    header->setContentsMargins(sides);
     header->addWidget(Look::quiet(Look::label(m_core.text(
         "progressTemplate", {{"index", QString::number(index)}, {"total", QString::number(total)}}
     ))));
@@ -73,24 +75,24 @@ void StudyPage::showCard(const QJsonObject &session) {
     progress->setRange(0, total);
     progress->setValue(index);
     progress->setTextVisible(false);
-    m_layout->addWidget(progress);
+    auto *track = new QHBoxLayout;
+    track->setContentsMargins(sides);
+    track->addWidget(progress);
+    m_layout->addLayout(track);
 
-    auto *frame = new QFrame;
-    frame->setFrameStyle(QFrame::StyledPanel | QFrame::Sunken);
-    frame->setBackgroundRole(QPalette::Base);
-    frame->setForegroundRole(QPalette::Text);
-    frame->setAutoFillBackground(true);
+    auto *sheet = new Look::Sheet(Look::Sheet::Card);
     // Long answers scroll in a small window.
-    QBoxLayout *column = Look::scrollingColumn(frame, 660);
+    QBoxLayout *column = Look::scrollingColumn(sheet, 660);
     column->setContentsMargins(24, 24, 24, 24);
     if (session["isRevealed"].toBool()) {
         showBack(column, card, session);
     } else {
         showFront(column, card, session);
     }
-    m_layout->addWidget(frame, 1);
+    m_layout->addWidget(sheet, 1);
 
     auto *answers = new QHBoxLayout;
+    answers->setContentsMargins(sides);
     if (!session["isRevealed"].toBool()) {
         if (session["offersSkip"].toBool()) {
             answers->addWidget(button(m_core.text("skip"), "3", false, &StudyPage::skipped));
@@ -122,7 +124,7 @@ void StudyPage::showFront(QBoxLayout *column, const QJsonObject &card, const QJs
         const QJsonObject word = card["word"].toObject();
         const bool showsPinyin = session["pinyin"].toBool();
         const qsizetype length = word["hanzi"]["text"].toString().size();
-        column->addWidget(new Hanzi(word, length <= 4 ? 7 : length <= 10 ? 5 : 3.6, showsPinyin, Qt::AlignHCenter));
+        column->addWidget(new Hanzi(word, length <= 4 ? 8 : length <= 10 ? 5.4 : 3.8, showsPinyin, Qt::AlignHCenter));
         if (showsPinyin) addPinyinLine(column, word, 1.7, Qt::AlignCenter);
     } else {
         const QJsonObject meaning = m_core.localized(card["meaning"]).toObject();
@@ -148,7 +150,7 @@ void StudyPage::showBack(QBoxLayout *column, const QJsonObject &card, const QJso
     } else {
         auto *top = new QHBoxLayout;
         const qsizetype length = hanzi.size();
-        auto *characters = new Hanzi(word, length <= 4 ? 5 : length <= 10 ? 3.8 : 3, true);
+        auto *characters = new Hanzi(word, length <= 4 ? 6 : length <= 10 ? 4.4 : 3.2, true);
         // No wider than the word, so that the button stays beside it.
         characters->setMaximumWidth(characters->sizeHint().width());
         top->addWidget(characters, 1000);
@@ -181,13 +183,14 @@ void StudyPage::showBack(QBoxLayout *column, const QJsonObject &card, const QJso
     const auto letters = [](QString text) { return text.removeIf([](QChar c) { return !c.isLetterOrNumber(); }); };
     const QString sentence = letters(example["hanzi"]["text"].toString());
     if (!sentence.isEmpty() && (isConcept || sentence != letters(hanzi))) {
-        auto *line = new QFrame;
-        line->setFrameStyle(QFrame::HLine | QFrame::Sunken);
-        column->addWidget(line);
-        column->addWidget(eyebrow(m_core.text("example")));
-        column->addWidget(new Hanzi(example, 2, true));
-        addPinyinLine(column, example, 1.1, Qt::AlignLeft);
-        column->addWidget(Look::quiet(Look::label(m_core.localized(card["exampleMeaning"]).toObject(), 1.1)));
+        auto *sheet = new Look::Sheet(Look::Sheet::Example);
+        auto *inside = new QVBoxLayout(sheet);
+        inside->setContentsMargins(18, 14, 18, 14);
+        inside->addWidget(eyebrow(m_core.text("example")));
+        inside->addWidget(new Hanzi(example, 2, true));
+        addPinyinLine(inside, example, 1.1, Qt::AlignLeft);
+        inside->addWidget(Look::quiet(Look::label(m_core.localized(card["exampleMeaning"]).toObject(), 1.1)));
+        column->addWidget(sheet);
     }
     column->addStretch(2);
     const QString pack = m_core.localized(m_core.pack(card["packId"].toString())["title"]).toString();

@@ -55,6 +55,7 @@ MainWindow::MainWindow(Core &core, Speech &speech)
     m_sidebar->header()->setStretchLastSection(false);
     m_sidebar->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     m_sidebar->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    m_sidebar->setItemDelegate(new Look::SelectionDelegate(m_sidebar));
     m_sidebar->setAccessibleName(core.both("Secciones", "Sections"));
     for (const Screen &screen : screens) {
         auto *item = new QTreeWidgetItem(m_sidebar, {title(core, screen)});

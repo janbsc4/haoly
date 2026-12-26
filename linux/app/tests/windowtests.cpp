@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalSpy>
@@ -208,6 +209,30 @@ private slots:
             return;
         }
         QFAIL("The meaning is not shown");
+    }
+
+    void aSelectedIconKeepsTheColorOfTheOthers() {
+        QPixmap plain(16, 16), selected(16, 16);
+        plain.fill(Qt::black);
+        selected.fill(Qt::white);
+        QIcon icon(plain);
+        icon.addPixmap(selected, QIcon::Selected);
+        QListWidget list;
+        list.setItemDelegate(new Look::SelectionDelegate(&list));
+        list.addItem(new QListWidgetItem(icon, {}));
+        list.setCurrentRow(0);
+        list.show();
+        QApplication::processEvents();
+        const QRect row = list.visualItemRect(list.item(0));
+        const QImage picture = list.viewport()->grab(row).toImage();
+        int dark = 0, tinted = 0;
+        for (int x = 0; x < picture.width(); ++x) {
+            const QColor color = picture.pixelColor(x, picture.height() / 2);
+            dark += color.lightness() < 20;
+            tinted += color.lightness() >= 20 && color != list.palette().color(QPalette::Base);
+        }
+        QVERIFY2(dark >= 14, "The icon is not drawn as it is elsewhere");
+        QVERIFY2(tinted > 0, "The selected row is not marked");
     }
 
     void theLanguageIsChosenInTheSettings() {

@@ -18,6 +18,10 @@ PacksPage::PacksPage(Core &core, Navigator &navigator)
     m_list->setMovement(QListView::Static);
     m_list->setResizeMode(QListView::Adjust);
     m_list->setWordWrap(true);
+    m_list->setItemDelegate(new Look::SelectionDelegate(m_list));
+    // The envelopes lie on the window.
+    m_list->setFrameShape(QFrame::NoFrame);
+    m_list->viewport()->setAutoFillBackground(false);
     m_list->setSpacing(8);
     m_list->setIconSize(QSize(envelopeWidth, envelopeWidth * 214 / 132));
     m_list->setGridSize(QSize(168, envelopeWidth * 214 / 132 + 4 * fontMetrics().height()));

@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QStyleHints>
 #include <QTemporaryDir>
 #include <QTranslator>
 #include <QtVersionChecks>
@@ -42,6 +43,9 @@ int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
     QApplication::setApplicationDisplayName("Haoly");
     QApplication::setDesktopFileName("app.haoly.Haoly");
+    Look::useAccent();
+    // Once the desktop's new palette is in place.
+    QObject::connect(QApplication::styleHints(), &QStyleHints::colorSchemeChanged, &app, &Look::useAccent, Qt::QueuedConnection);
     const QString share = QApplication::applicationDirPath() + "/../share/haoly";
     QApplication::setWindowIcon(QIcon::fromTheme("app.haoly.Haoly", QIcon(share + "/haoly.png")));
 
