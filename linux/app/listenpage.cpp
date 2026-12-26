@@ -84,6 +84,14 @@ void ListenPage::keyPressEvent(QKeyEvent *event) {
     }
 }
 
+void ListenPage::changeEvent(QEvent *event) {
+    QWidget::changeEvent(event);
+    // The tones are drawn in the color of the text.
+    if (event->type() == QEvent::PaletteChange && isVisible()) {
+        QMetaObject::invokeMethod(this, &ListenPage::render, Qt::QueuedConnection);
+    }
+}
+
 void ListenPage::render() {
     setUpdatesEnabled(false);
     Look::clear(m_body);

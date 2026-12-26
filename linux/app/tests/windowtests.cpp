@@ -235,6 +235,29 @@ private slots:
         QVERIFY2(tinted > 0, "The selected row is not marked");
     }
 
+    void textCanStillBeReadWhenTheDesktopTurnsDark() {
+        QWidget window;
+        QLabel *quiet = Look::quiet(Look::label("quiet"));
+        QLabel *wrong = Look::colored(Look::quiet(Look::label("wrong")), Look::Wrong);
+        quiet->setParent(&window);
+        wrong->setParent(&window);
+        window.show();
+        QApplication::processEvents();
+        const auto lightness = [](const QLabel *label) {
+            return label->palette().color(QPalette::WindowText).lightness();
+        };
+        const QPalette before = QApplication::palette();
+        QVERIFY(lightness(quiet) < 100 && lightness(wrong) < 100);
+        QApplication::setPalette(QPalette(QColor("#202326"), QColor("#202326")));
+        QApplication::processEvents();
+        const int quietInTheDark = lightness(quiet), wrongInTheDark = lightness(wrong);
+        const QColor mark = wrong->palette().color(QPalette::WindowText);
+        const QColor expected = Look::color(Look::Wrong, QApplication::palette());
+        QApplication::setPalette(before);
+        QVERIFY2(quietInTheDark > 150 && wrongInTheDark > 150, "The text is as dark as what is behind it");
+        QCOMPARE(mark, expected);
+    }
+
     void theLanguageIsChosenInTheSettings() {
         QSignalSpy chosen(m_window.get(), &MainWindow::languageChosen);
         QTimer::singleShot(0, this, [] {

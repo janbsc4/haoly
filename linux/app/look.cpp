@@ -10,6 +10,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSvgRenderer>
+#include <functional>
 
 static bool isDark(const QPalette &palette) { return palette.color(QPalette::Base).lightness() < 128; }
 
@@ -81,20 +82,51 @@ QLabel *Look::label(const QString &text, qreal scale, QFont::Weight weight) {
     return label;
 }
 
-static QLabel *recolored(QLabel *label, const QColor &color) {
-    QPalette palette = label->palette();
-    palette.setColor(QPalette::WindowText, color);
-    label->setPalette(palette);
-    // On a card, labels take the role of its text otherwise.
-    label->setForegroundRole(QPalette::WindowText);
+// Keeps a label in a color that depends on the desktop's palette, also when that turns dark.
+class Tint : public QObject {
+public:
+    using Choice = std::function<QColor(const QPalette &)>;
+
+    Tint(QLabel *label, Choice choice) : QObject(label), m_label(label), m_choice(std::move(choice)) {
+        setObjectName("tint");
+        label->installEventFilter(this);
+        // On a card, labels take the role of its text otherwise.
+        label->setForegroundRole(QPalette::WindowText);
+        apply();
+    }
+
+    bool eventFilter(QObject *, QEvent *event) override {
+        if (event->type() == QEvent::PaletteChange) apply();
+        return false;
+    }
+
+private:
+    void apply() {
+        QPalette palette = m_label->palette();
+        const QColor color = m_choice(QApplication::palette());
+        // Setting it is a change of palette as well.
+        if (palette.color(QPalette::WindowText) == color) return;
+        palette.setColor(QPalette::WindowText, color);
+        m_label->setPalette(palette);
+    }
+
+    QLabel *m_label;
+    Choice m_choice;
+};
+
+static QLabel *recolored(QLabel *label, Tint::Choice choice) {
+    delete label->findChild<QObject *>("tint", Qt::FindDirectChildrenOnly);
+    new Tint(label, std::move(choice));
     return label;
 }
 
 QLabel *Look::quiet(QLabel *label) {
     // Placeholders are paler than that, too pale for something worth reading.
-    QColor color = QApplication::palette().color(QPalette::Text);
-    color.setAlphaF(0.7f);
-    return recolored(label, color);
+    return recolored(label, [](const QPalette &palette) {
+        QColor color = palette.color(QPalette::Text);
+        color.setAlphaF(0.7f);
+        return color;
+    });
 }
 
 QLabel *Look::centered(QLabel *label) {
@@ -103,7 +135,7 @@ QLabel *Look::centered(QLabel *label) {
 }
 
 QLabel *Look::colored(QLabel *label, Color color) {
-    return recolored(label, Look::color(color, QApplication::palette()));
+    return recolored(label, [color](const QPalette &palette) { return Look::color(color, palette); });
 }
 
 QLabel *Look::label(const QJsonObject &styled, qreal scale, QFont::Weight weight) {

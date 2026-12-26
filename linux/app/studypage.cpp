@@ -28,6 +28,8 @@ void StudyPage::refresh() {
     QJsonObject shown = m_core.session();
     shown["pinyin"] = property("showsPinyin").toBool();
     shown["muted"] = m_speech.isMuted();
+    // Pictures and names are drawn for light or dark paper.
+    shown["paper"] = palette().color(QPalette::Base).name();
     shown["failed"] = m_core.state()["savingFailed"];
     if (shown["card"].isNull() || shown["card"].isUndefined()) {
         shown["filter"] = m_core.state()["query"].toString() + m_core.state()["topic"].toString()

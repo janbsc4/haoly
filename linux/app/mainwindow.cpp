@@ -324,6 +324,8 @@ void MainWindow::refresh() {
 
 void MainWindow::changeEvent(QEvent *event) {
     QMainWindow::changeEvent(event);
+    // Later, because Qt is still telling every widget.
+    if (event->type() == QEvent::PaletteChange) QMetaObject::invokeMethod(this, &MainWindow::refresh, Qt::QueuedConnection);
     // Another device may have been used in the meantime.
     if (event->type() == QEvent::ActivationChange && isActiveWindow()) m_core.act("refresh");
 }
