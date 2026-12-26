@@ -14,6 +14,7 @@ import {
   waitForPendingWrites,
   writeBatch,
   type Firestore,
+  type WriteBatch,
   type DocumentSnapshot,
   type QuerySnapshot,
   type Unsubscribe,
@@ -427,20 +428,31 @@ export async function documentsIfKnown(read: Promise<QuerySnapshot>): Promise<Qu
   }
 }
 
+/** The most writes that Firestore takes in one batch. */
+const BATCH_LIMIT = 500;
+
+/** Writes any number of items. If a batch fails, those before it stay, so sending all again must be harmless. */
+async function commitInBatches<T>(
+  db: Firestore,
+  items: readonly T[],
+  write: (batch: WriteBatch, item: T) => void,
+): Promise<void> {
+  for (let index = 0; index < items.length; index += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    for (const item of items.slice(index, index + BATCH_LIMIT)) write(batch, item);
+    await batch.commit();
+  }
+}
+
 async function deleteStudyEntries(db: Firestore, uid: string): Promise<void> {
   const [progress, favorites, studyDays] = await Promise.all([
     getDocs(progressCollection(db, uid)),
     getDocs(favoritesCollection(db, uid)),
     documentsIfKnown(getDocs(studyDaysCollection(db, uid))),
   ]);
-  const documents = [...progress.docs, ...favorites.docs, ...studyDays];
-  for (let index = 0; index < documents.length; index += 500) {
-    const batch = writeBatch(db);
-    for (const document of documents.slice(index, index + 500)) {
-      batch.delete(document.ref);
-    }
-    await batch.commit();
-  }
+  await commitInBatches(db, [...progress.docs, ...favorites.docs, ...studyDays], (batch, document) => {
+    batch.delete(document.ref);
+  });
 }
 
 export async function resetCloudStudyState(
@@ -492,13 +504,9 @@ export async function writeCloudProgressBatch(
   if (!db) throw new Error("Firebase no está configurado.");
   const entries = Object.values(progress);
   if (entries.length === 0) return;
-  if (entries.length > 500) throw new Error("La sincronización supera el límite del lote.");
-
-  const batch = writeBatch(db);
-  for (const entry of entries) {
+  await commitInBatches(db, entries, (batch, entry) => {
     batch.set(progressDoc(db, uid, entry), firestoreData(entry));
-  }
-  await batch.commit();
+  });
   await waitForPendingWrites(db);
 }
 
@@ -510,26 +518,17 @@ export async function writeCloudFavoritesBatch(
   if (!db) throw new Error("Firebase no está configurado.");
   const entries = Object.values(favorites);
   if (entries.length === 0) return;
-  if (entries.length > 500) throw new Error("La sincronización supera el límite del lote.");
-
-  const batch = writeBatch(db);
-  for (const entry of entries) {
+  await commitInBatches(db, entries, (batch, entry) => {
     batch.set(favoriteDoc(db, uid, entry), favoriteFirestoreData(entry));
-  }
-  await batch.commit();
+  });
   await waitForPendingWrites(db);
 }
 
 export async function writeCloudStudyDaysBatch(uid: string, days: StudyDayMap): Promise<void> {
   const db = firestore();
   if (!db) throw new Error("Firebase no está configurado.");
-  const entries = Object.entries(days);
-  for (let index = 0; index < entries.length; index += 500) {
-    const batch = writeBatch(db);
-    for (const [key, entry] of entries.slice(index, index + 500)) {
-      batch.set(doc(studyDaysCollection(db, uid), key), studyDayFirestoreData(entry));
-    }
-    await batch.commit();
-  }
+  await commitInBatches(db, Object.entries(days), (batch, [key, entry]) => {
+    batch.set(doc(studyDaysCollection(db, uid), key), studyDayFirestoreData(entry));
+  });
   await waitForPendingWrites(db);
 }
