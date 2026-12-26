@@ -25,7 +25,7 @@ import FoundationNetworking
     /// Whether the learner is being asked to sign in.
     public var isSigningIn = false
 
-    @ObservationIgnored public let client: AccountClient?
+    @ObservationIgnored let client: AccountClient?
     @ObservationIgnored private let learner: LearnerModel
     @ObservationIgnored private let backend: Backend?
     @ObservationIgnored private let transport: Transport

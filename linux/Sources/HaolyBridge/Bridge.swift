@@ -40,7 +40,13 @@ final class Bridge {
             learner: learner, backend: backend,
             place: .init(directory: directory, secrets: HostSecrets(host: host))
         )
-        chat = ChatModel(learner: learner, account: account, backend: backend, directory: directory, onChange: host.changed)
+        let guestFile = directory.appending(path: "chat-guest.json")
+        chat = ChatModel(
+            learner: learner, account: account, backend: backend, directory: directory,
+            guest: (try? Data(contentsOf: guestFile)).flatMap { try? JSONDecoder().decode(ChatGuest.self, from: $0) }
+                ?? ChatGuest(),
+            saveGuest: { try? JSONEncoder().encode($0).write(to: guestFile, options: .atomic) }
+        )
         session.onForgetUndo = { [history] in history.clear() }
         follow()
 
@@ -57,6 +63,7 @@ final class Bridge {
     private func follow() {
         withObservationTracking {
             _ = (account.account, account.mustSignInAgain, account.engine?.status, learner.savingFailed)
+            _ = (chat.session, chat.isBusy, chat.failure, chat.remaining)
         } onChange: { [weak self] in
             // This comes just before the change.
             Task { @MainActor [weak self] in
@@ -92,9 +99,7 @@ final class Bridge {
     func call(_ command: String, _ arguments: Arguments) throws -> any Encodable {
         switch command {
         case "state": break
-        case "locale":
-            learner.locale = try arguments.value(arguments.locale)
-            chat.open()
+        case "locale": learner.locale = try arguments.value(arguments.locale)
         case "view": session.show(try arguments.value(arguments.view))
         case "filter":
             session.apply(CardFilter(
@@ -147,21 +152,40 @@ final class Bridge {
             drill.next()
             return DrillShown(drill, learner.locale)
 
-        case "chat": return chat.shown
+        case "chat": return ChatShown(chat, learner)
         case "chat.topic":
             chat.topic = arguments.topic ?? ""
-            return chat.shown
+            return ChatShown(chat, learner)
         case "chat.clear":
             chat.startOver()
-            return chat.shown
+            return ChatShown(chat, learner)
         case "quit": learner.finishSaving()
         default: throw Failure.unknownCommand(command)
         }
         return StateShown(self)
     }
 
-    /// Commands that wait for a server. True means it did what was asked.
-    func request(_ command: String, _ arguments: Arguments) async throws -> Bool {
+    struct Reply: Encodable {
+        /// Whether it did what was asked.
+        var done = true
+        /// What to tell the learner, and the kind of failure for those who treat some apart.
+        var problem, failure: String?
+        /// How to read aloud what Léi has just said.
+        var pinyin: String?
+
+        init(done: Bool = true) { self.done = done }
+
+        init(_ outcome: ChatModel.Outcome) {
+            switch outcome {
+            case .answered(let reply): pinyin = reply.line?.pinyin
+            case .unanswered: done = false
+            case .abandoned: break
+            }
+        }
+    }
+
+    /// Commands that wait for a server.
+    func request(_ command: String, _ arguments: Arguments) async throws -> Reply {
         switch command {
         case "signIn":
             let (email, password) = try (arguments.text(\.email), arguments.text(\.password))
@@ -171,7 +195,7 @@ final class Bridge {
             try await account.createAccount(email: email, password: password)
         case "resetPassword": try await account.sendPasswordReset(email: arguments.text(\.email))
         case "sendVerification": try await account.sendVerification()
-        case "signOut": return await account.signOut(discarding: arguments.discarding ?? false)
+        case "signOut": return Reply(done: await account.signOut(discarding: arguments.discarding ?? false))
         case "changePassword":
             try await account.changePassword(current: arguments.text(\.password), new: arguments.text(\.new))
         case "addPassword": try await account.addPassword(arguments.text(\.new))
@@ -181,12 +205,13 @@ final class Bridge {
         case "confirm": try await account.confirmIdentity(password: arguments.text(\.password))
         case "startOver": try await account.startOver()
         case "deleteAccount": try await account.deleteAccount()
-        case "chat.start": return await chat.start()
-        case "chat.send": return await chat.send(try arguments.text(\.message))
+        case "chat.start": return Reply(await chat.start())
+        case "chat.send": 
+            chat.draft = try arguments.text(\.message)
+            return Reply(await chat.sendDraft())
         default: throw Failure.unknownCommand(command)
         }
-        chat.open()
-        return true
+        return Reply()
     }
 
     private func googleToken(_ arguments: Arguments) async throws -> String {
@@ -211,16 +236,12 @@ final class Bridge {
     }
 
     fileprivate func request(_ id: Int32, _ command: String, json: String) {
-        struct Reply: Encodable {
-            var done = false
-            /// What to tell the learner, and the kind of failure for those who treat some apart.
-            var problem, failure: String?
-        }
         Task {
-            var reply = Reply()
+            var reply: Reply
             do {
-                reply.done = try await request(command, Self.arguments(json))
+                reply = try await request(command, Self.arguments(json))
             } catch {
+                reply = Reply(done: false)
                 reply.problem = learner.strings.account.message(error)
                 reply.failure = (error as? AccountError).map { "\($0)" } ?? "generic"
             }

@@ -149,3 +149,52 @@ struct StatsShown: Encodable {
         var days: Stats.Range { Stats.Range.allCases[Self.allCases.firstIndex(of: self)!] }
     }
 }
+
+struct ChatShown: Encodable {
+    struct Turn: Encodable {
+        /// Nil when the learner only asked to start.
+        var user: String?
+        var explanation: String?
+        var line: ChatReply.Line?
+        /// One reading per character of `line`, or nil when the two do not line up.
+        var readings: [String]?
+        var level: String?
+        /// Why the learner's sentence sounds as natural as it does.
+        var assessment: String?
+    }
+
+    /// A new one means another learner or language.
+    let conversation: String
+    let isAvailable, isGuest, isBusy, isOutOfMessages: Bool
+    let topic: String
+    let topics: [String]
+    let turns: [Turn]
+    let pending, failure: String?
+    let needsVerification, needsSignIn: Bool
+    let remaining: Int?
+    let practiced: [String]
+
+    init(_ chat: ChatModel, _ learner: LearnerModel) {
+        let copy = learner.strings.chat
+        conversation = chat.conversation
+        (isAvailable, isGuest, isBusy) = (chat.isAvailable, chat.isGuest, chat.isBusy)
+        (isOutOfMessages, remaining) = (chat.isOutOfMessages, chat.remaining)
+        (topic, topics) = (chat.topic, chat.topics.map(\.id))
+        turns = chat.session.turns.map { turn in
+            var shown = Turn(user: chat.isShown(turn) ? turn.user : nil)
+            switch turn.reply {
+            case .explanation(let text): shown.explanation = text
+            case .conversation(let line):
+                shown.line = line
+                shown.readings = chat.pinyin.text(line.chinese, line.pinyin).readings
+                shown.level = line.naturalness?.level.rawValue
+                shown.assessment = line.naturalness.map(copy.explanation)
+            }
+            return shown
+        }
+        (pending, failure) = (chat.pending, chat.failure.map(copy.message))
+        needsVerification = chat.failure == .emailUnverified
+        needsSignIn = chat.failure == .signedOut || chat.isOutOfMessages
+        practiced = chat.practicedCards.map(\.id)
+    }
+}

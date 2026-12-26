@@ -165,7 +165,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             let view = switch screen {
             case .packs: hosting(PacksView(model: model))
             case .listen: hosting(ListenView(app: model))
-            default: hosting(ChatView(model: windows.chat, study: model))
+            default: hosting(ChatView(model: windows.chat, study: model, account: account))
             }
             content.show(view)
             window?.makeFirstResponder(view)

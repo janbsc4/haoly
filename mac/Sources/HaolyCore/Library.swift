@@ -2,6 +2,9 @@ import Foundation
 
 public enum AppLocale: String, CaseIterable, Codable, Sendable {
     case es, en
+
+    /// Copy that the web app does not have.
+    public func text(_ es: String, _ en: String) -> String { self == .es ? es : en }
 }
 
 public struct Localized<Value: Decodable & Sendable>: Decodable, Sendable {

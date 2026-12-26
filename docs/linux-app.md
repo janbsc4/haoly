@@ -5,7 +5,7 @@ A native app for x86-64 desktops, in one AppImage. It has the web app's study qu
 ## How it is put together
 
 * `mac/Sources/HaolyCore/` is the Mac app's core, used as it is: `linux/Sources/HaolyCore` is a link to it, and so are its tests. A change to the study rules is made on the web and in that core, not a third time (ADR 0008).
-* `linux/Sources/HaolyBridge/` keeps the learner's session on top of the core and offers it to C++ as four functions that exchange JSON (`linux/app/haoly.h`). `Bridge.swift` lists the commands.
+* `linux/Sources/HaolyBridge/` offers the core's models (the learner, their session, account and chat) to C++ as four functions that exchange JSON (`linux/app/haoly.h`). `Bridge.swift` lists the commands. It adds only the undo history, which macOS keeps by itself.
 * `linux/app/` is the interface, in C++ with Qt 6 Widgets. `Core` runs the commands and looks up the copy; each page draws itself from the state it gets back.
 * `scripts/build_mac_data.mjs` exports the cards, copy and pictures for both apps. An installed app downloads newer cards from `/mac-app/` as the Mac app does, and uses them from its next launch.
 

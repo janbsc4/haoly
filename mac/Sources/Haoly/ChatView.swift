@@ -6,11 +6,14 @@ struct ChatView: View {
     @Bindable var model: ChatModel
     /// The window it is in.
     let study: StudyModel
+    let account: AccountModel
+    @AppStorage("chatAutoplay") private var autoplays = false
     @FocusState private var isWriting: Bool
     @ViewState private var isClearing = false
     @ViewState private var note: String?
 
-    private var copy: ChatStrings { model.learner.strings.chat }
+    private var learner: Learner { study.learner }
+    private var copy: ChatStrings { learner.strings.chat }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,12 +26,16 @@ struct ChatView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear {
-            model.open()
-            isWriting = true
+        .onAppear { isWriting = true }
+    }
+
+    /// The reply still arrives, and is read aloud, after the learner has left this screen.
+    private func send(_ message: @escaping () async -> ChatModel.Outcome) {
+        Task { [learner] in
+            guard case .answered(let reply) = await message(), let line = reply.line,
+                  UserDefaults.standard.bool(forKey: "chatAutoplay") else { return }
+            learner.speak(line.chinese)
         }
-        .onChange(of: model.learner.locale) { model.open() }
-        .onChange(of: model.learner.uid) { model.open() }
     }
 
     // MARK: Header
@@ -47,7 +54,7 @@ struct ChatView: View {
                     .foregroundStyle(Color.muted)
             }
             Menu {
-                Toggle(copy.autoplay, isOn: $model.autoplays)
+                Toggle(copy.autoplay, isOn: $autoplays)
                 let practiced = model.practicedCards
                 if !practiced.isEmpty {
                     Menu(copy.recap) {
@@ -71,7 +78,7 @@ struct ChatView: View {
         .padding(.horizontal, 28)
         .padding(.vertical, 12)
         .confirmationDialog(
-            model.learner.locale.text("¿Borrar esta conversación?", "Delete this conversation?"), isPresented: $isClearing
+            learner.locale.text("¿Borrar esta conversación?", "Delete this conversation?"), isPresented: $isClearing
         ) {
             Button(copy.clear, role: .destructive) { model.startOver() }
             Button(copy.cancel, role: .cancel) {}
@@ -89,7 +96,7 @@ struct ChatView: View {
             LazyVStack(spacing: 20) {
                 if model.session.turns.isEmpty { welcome }
                 ForEach(Array(model.session.turns.enumerated()), id: \.offset) { _, turn in
-                    TurnView(turn: turn, showsUser: model.isShown(turn), model: model, copy: copy)
+                    TurnView(turn: turn, showsUser: model.isShown(turn), model: model, learner: learner, copy: copy)
                 }
                 if let pending = model.pending { UserBubble(text: pending) }
                 if model.isBusy {
@@ -103,7 +110,7 @@ struct ChatView: View {
                 if let failure = model.failure { problem(failure) }
                 if model.isOutOfMessages {
                     message(model.failure == .guestExhausted ? nil : copy.guestExhausted) {
-                        Button(copy.signIn) { model.account.isSigningIn = true }.buttonStyle(.borderedProminent)
+                        Button(copy.signIn) { account.isSigningIn = true }.buttonStyle(.borderedProminent)
                     }
                 }
             }
@@ -125,14 +132,14 @@ struct ChatView: View {
                 ForEach(model.topics) { Text($0.label).tag($0.id) }
             }
             .fixedSize()
-            Button { model.start() } label: { Text(copy.start).frame(minWidth: 200) }
+            Button { send(model.start) } label: { Text(copy.start).frame(minWidth: 200) }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.extraLarge)
                 .disabled(model.isBusy || model.isOutOfMessages)
             VStack(spacing: 8) {
                 if model.isGuest { Text(copy.guestIntro) }
-                if model.learner.state.progress.isEmpty { Text(copy.emptyProgress) }
-                Text(model.learner.locale.text(
+                if learner.state.progress.isEmpty { Text(copy.emptyProgress) }
+                Text(learner.locale.text(
                     "Tus mensajes y el material de aprendizaje seleccionado se envían a nuestro proveedor de IA. El historial se guarda en este Mac. La IA puede equivocarse; el chat no cambia el progreso de tus tarjetas.",
                     "Your messages and selected learning material are sent to our AI provider. History stays on this Mac. AI corrections can be wrong; chat does not change your card progress."
                 ))
@@ -152,7 +159,7 @@ struct ChatView: View {
                 Button(copy.resendVerification) {
                     Task {
                         do {
-                            try await model.account.sendVerification()
+                            try await account.sendVerification()
                             note = copy.verificationSent
                         } catch {
                             note = copy.verificationFailed
@@ -161,7 +168,7 @@ struct ChatView: View {
                 }
                 if let note { Text(note) }
             case .signedOut:
-                Button(copy.signIn) { model.account.isSigningIn = true }
+                Button(copy.signIn) { account.isSigningIn = true }
             default: EmptyView()
             }
         }
@@ -189,12 +196,12 @@ struct ChatView: View {
                 .lineLimit(1...5)
                 .focused($isWriting)
                 .onSubmit {
-                    model.sendDraft()
+                    send(model.sendDraft)
                     isWriting = true
                 }
                 .accessibilityLabel(copy.input)
                 .padding(.vertical, 5)
-            Button { model.sendDraft() } label: {
+            Button { send(model.sendDraft) } label: {
                 Image(systemName: "arrow.up")
                     .font(.headline)
                     .foregroundStyle(Color.surface)
@@ -251,6 +258,7 @@ private struct TurnView: View {
     let turn: ChatSession.Turn
     let showsUser: Bool
     let model: ChatModel
+    let learner: Learner
     let copy: ChatStrings
 
     @ViewState private var showsPinyin = false
@@ -285,8 +293,8 @@ private struct TurnView: View {
         ChineseLine(text: model.pinyin.text(line.chinese, line.pinyin), showsPinyin: showsPinyin)
             .draggable(line.chinese)
             .contextMenu {
-                Button(copy.listen) { model.learner.speak(line.chinese) }.disabled(model.learner.isMuted)
-                Button(model.learner.locale.text("Copiar", "Copy")) {
+                Button(copy.listen) { learner.speak(line.chinese) }.disabled(learner.isMuted)
+                Button(learner.locale.text("Copiar", "Copy")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(line.chinese, forType: .string)
                 }
@@ -298,9 +306,9 @@ private struct TurnView: View {
             }
         }
         HStack(spacing: 8) {
-            Button { model.learner.speak(line.chinese) } label: { Image(systemName: "speaker.wave.2.fill") }
-                .disabled(model.learner.isMuted)
-                .help(model.learner.isMuted ? copy.speechMuted : copy.listen)
+            Button { learner.speak(line.chinese) } label: { Image(systemName: "speaker.wave.2.fill") }
+                .disabled(learner.isMuted)
+                .help(learner.isMuted ? copy.speechMuted : copy.listen)
                 .accessibilityLabel(copy.listen)
             Button("Pinyin") { showsPinyin.toggle() }.help(showsPinyin ? copy.hidePinyin : copy.showPinyin)
             Button(copy.meaning) { aid = aid == .meaning ? nil : .meaning }

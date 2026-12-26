@@ -167,3 +167,79 @@ private func newDirectory() -> URL {
         #expect(form.contains("code=4/a%2Bb") && form.contains("code_verifier=v") && form.contains("client_id=client.apps"))
     }
 }
+
+/// Léi's server, which can be kept waiting.
+private actor FakeLei {
+    static let url = URL(string: "https://lei.example/conversation")!
+    private var isHeld = false
+    private var waiting: CheckedContinuation<Void, Never>?
+    private var answer = Answer(status: 200, body: Data(
+        #"{"reply":{"chinese":"你好！","pinyin":"nǐ hǎo!","meaning":"","feedback":"","hint":"","practicedCardIds":[]},"remaining":2}"#.utf8
+    ))
+
+    nonisolated var transport: Transport { Transport { _ in await self.reply() } }
+
+    func fail() { answer = Answer(status: 503, body: Data()) }
+    func hold() { isHeld = true }
+    func release() {
+        isHeld = false
+        waiting?.resume()
+        waiting = nil
+    }
+
+    private func reply() async -> Answer {
+        if isHeld { await withCheckedContinuation { waiting = $0 } }
+        return answer
+    }
+}
+
+@MainActor struct ChatModelTests {
+    private let lei = FakeLei()
+    private let directory = newDirectory()
+
+    private func makeChat(_ learner: LearnerModel, saveGuest: @escaping (ChatGuest) -> Void = { _ in }) throws -> ChatModel {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let backend = Backend(apiKey: "key", projectId: "project", chatURL: FakeLei.url)
+        return ChatModel(
+            learner: learner, account: AccountModel(learner: learner, backend: nil, place: nil), backend: backend,
+            transport: lei.transport, directory: directory, guest: ChatGuest(), saveGuest: saveGuest
+        )
+    }
+
+    @Test func aReplyIsKeptAndCounted() async throws {
+        let learner = try makeLearner(in: directory)
+        var saved: ChatGuest?
+        let chat = try makeChat(learner) { saved = $0 }
+        #expect(!chat.showsComposer)
+        guard case .answered(let reply) = await chat.start() else { Issue.record("Léi did not answer"); return }
+        #expect(reply.line?.pinyin == "nǐ hǎo!" && chat.showsComposer && !chat.isShown(chat.session.turns[0]))
+        #expect(chat.remaining == 2 && saved?.used == 1)
+        #expect(try makeChat(learner).session == chat.session)
+    }
+
+    @Test func aMessageWithoutAnAnswerCanBeSentAgain() async throws {
+        let chat = try makeChat(makeLearner(in: directory))
+        await lei.fail()
+        chat.ask(about: "你好")
+        let question = chat.draft
+        #expect(await chat.sendDraft() == .unanswered)
+        #expect(chat.draft == question && chat.failure == .unavailable && chat.session.turns.isEmpty && !chat.isBusy)
+    }
+
+    @Test func aReplyNeverReachesAnotherConversation() async throws {
+        let learner = try makeLearner(in: directory)
+        let chat = try makeChat(learner)
+        await lei.hold()
+        chat.draft = "你好"
+        let sending = Task { await chat.sendDraft() }
+        while chat.pending == nil { await Task.yield() }
+        chat.draft = "half a message"
+        learner.locale = .es
+        #expect(chat.pending == nil && chat.draft.isEmpty)
+        // The request may not have reached the server yet.
+        try await Task.sleep(for: .milliseconds(50))
+        await lei.release()
+        #expect(await sending.value == .abandoned)
+        #expect(chat.session.turns.isEmpty && !chat.isBusy)
+    }
+}

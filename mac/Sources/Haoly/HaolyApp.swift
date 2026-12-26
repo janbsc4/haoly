@@ -185,7 +185,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func makeWindows() -> Windows {
         Windows(learner: learner, account: account, remembers: directory != nil) { [learner, account, directory, tour] in
             let folder = tour == nil ? directory : Tour.folder
-            return ChatModel(learner: learner, account: account, backend: Content.backend, directory: folder)
+            return ChatModel(
+                learner: learner.study, account: account, backend: Content.backend, directory: folder,
+                guest: .saved, saveGuest: { $0.save() }
+            )
         }
     }
 
@@ -198,5 +201,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         window.backgroundColor = Theme.paper
         window.center()
         return window
+    }
+}
+
+/// A guest of Léi's on this Mac.
+extension ChatGuest {
+    fileprivate static var saved: ChatGuest {
+        let defaults = UserDefaults.standard
+        return ChatGuest(
+            id: defaults.string(forKey: "chatGuest").flatMap(UUID.init) ?? UUID(), used: defaults.integer(forKey: "chatGuestUsed")
+        )
+    }
+
+    fileprivate func save() {
+        UserDefaults.standard.set(id.uuidString, forKey: "chatGuest")
+        UserDefaults.standard.set(used, forKey: "chatGuestUsed")
     }
 }

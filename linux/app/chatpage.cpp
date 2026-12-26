@@ -67,8 +67,9 @@ ChatPage::ChatPage(Core &core, Speech &speech, Navigator &navigator)
 void ChatPage::send(const char *command, const QString &message) {
     m_core.request(command, {{"message", message}}, this, [this, message](const QJsonObject &reply) {
         if (reply["done"].toBool()) {
-            const QJsonObject line = m_chat["turns"].toArray().last()["line"].toObject();
-            if (QSettings().value("chatAutoplay").toBool() && !line.isEmpty()) m_speech.say(line["pinyin"].toString());
+            // Not from m_chat, which stays behind while another page is showing.
+            const QString pinyin = reply["pinyin"].toString();
+            if (QSettings().value("chatAutoplay").toBool() && !pinyin.isEmpty()) m_speech.say(pinyin);
         } else if (m_draft->text().isEmpty()) {
             // They get their message back.
             m_draft->setText(message);
@@ -78,6 +79,7 @@ void ChatPage::send(const char *command, const QString &message) {
 }
 
 void ChatPage::ask(const QString &word) {
+    refresh();
     m_isAsking = true;
     const QString question = m_core.both("¿Cómo se usa «%1»?", "How do I use “%1”?").arg(word);
     m_draft->setText(m_draft->text().isEmpty() ? question : m_draft->text() + ' ' + word);
@@ -87,6 +89,11 @@ void ChatPage::ask(const QString &word) {
 
 void ChatPage::refresh() {
     const QJsonObject chat = m_core.ask("chat");
+    if (!m_chat.isEmpty() && chat["conversation"] != m_chat["conversation"]) {
+        // What someone else was writing.
+        m_draft->clear();
+        m_isAsking = false;
+    }
     const bool hasTurns = !chat["turns"].toArray().isEmpty();
     m_composer->setVisible(chat["isAvailable"].toBool() && (hasTurns || m_isAsking));
     m_composer->setEnabled(!chat["isOutOfMessages"].toBool());

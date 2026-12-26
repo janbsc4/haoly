@@ -101,7 +101,7 @@ public struct ChatSession: Codable, Equatable, Sendable {
 
 extension ChatSession {
     /// The file of one learner's conversation; `uid` is nil for a guest.
-    public static func file(of uid: String?, locale: AppLocale, in directory: URL) -> URL {
+    static func file(of uid: String?, locale: AppLocale, in directory: URL) -> URL {
         directory.appending(path: "\(prefix(uid))\(locale.rawValue).json")
     }
 

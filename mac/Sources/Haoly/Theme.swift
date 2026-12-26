@@ -81,11 +81,6 @@ func hosting(_ screen: some View) -> NSView {
     return view
 }
 
-extension AppLocale {
-    /// Copy that only the Mac app has.
-    func text(_ es: String, _ en: String) -> String { self == .es ? es : en }
-}
-
 extension StyledText {
     /// The text ready to draw, with proper names in lilac.
     func attributed(

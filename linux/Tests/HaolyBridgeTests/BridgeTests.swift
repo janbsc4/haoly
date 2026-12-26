@@ -87,6 +87,14 @@ private let resources = URL(filePath: #filePath)
         #expect(drill.score + drill.missed.count == drill.total)
     }
 
+    @Test func aReplyBringsWhatToReadAloud() throws {
+        let line = #"{"chinese":"你好！","pinyin":"nǐ hǎo!","meaning":"","feedback":"","hint":"","practicedCardIds":[]}"#
+        let reply = try JSONDecoder().decode(ChatReply.self, from: Data(line.utf8))
+        #expect(Bridge.Reply(.answered(reply)).pinyin == "nǐ hǎo!")
+        #expect(Bridge.Reply(.abandoned).done && Bridge.Reply(.abandoned).pinyin == nil)
+        #expect(!Bridge.Reply(.unanswered).done)
+    }
+
     @Test func unknownCommandsAreRefused() throws {
         let bridge = try bridge()
         #expect(throws: Bridge.Failure.self) { try bridge.call("nonsense", .init()) }
