@@ -29,6 +29,30 @@ private struct WebRules: Decodable {
         let mastered, favorite: [String]
         let suggestsPack: Bool
     }
+    struct Walk: Decodable {
+        struct Tally: Decodable { let primary, secondary, skipped, reviewed: Int }
+        struct Card: Decodable, Equatable {
+            let key: String
+            let isReview, isMastered, offersMissed, offersSkip: Bool
+            let primary: String
+        }
+        struct Step: Decodable {
+            let action: String
+            let index: Int
+            let revealed, completed: Bool
+            let tally: Tally
+            let card: Card?
+        }
+        struct Answer: Decodable { let key: String, status: ProgressStatus, lapses, streak: Int }
+
+        let random: [Double]
+        let view: StudyView
+        let state: LearnerState
+        let now: Int
+        let steps: [Step]
+        let queue: [String]
+        let answers: [Answer]
+    }
     struct Filters: Decodable {
         let query, topic, type: String
 
@@ -62,6 +86,7 @@ private struct WebRules: Decodable {
     let requeues: [Requeue]
     let reshuffles: [Reshuffle]
     let sessions: [Session]
+    let walks: [Walk]
     let drills: [Drill]
     let thresholds: [Threshold]
     let searches: [Search]
@@ -168,6 +193,59 @@ struct StudyRulesTests {
             #expect(StudyRules.packOpeningThresholdReached(
                 units, openPackIds: Set(expected.openPackIds), progress: expected.progress
             ) == expected.suggestsPack)
+        }
+    }
+
+    @Test func everyStepOfASessionLeadsToTheSameCard() throws {
+        let units = try StudyRules.createStudyUnits(loadLibrary().cards)
+        for walk in try webRules().walks {
+            var state = walk.state
+            let random = replay(walk.random)
+            var session = StudySession(view: walk.view, units: units, state: state, now: walk.now, random: random)
+            for (number, step) in walk.steps.enumerated() {
+                let words = step.action.split(separator: " ").map(String.init)
+                switch words[0] {
+                case "reveal": session.reveal()
+                case "choose":
+                    let choice: StudySession.Choice = switch words[1] {
+                    case "missed": .missed
+                    case "primary": .primary
+                    default: .secondary
+                    }
+                    session.choose(choice, state: &state, now: walk.now)
+                case "skip": session.skip(state)
+                case "star":
+                    guard let card = session.current?.card else { break }
+                    state.toggleFavorite(card, now: walk.now)
+                    session.leaveCardOutsideView(state)
+                default:
+                    state.openPack(words[1], now: walk.now)
+                    session.add(units.filter {
+                        $0.card.packId == words[1] && state.progress[$0.key]?.status != .known
+                    }, random: random)
+                }
+                let card = session.current.map {
+                    WebRules.Walk.Card(
+                        key: $0.key, isReview: session.isReview, isMastered: session.isMastered(in: state),
+                        offersMissed: session.offersMissed, offersSkip: session.offersSkip, primary: "\(session.primary)"
+                    )
+                }
+                let place: Comment = "\(walk.view), step \(number): \(step.action)"
+                #expect(card == step.card, place)
+                #expect(session.isRevealed == step.revealed && session.isCompleted == step.completed, place)
+                #expect(session.index == step.index, place)
+                #expect(session.tally == SessionTally(
+                    primary: step.tally.primary, secondary: step.tally.secondary, skipped: step.tally.skipped,
+                    reviewed: step.tally.reviewed
+                ), place)
+            }
+            #expect(session.queue.map(\.key) == walk.queue)
+            #expect(state.progress.count == walk.answers.count)
+            for answer in walk.answers {
+                let entry = state.progress[answer.key]
+                #expect(entry?.status == answer.status, "\(answer.key)")
+                #expect(entry?.lapses ?? 0 == answer.lapses && entry?.streak ?? 0 == answer.streak, "\(answer.key)")
+            }
         }
     }
 

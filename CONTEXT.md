@@ -38,6 +38,10 @@ _Avoid_: Active pack, enabled pack
 Unseen Study Units from Open Packs together with units whose saved status is learning, with occasional Spaced Reviews mixed in. Known units appear in Mastered. Existing learning units remain available even if pack membership changes.
 _Avoid_: Discovery deck, new-card list
 
+**Study Session**:
+One pass through the cards of a view, from the first card to its summary: the queue, the card on screen, whether its answer is shown, and the counts so far. It lasts until the learner changes view or filters, or starts another.
+_Avoid_: Study Queue, round
+
 **Spaced Review**:
 A known Study Unit whose review interval has passed, sprinkled into a Study session so mastered material is retrieved again before it fades. Confirming it lengthens the next interval; forgetting it returns it to learning.
 _Avoid_: Relearning, due card

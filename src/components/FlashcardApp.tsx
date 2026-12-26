@@ -19,9 +19,6 @@ import type {
   Flashcard,
   Locale,
   SessionTally,
-  ProgressStatus,
-  RecallOutcome,
-  StudyUnit,
   StudyView,
   PackIdByCardId,
 } from "../types";
@@ -30,14 +27,20 @@ import {
   matchesFilters,
   packOpeningThresholdReached,
   progressForStudyUnits,
-  reshuffleStudyQueueAfterPackOpening,
-  shuffle,
-  studySessionQueue,
-  requeueMissedUnit,
-  MAX_RELEARNS_PER_SESSION,
   unitBelongsToView,
   visibleUnits,
 } from "../lib/study";
+import {
+  addUnits,
+  answerCard,
+  currentCard,
+  leaveCardOutsideView,
+  reveal,
+  skipCard,
+  startSession,
+  type Choice,
+  type StudySession,
+} from "../lib/studySession";
 import {
   DEFAULT_LOCALE,
   SUPPORTED_LOCALES,
@@ -118,8 +121,6 @@ const PACK_OPENING_DURATION_MS = 1050;
 const PACK_TRIGGER_OPENING_DURATION_MS = 160;
 
 const EMPTY_FILTERS: Filters = { query: "", topic: "all", type: "all" };
-const EMPTY_TALLY: SessionTally = { primary: 0, secondary: 0, skipped: 0, reviewed: 0 };
-const NO_REVIEWS: ReadonlySet<string> = new Set();
 const VOICE_SAMPLE_TEXT = "你好，很高兴认识你。";
 
 function reducedMotionRequested(): boolean {
@@ -276,15 +277,7 @@ export default function FlashcardApp({
   const [openedOutsideStudy, setOpenedOutsideStudy] = useState<CardPack | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [promptDialog, setPromptDialog] = useState<"install" | "reminders" | null>(null);
-  const [queue, setQueue] = useState<StudyUnit[]>([]);
-  const [queueIndex, setQueueIndex] = useState(0);
-  // Mastered units sprinkled into this Study session for spaced review.
-  const [reviewKeys, setReviewKeys] = useState<ReadonlySet<string>>(NO_REVIEWS);
-  // How often each missed unit has been queued again this session.
-  const [relearnCounts, setRelearnCounts] = useState<Readonly<Record<string, number>>>({});
-  const [revealed, setRevealed] = useState(false);
-  const [completed, setCompleted] = useState(false);
-  const [tally, setTally] = useState<SessionTally>(EMPTY_TALLY);
+  const [session, setSession] = useState<StudySession | null>(null);
   const [sessionNonce, setSessionNonce] = useState(0);
   const [queueContext, setQueueContext] = useState<string | null>(null);
   const previousOpenPackIdsRef = useRef(openPackIds);
@@ -350,10 +343,11 @@ export default function FlashcardApp({
 
   const hasFilters = filters.query.trim() !== "" || filters.topic !== "all" || filters.type !== "all";
   const filterCount = Number(filters.topic !== "all") + Number(filters.type !== "all");
-  const current = queue[queueIndex];
-  const currentStatus = current ? studyProgress[current.key]?.status : undefined;
-  const currentIsReview =
-    activeView === "study" && current !== undefined && reviewKeys.has(current.key);
+  const saved = useMemo(() => ({ progress: studyProgress, favorites }), [studyProgress, favorites]);
+  const card = session ? currentCard(session, saved) : null;
+  const current = card?.unit;
+  const revealed = session?.revealed ?? false;
+  const completed = session?.completed ?? false;
   const currentFavorite = current
     ? favorites[current.cardId]?.favorite ?? false
     : false;
@@ -381,31 +375,12 @@ export default function FlashcardApp({
   // render and redoes it with the new queue before anything reaches the DOM.
   // Only the context resets the queue; progress, favorites and open packs
   // change constantly during a session and are repaired incrementally by the
-  // effects below, which keep the current card, revealed state, and order.
-  if (loaded && !queueReady) {
-    const viewUnits = visibleUnits(
-      units,
-      activeView,
-      studyProgress,
-      filters,
-      favorites,
-      openPackIdSet,
-      packIdByCardId,
-      locale,
-    );
-    if (activeView === "study") {
-      const session = studySessionQueue(viewUnits, units, studyProgress, filters, locale);
-      setQueue(session.queue);
-      setReviewKeys(session.reviewKeys);
-    } else {
-      setQueue(shuffle(viewUnits));
-      setReviewKeys(NO_REVIEWS);
-    }
-    setQueueIndex(0);
-    setRelearnCounts({});
-    setRevealed(false);
-    setCompleted(false);
-    setTally(EMPTY_TALLY);
+  // effects below, which keep the current card, revealed state, and order. An
+  // empty session has nothing to keep, so it starts once there are cards.
+  if (loaded && (!queueReady || (session?.queue.length === 0 && counts[activeView] > 0))) {
+    setSession(startSession({
+      view: activeView, units, progress: studyProgress, favorites, openPackIds: openPackIdSet, packIdByCardId, filters, locale,
+    }));
     setQueueContext(desiredQueueContext);
   }
 
@@ -471,47 +446,15 @@ export default function FlashcardApp({
     const previous = new Set(previousOpenPackIdsRef.current);
     previousOpenPackIdsRef.current = openPackIds;
     const newlyOpened = new Set(openPackIds.filter((packId) => !previous.has(packId)));
-    if (
-      newlyOpened.size === 0 ||
-      activeView !== "study" ||
-      !queueReady
-    ) {
-      return;
-    }
-
-    setQueue((existingQueue) => {
-      const existingKeys = new Set(existingQueue.map((unit) => unit.key));
-      const additions = units.filter(
-        (unit) =>
-          newlyOpened.has(packIdByCardId[unit.cardId]) &&
-          !existingKeys.has(unit.key) &&
-          unitBelongsToView(unit, "study", studyProgress) &&
-          matchesFilters(unit.card, filters, locale),
-      );
-      if (additions.length === 0) return existingQueue;
-      if (completed) {
-        setQueueIndex(existingQueue.length);
-        setCompleted(false);
-        setRevealed(false);
-      }
-      return reshuffleStudyQueueAfterPackOpening(
-        existingQueue,
-        queueIndex,
-        additions,
-      );
-    });
-  }, [
-    activeView,
-    completed,
-    filters,
-    locale,
-    openPackIds,
-    packIdByCardId,
-    queueIndex,
-    queueReady,
-    studyProgress,
-    units,
-  ]);
+    if (newlyOpened.size === 0 || !queueReady) return;
+    const additions = units.filter(
+      (unit) =>
+        newlyOpened.has(packIdByCardId[unit.cardId]) &&
+        unitBelongsToView(unit, "study", studyProgress) &&
+        matchesFilters(unit.card, filters, locale),
+    );
+    setSession((current) => current && addUnits(current, additions));
+  }, [filters, locale, openPackIds, packIdByCardId, queueReady, studyProgress, units]);
 
   useEffect(() => {
     // Focus moves screen readers to the answer; preventScroll stops the page from
@@ -610,7 +553,7 @@ export default function FlashcardApp({
   );
 
   const prompts = useStudyPrompts({
-    transitionKey: `${activeView}:${sessionNonce}:${queueIndex}:${completed}`,
+    transitionKey: `${activeView}:${sessionNonce}:${session?.index}:${completed}`,
     ready: loaded && queueReady,
     blocked: panelOpen || filterSheetOpen || helpOpen || loginOpen || accountSettingsOpen ||
       voiceOpen || accountOpen ||
@@ -633,159 +576,52 @@ export default function FlashcardApp({
   ) : null;
   const installMenuAvailable = ["native", "ios", "android-menu"].includes(prompts.install.kind);
 
-  const advance = useCallback((nextQueue: readonly StudyUnit[] = queue) => {
-    let nextIndex = queueIndex + 1;
-    while (
-      nextIndex < nextQueue.length &&
-      !reviewKeys.has(nextQueue[nextIndex].key) &&
-      !unitBelongsToView(
-        nextQueue[nextIndex],
-        activeView,
-        studyProgress,
-        favorites,
-      )
-    ) {
-      nextIndex += 1;
-    }
-
-    if (nextIndex >= nextQueue.length) {
-      setCompleted(true);
-      setRevealed(false);
-      return;
-    }
-
-    setQueueIndex(nextIndex);
-    setRevealed(false);
-    window.setTimeout(() => promptRef.current?.focus(), 0);
-  }, [activeView, favorites, queue, queueIndex, reviewKeys, studyProgress]);
+  const moveOn = useCallback((next: StudySession) => {
+    setSession(next);
+    if (!next.completed) window.setTimeout(() => promptRef.current?.focus(), 0);
+  }, []);
 
   useEffect(() => {
-    if (!queueReady || completed || !current) return;
-    if (
-      reviewKeys.has(current.key) ||
-      unitBelongsToView(current, activeView, studyProgress, favorites)
-    ) {
-      return;
-    }
-    if (activeView === "favorites" && counts.favorites === 0) {
-      /* eslint-disable-next-line react-hooks/set-state-in-effect -- reactive
-         repair: the favorites queue just became empty, so clear it. */
-      setQueue([]);
-      setQueueIndex(0);
-      setRevealed(false);
-      setCompleted(false);
-      return;
-    }
-    advance();
-  }, [
-    activeView,
-    advance,
-    completed,
-    counts.favorites,
-    current,
-    favorites,
-    queueReady,
-    reviewKeys,
-    studyProgress,
-  ]);
+    if (!queueReady || !session) return;
+    const next = leaveCardOutsideView(session, saved);
+    /* eslint-disable-next-line react-hooks/set-state-in-effect -- reactive
+       repair: the current card just left the view, so move past it. */
+    if (next !== session) moveOn(next);
+  }, [moveOn, queueReady, saved, session]);
 
-  // In Study the learner answers one question after each reveal: did you get
-  // it? A miss counts against the unit and queues it again a few cards
-  // later; a recall moves it on. Mastered stays a separate, explicit choice.
-  // A sprinkled review answers like the Mastered view: the primary choice
-  // keeps it known and counts as reviewed; sending it back to Study turns it
-  // into an ordinary Study card for the rest of the session.
-  const keepsKnownOnPrimary =
-    activeView === "mastered" ||
-    currentIsReview ||
-    (activeView === "favorites" && currentStatus === "known");
-  const rates = activeView !== "favorites";
+  const showAnswer = useCallback(() => setSession((current) => current && reveal(current)), []);
 
-  const answer = useCallback(
-    (
-      status: ProgressStatus,
-      outcome: RecallOutcome | undefined,
-      counted: keyof SessionTally,
-    ) => {
-      if (!current) return;
-      setStatus(current.cardId, current.direction, status, outcome);
-      setTally((value) => ({ ...value, [counted]: value[counted] + 1 }));
-      recordMark();
-      if (currentIsReview && status === "learning") {
-        setReviewKeys((keys) => new Set([...keys].filter((key) => key !== current.key)));
-      }
-      const relearns = relearnCounts[current.key] ?? 0;
-      const nextQueue =
-        outcome === "missed" &&
-        activeView === "study" &&
-        relearns < MAX_RELEARNS_PER_SESSION
-          ? requeueMissedUnit(queue, queueIndex, current)
-          : null;
-      if (nextQueue) {
-        setQueue(nextQueue);
-        setRelearnCounts((counts) => ({ ...counts, [current.key]: relearns + 1 }));
-        advance(nextQueue);
-      } else {
-        advance();
-      }
-    },
-    [activeView, advance, current, currentIsReview, queue, queueIndex, recordMark, relearnCounts, setStatus],
-  );
-
-  const choosePrimary = useCallback(() => {
-    if (!revealed) return;
-    answer(
-      keepsKnownOnPrimary ? "known" : "learning",
-      rates ? "recalled" : undefined,
-      currentIsReview ? "reviewed" : "primary",
-    );
-  }, [answer, currentIsReview, keepsKnownOnPrimary, rates, revealed]);
-
-  const chooseSecondary = useCallback(() => {
-    if (!revealed) return;
-    // In Study a review sent back counts with the cards kept in Study; the
-    // Mastered summary counts its own primary and secondary choices.
-    const counted = currentIsReview ? "primary" : "secondary";
-    if (keepsKnownOnPrimary) answer("learning", rates ? "missed" : undefined, counted);
-    else answer("known", rates ? "recalled" : undefined, counted);
-  }, [answer, currentIsReview, keepsKnownOnPrimary, rates, revealed]);
-
-  const offersMissed = activeView === "study" && !currentIsReview;
-  const chooseMissed = useCallback(() => {
-    if (!revealed || !offersMissed) return;
-    answer("learning", "missed", "primary");
-  }, [answer, offersMissed, revealed]);
+  const choose = useCallback((choice: Choice) => {
+    const answered = session && answerCard(session, choice, saved);
+    if (!answered) return;
+    const { unit, status, outcome } = answered.answer;
+    setStatus(unit.cardId, unit.direction, status, outcome);
+    recordMark();
+    moveOn(answered.session);
+  }, [moveOn, recordMark, saved, session, setStatus]);
 
   const skip = useCallback(() => {
-    if (!current || activeView !== "study") return;
-    setTally((value) => ({ ...value, skipped: value.skipped + 1 }));
-    advance();
-  }, [activeView, advance, current]);
+    if (card?.offersSkip && session) moveOn(skipCard(session, saved));
+  }, [card, moveOn, saved, session]);
 
-  const primaryLabel = currentIsReview
-    ? m.decisions.stillKnown
-    : offersMissed
-      ? m.decisions.recalled
-      : m.decisions.continue;
-
-  const secondaryLabel = keepsKnownOnPrimary ? m.decisions.moveToStudy : m.decisions.moveToMastered;
+  const primaryLabel = m.decisions[card?.primary ?? "continue"];
+  const secondaryLabel = card?.isMastered ? m.decisions.moveToStudy : m.decisions.moveToMastered;
 
   const swipeableCard = useEffectEvent((): SwipeableCard | null => {
     const element = cardRef.current;
-    if (!element || !current || completed) return null;
+    if (!element || !card || !session) return null;
     return {
       element,
-      key: `${queueIndex}:${current.key}:${revealed}`,
+      key: `${session.index}:${card.unit.key}:${revealed}`,
       revealed,
-      labels: { right: primaryLabel, left: offersMissed ? m.decisions.missed : undefined },
+      labels: { right: primaryLabel, left: card.offersMissed ? m.decisions.missed : undefined },
     };
   });
 
   // At once, so that the next card is there when the swiped one starts to leave.
   const answerSwipe = useEffectEvent((direction: SwipeDirection) => flushSync(() => {
-    if (!revealed) setRevealed(true);
-    else if (direction === "right") choosePrimary();
-    else chooseMissed();
+    if (!revealed) showAnswer();
+    else choose(direction === "right" ? "primary" : "missed");
   }));
 
   useEffect(() => {
@@ -853,19 +689,19 @@ export default function FlashcardApp({
         openSearch();
         return;
       }
-      if (inField || completed || !current) return;
+      if (inField || !current) return;
       if (event.code === "Space" || event.key === " ") {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         event.preventDefault();
         // One action per press: holding Space must not reveal and advance repeatedly.
         if (event.repeat) return;
-        if (revealed) choosePrimary();
-        else setRevealed(true);
-      } else if (event.key === "1" && revealed) {
-        chooseMissed();
-      } else if (event.key === "2" && revealed) {
-        chooseSecondary();
-      } else if (event.key === "3" && activeView === "study") {
+        if (revealed) choose("primary");
+        else showAnswer();
+      } else if (event.key === "1") {
+        choose("missed");
+      } else if (event.key === "2") {
+        choose("secondary");
+      } else if (event.key === "3") {
         skip();
       }
     };
@@ -873,12 +709,8 @@ export default function FlashcardApp({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     accountOpen,
-    activeView,
-    chooseMissed,
-    choosePrimary,
-    chooseSecondary,
+    choose,
     closeSearch,
-    completed,
     current,
     filterSheetOpen,
     helpOpen,
@@ -892,6 +724,7 @@ export default function FlashcardApp({
     revealed,
     resetConfirmOpen,
     searchOpen,
+    showAnswer,
     skip,
     voiceOpen,
   ]);
@@ -1393,18 +1226,18 @@ export default function FlashcardApp({
                 <div className="loading-card skeleton" />
                 <p>{loaded ? m.session.queueLoading : m.session.loading}</p>
               </div>
-            ) : current && !completed ? (
+            ) : session && card ? (
               <>
                 {promptBanner}
                 <div className="session-progress" aria-live="polite">
                   <div>
                     <span>
-                      {m.session.progressLabel(queueIndex + 1, queue.length)}
+                      {m.session.progressLabel(session.index + 1, session.queue.length)}
                     </span>
                     <span className="direction-badge">
-                      {current.card.tipo === "concepto"
+                      {card.unit.card.tipo === "concepto"
                         ? m.directions.concept
-                        : current.direction === "hanzi-meaning"
+                        : card.unit.direction === "hanzi-meaning"
                           ? m.directions.toMeaning
                           : m.directions.toHanzi}
                     </span>
@@ -1414,24 +1247,24 @@ export default function FlashcardApp({
                     role="progressbar"
                     aria-label={m.session.progressAria}
                     aria-valuemin={0}
-                    aria-valuemax={queue.length}
-                    aria-valuenow={queueIndex + 1}
+                    aria-valuemax={session.queue.length}
+                    aria-valuenow={session.index + 1}
                   >
-                    <span style={{ width: `${((queueIndex + 1) / queue.length) * 100}%` }} />
+                    <span style={{ width: `${((session.index + 1) / session.queue.length) * 100}%` }} />
                   </div>
                 </div>
 
                 <StudyCard
-                  unit={current}
-                  packTitle={packTitleById[packIdByCardId[current.cardId]]}
-                  review={currentIsReview}
+                  unit={card.unit}
+                  packTitle={packTitleById[packIdByCardId[card.unit.cardId]]}
+                  review={card.isReview}
                   revealed={revealed}
                   favorite={currentFavorite}
                   muted={speechMuted}
                   showPromptPinyin={promptPinyin}
-                  onSkip={activeView === "study" ? skip : undefined}
+                  onSkip={card.offersSkip ? skip : undefined}
                   onToggleFavorite={() =>
-                    setFavorite(current.cardId, !currentFavorite)
+                    setFavorite(card.unit.cardId, !currentFavorite)
                   }
                   promptRef={promptRef}
                   cardRef={cardRef}
@@ -1442,33 +1275,33 @@ export default function FlashcardApp({
 
                 <div className="decision-area" ref={decisionAreaRef}>
                   {!revealed ? (
-                    <button type="button" className="button button-primary reveal-button" aria-keyshortcuts="Space" onClick={() => setRevealed(true)}>
+                    <button type="button" className="button button-primary reveal-button" aria-keyshortcuts="Space" onClick={showAnswer}>
                       {m.session.reveal} <kbd>{m.session.spaceKey}</kbd>
                     </button>
                   ) : (
                     <>
                       <div className="decision-buttons">
-                        {offersMissed ? (
-                          <button type="button" className="button button-secondary" aria-keyshortcuts="1" onClick={chooseMissed}>
+                        {card.offersMissed ? (
+                          <button type="button" className="button button-secondary" aria-keyshortcuts="1" onClick={() => choose("missed")}>
                             {m.decisions.missed}
                             <kbd>1</kbd>
                           </button>
                         ) : null}
                         {/* Whether a mastered card still is: here moving it to Study is one of the answers. */}
-                        {currentIsReview ? (
-                          <button type="button" className="button button-secondary" aria-keyshortcuts="2" onClick={chooseSecondary}>
+                        {card.isReview ? (
+                          <button type="button" className="button button-secondary" aria-keyshortcuts="2" onClick={() => choose("secondary")}>
                             {secondaryLabel}
                             <kbd>2</kbd>
                           </button>
                         ) : null}
-                        <button type="button" className="button button-primary" aria-keyshortcuts="Space" onClick={choosePrimary}>
+                        <button type="button" className="button button-primary" aria-keyshortcuts="Space" onClick={() => choose("primary")}>
                           {primaryLabel}
                           <kbd>{m.session.spaceKey}</kbd>
                         </button>
                       </div>
-                      {!currentIsReview ? (
-                        <button type="button" className="move-button" aria-keyshortcuts="2" onClick={chooseSecondary}>
-                          <AppIcon name={keepsKnownOnPrimary ? "study" : "mastered"} />
+                      {!card.isReview ? (
+                        <button type="button" className="move-button" aria-keyshortcuts="2" onClick={() => choose("secondary")}>
+                          <AppIcon name={card.isMastered ? "study" : "mastered"} />
                           {secondaryLabel}
                           <kbd>2</kbd>
                         </button>
@@ -1477,12 +1310,12 @@ export default function FlashcardApp({
                   )}
                 </div>
               </>
-            ) : completed ? (
+            ) : session?.completed ? (
               <>
               {promptBanner}
               <SessionSummary
                 view={activeView}
-                tally={tally}
+                tally={session.tally}
                 onRestart={startNewSession}
                 onChangeView={changeView}
                 studyRemaining={counts.study}
@@ -1743,8 +1576,8 @@ export default function FlashcardApp({
         ) : null}
 
         <div className="sr-only" aria-live="polite" hidden={panelOpen}>
-          {queueReady && current && !completed
-            ? m.session.progressLabel(queueIndex + 1, queue.length)
+          {queueReady && session && card
+            ? m.session.progressLabel(session.index + 1, session.queue.length)
             : ""}
         </div>
       </div>

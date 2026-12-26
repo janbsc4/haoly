@@ -32,6 +32,7 @@ const { packArt } = await load("./src/components/packArt.tsx");
 const { highlightProperNames } = await load("./src/lib/properNames.ts");
 const { PINYIN_SYLLABLES, rubyReadings } = await load("./src/lib/pinyinRuby.ts");
 const study = await load("./src/lib/study.ts");
+const studySession = await load("./src/lib/studySession.ts");
 const listening = await load("./src/lib/listening.ts");
 const { listeningMessages } = await load("./src/lib/listeningMessages.ts");
 const { spokenTones } = await load("./src/lib/tones.ts");
@@ -414,6 +415,90 @@ function sessionCase(seed, studiedShare, openPackCount, filters = noFilters) {
   });
 }
 
+/**
+ * A learner doing things at random in one session, also some that the card does not offer,
+ * with what the session looks like after each.
+ */
+function sessionWalk(seed, view, openPackCount, studied) {
+  const start = seeded(seed);
+  const progress = {};
+  const favorites = {};
+  const star = (cardId, favorite) => {
+    favorites[cardId] = { cardId, favorite, clientUpdatedAt: NOW, serverUpdatedAt: null, schemaVersion: 2 };
+  };
+  const openPackIds = packs.slice(0, openPackCount).map((pack) => pack.id);
+  for (const unit of units) {
+    const entry = studied(someEntry(unit, start), openPackIds.includes(packIdByCardId[unit.cardId]), start());
+    if (entry) progress[unit.key] = entry;
+  }
+  for (const card of cards) if (start() < 0.02) star(card.id, true);
+  // As it is now: the walk changes these.
+  const state = JSON.parse(JSON.stringify({
+    schemaVersion: 1, progress, favorites, openPackIds, packsUpdatedAt: NOW, resetAt: 0,
+  }));
+  const saved = { progress, favorites };
+  const act = seeded(seed + 2);
+  const pick = (items) => items[Math.floor(act() * items.length)];
+
+  return withRecordedRandom(seed + 1, (draw) => {
+    let session = studySession.startSession(
+      { view, units, ...saved, openPackIds: new Set(openPackIds), packIdByCardId, filters: noFilters, locale: "en" },
+      draw, NOW,
+    );
+    const actions = {
+      reveal() { session = studySession.reveal(session); },
+      choose(choice) {
+        const answered = studySession.answerCard(session, choice, saved);
+        if (!answered) return;
+        const { unit, status, outcome } = answered.answer;
+        const { lapses, streak } = study.nextRecallStats(progress[unit.key], outcome);
+        progress[unit.key] = { ...someEntry(unit, () => 0), status, lapses, streak };
+        session = answered.session;
+      },
+      skip() { session = studySession.skipCard(session, saved); },
+      star() {
+        const unit = studySession.currentCard(session, saved)?.unit;
+        if (!unit) return;
+        star(unit.cardId, !favorites[unit.cardId]?.favorite);
+        session = studySession.leaveCardOutsideView(session, saved);
+      },
+      open(packId) {
+        openPackIds.push(packId);
+        session = studySession.addUnits(session, units.filter(
+          (unit) => packIdByCardId[unit.cardId] === packId && study.unitBelongsToView(unit, "study", progress),
+        ), draw);
+      },
+    };
+    const steps = Array.from({ length: 150 }, (_, at) => {
+      const closed = packs.find((pack) => !openPackIds.includes(pack.id));
+      const action = at % 60 === 59 && closed
+        ? `open ${closed.id}`
+        : pick([
+          ...(session.revealed ? [] : ["reveal", "reveal", "reveal", "reveal", "reveal", "reveal"]),
+          "choose missed", "choose missed", "choose primary", "choose secondary", "skip", "star",
+        ]);
+      const [name, argument] = action.split(" ");
+      actions[name](argument);
+      const card = studySession.currentCard(session, saved);
+      const { index, revealed, completed, tally } = session;
+      return {
+        action, index, revealed, completed, tally,
+        card: card && {
+          key: card.unit.key, isReview: card.isReview, isMastered: card.isMastered,
+          offersMissed: card.offersMissed, offersSkip: card.offersSkip, primary: card.primary,
+        },
+      };
+    });
+    return {
+      view, state, now: NOW, steps,
+      queue: session.queue.map((unit) => unit.key),
+      answers: Object.entries(progress).map(([key, entry]) => ({
+        key, status: entry.status, lapses: entry.lapses ?? 0, streak: entry.streak ?? 0,
+      })),
+    };
+  });
+}
+
 function drillCase(seed, kind, locale, openPackCount, seenShare) {
   const random = seeded(seed);
   const openPackIds = packs.slice(0, openPackCount).map((pack) => pack.id);
@@ -565,6 +650,14 @@ const rules = {
     sessionCase(500, 0.5, packs.length, { query: "", topic: "comida", type: "all" }),
     sessionCase(600, 0.5, packs.length, { query: "ni", topic: "all", type: "palabra" }),
   ],
+  walks: [
+    sessionWalk(900, "study", 1, () => null),
+    sessionWalk(910, "study", 2, (entry, _, chance) => (chance < 0.3 ? entry : null)),
+    // Nothing but reviews, so the session ends and an opened pack takes it up again.
+    sessionWalk(920, "study", 1, (entry, isOpen) => (isOpen ? { ...entry, status: "known" } : null)),
+    sessionWalk(930, "mastered", 1, (entry, _, chance) => (chance < 0.1 ? entry : null)),
+    sessionWalk(940, "favorites", 3, (entry, _, chance) => (chance < 0.5 ? entry : null)),
+  ],
   drills: listening.DRILL_KINDS.flatMap((kind, index) => [
     drillCase(700 + index, kind, "es", 1, 0),
     drillCase(710 + index, kind, "en", 6, 0.05),
@@ -657,6 +750,6 @@ if (publishTo) {
 }
 const unaligned = library.cards.filter((card) => card.word.readings === null).map((card) => card.id);
 console.log(
-  `Mac data: ${cards.length} cards, ${packs.length} packs, ${rules.sessions.length} sessions to reproduce. ` +
+  `Mac data: ${cards.length} cards, ${packs.length} packs, ${rules.sessions.length + rules.walks.length} sessions to reproduce. ` +
     `Pinyin shown on its own line for ${unaligned.length} cards: ${unaligned.join(", ") || "none"}.`,
 );

@@ -8,7 +8,7 @@ public struct SessionTally: Equatable, Sendable {
     public var reviewed = 0
 }
 
-/// One pass through the cards of a view, following `FlashcardApp.tsx`.
+/// One pass through the cards of a view, following `src/lib/studySession.ts`.
 public struct StudySession: Sendable {
     /// What the learner says after seeing the answer. `primary` leaves the card
     /// where it is, and `secondary` moves it between Study and Mastered.

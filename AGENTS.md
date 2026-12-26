@@ -15,6 +15,7 @@ Firestore stores learner state (progress, Study Days, favorites, Open Packs, Res
 ### Where things live
 
 * Study app shell and tabs: `src/components/FlashcardApp.tsx`; card UI: `src/components/StudyCard.tsx`.
+* What an answer, a skip or an opened pack does to a Study Session: `src/lib/studySession.ts`, pure and tested directly; the shell only saves the answer it returns and moves the focus. `StudySession.swift` is its port, and `StudyRulesTests` replays the walks that `scripts/build_mac_data.mjs` takes through it, so change both together.
 * Léi chat UI: `src/components/Conversation.tsx` + `src/styles/conversation.css`; client and saved sessions: `src/lib/chatClient.ts`, `src/lib/conversation.ts`; request/reply schemas shared with the Worker: `shared/chat.ts`; backend: `worker/`.
 * Listen tab (tone, pinyin and meaning drills): `src/components/ListeningDrills.tsx` + `src/styles/listening.css`, loaded lazily; rounds: `src/lib/listening.ts`; pinyin syllables, tone marks and sandhi: `src/lib/tones.ts`. It speaks through `src/lib/speech.ts` and stores nothing (ADR 0005).
 * Progress screen (graphs, opened from the account menu): `src/components/Stats.tsx` + `src/styles/stats.css`, loaded lazily; numbers: `src/lib/stats.ts`; copy: `src/lib/statsMessages.ts`. The Study Days behind it: rules `src/lib/studyDays.ts`, storage `src/lib/localStudyDays.ts`, sync `src/hooks/useStudyDays.ts` (ADR 0007). The Mac's ports are `StudyDays.swift`, `Stats.swift` and `StatsView.swift`; `StatsTests` replays the web's answers.

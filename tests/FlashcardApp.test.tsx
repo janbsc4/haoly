@@ -642,49 +642,6 @@ describe("FlashcardApp", () => {
     expect(await screen.findByText("repasada, sigue dominada")).toBeVisible();
   });
 
-  it("sends a forgotten review back to Study as an ordinary Study card", async () => {
-    const user = userEvent.setup();
-    const key = unitKey(card.id, "hanzi-meaning");
-    window.localStorage.setItem(
-      "yuwenke:guest-progress:v1",
-      JSON.stringify({
-        schemaVersion: 1,
-        entries: {
-          [key]: { ...savedProgress("hanzi-meaning", "known"), clientUpdatedAt: 123, reviewStage: 3, resetAt: 0, schemaVersion: 2 },
-          [unitKey(card.id, "meaning-hanzi")]: { ...savedProgress("meaning-hanzi", "known"), clientUpdatedAt: Date.now() },
-        },
-      }),
-    );
-
-    const others = ["FC002", "FC003", "FC004"].map((id) => ({ ...secondCard, id }));
-    renderApp([card, ...others]);
-    // Six regular units, so the review comes after the fourth with two left.
-    for (let position = 1; position <= 4; position += 1) {
-      await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
-      await user.click(screen.getByRole("button", { name: /La sabía/ }));
-    }
-    expect(await screen.findByText("Repaso · ya dominada")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Mostrar respuesta/ }));
-    await user.click(screen.getByRole("button", { name: /Pasar a Estudiar/ }));
-    const stored = JSON.parse(window.localStorage.getItem("yuwenke:guest-progress:v1")!);
-    expect(stored.entries[key]).toMatchObject({ status: "learning", lapses: 1 });
-    expect(stored.entries[key].reviewStage).toBeUndefined();
-
-    for (let position = 1; position <= 2; position += 1) {
-      await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
-      await user.click(screen.getByRole("button", { name: /La sabía/ }));
-    }
-    // The requeued copy asks the ordinary Study question, so Space means Got it.
-    expect(screen.getByText("Carta 8 de 8", { selector: ".session-progress span" })).toBeInTheDocument();
-    expect(screen.queryByText("Repaso · ya dominada")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Mostrar respuesta/ }));
-    expect(screen.getByText("FC001 · Cartas")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /No la sabía/ })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /La sabía/ }));
-    const after = JSON.parse(window.localStorage.getItem("yuwenke:guest-progress:v1")!);
-    expect(after.entries[key]).toMatchObject({ status: "learning", lapses: 1, streak: 1 });
-  });
-
   it("counts kept and returned cards correctly in the Mastered summary", async () => {
     const user = userEvent.setup();
     const entries = Object.fromEntries((["hanzi-meaning", "meaning-hanzi"] as const).map((direction) => [
@@ -1146,6 +1103,22 @@ describe("FlashcardApp", () => {
         "4",
       );
     }, { timeout: 1500 });
+  });
+
+  it("starts studying when a pack is opened with nothing left to study", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduced-motion"), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const user = userEvent.setup();
+    const mastered = (["hanzi-meaning", "meaning-hanzi"] as const).map((direction) => [
+      unitKey(card.id, direction), { ...savedProgress(direction, "known"), clientUpdatedAt: Date.now() },
+    ]);
+    window.localStorage.setItem("yuwenke:guest-progress:v1", JSON.stringify({ schemaVersion: 1, entries: Object.fromEntries(mastered) }));
+    render(<FlashcardApp cards={[card, secondCard]} packs={packs} packIdByCardId={packIdByCardId} />);
+    const empty = (await screen.findByText("No quedan cartas por estudiar en tus packs abiertos.")).closest<HTMLElement>(".empty-state")!;
+    await user.click(within(empty).getByRole("button", { name: "Packs" }));
+    await user.click(await screen.findByRole("button", { name: /^Abrir Saludos:/ }));
+    await user.click(screen.getByRole("button", { name: "Abrir «Saludos»" }));
+    expect(await screen.findByText("Carta 1 de 2", { selector: ".session-progress span" })).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 
   it("cancels a selected booster without opening it", async () => {
