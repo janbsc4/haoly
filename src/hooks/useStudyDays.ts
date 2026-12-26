@@ -8,9 +8,9 @@ import {
   entriesAtResetBoundary,
   entriesSinceReset,
   entriesWithResetBoundary,
-  mergeCloudEntries,
   mergeLocalEntries,
 } from "../lib/study";
+import { receiveEntries, withoutSent } from "../lib/learnerState";
 import { localDay, recordAnswer } from "../lib/studyDays";
 
 /** Answers come seconds apart and all change the same record, so a few go up together. */
@@ -83,10 +83,7 @@ export function useStudyDays({
     } catch {
       return;
     }
-    const remaining = Object.entries(localStudyDays.readOutbox(owner).value).filter(
-      ([key, entry]) => sent[key]?.clientUpdatedAt !== entry.clientUpdatedAt,
-    );
-    writeOutbox(owner, Object.fromEntries(remaining));
+    writeOutbox(owner, withoutSent(localStudyDays.readOutbox(owner).value, sent));
   }, []);
 
   const sendSoon = useCallback(() => {
@@ -124,16 +121,18 @@ export function useStudyDays({
         uid,
         (cloud, serverConfirmed, pendingWrites) => {
           if (left) return;
-          const current = latest.current.resetAt ?? 0;
-          const { merged, localWinners } = mergeCloudEntries(
-            entriesAtResetBoundary(daysRef.current, current),
-            entriesAtResetBoundary(cloud, current),
+          const acknowledged = serverConfirmed && !pendingWrites;
+          const { entries, unsent } = receiveEntries(
+            { entries: daysRef.current, unsent: localStudyDays.readOutbox(uid).value },
+            cloud,
+            latest.current.resetAt ?? 0,
+            acknowledged,
           );
-          replace(merged);
-          localStudyDays.writeUser(uid, merged);
-          if (!serverConfirmed || pendingWrites) return;
-          writeOutbox(uid, localWinners);
-          if (Object.keys(localWinners).length > 0) sendSoon();
+          replace(entries);
+          localStudyDays.writeUser(uid, entries);
+          if (!acknowledged) return;
+          writeOutbox(uid, unsent);
+          if (Object.keys(unsent).length > 0) sendSoon();
         },
         () => undefined,
       );

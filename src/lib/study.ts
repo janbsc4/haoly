@@ -13,7 +13,6 @@ import {
   type ProgressStatus,
   type RecallOutcome,
   type PackIdByCardId,
-  type StudyDayMap,
   type StudyDirection,
   type StudyUnit,
   type StudyView,
@@ -263,29 +262,27 @@ export function packOpeningThresholdReached(
   return mastered / openUnits.length >= 0.8;
 }
 
-type ResettableMap = ProgressMap | FavoriteMap | StudyDayMap;
-
-export function entriesWithResetBoundary<T extends ResettableMap>(
-  entries: T,
-  resetAt: number,
-): T {
-  return Object.fromEntries(
-    Object.entries(entries).map(([key, entry]) => [
-      key,
-      { ...entry, resetAt, schemaVersion: 2 },
-    ]),
-  ) as T;
+interface ResettableEntry {
+  clientUpdatedAt: number;
+  resetAt?: number;
 }
 
-export function entriesAtResetBoundary<T extends ResettableMap>(
-  entries: T,
+export function entriesWithResetBoundary<T extends ResettableEntry>(
+  entries: Record<string, T>,
   resetAt: number,
-): T {
+): Record<string, T> {
   return Object.fromEntries(
-    Object.entries(entries).filter(
-      ([, entry]) => ((entry as { resetAt?: number }).resetAt ?? 0) === resetAt,
-    ),
-  ) as T;
+    Object.entries(entries).map(([key, entry]) => [key, { ...entry, resetAt, schemaVersion: 2 }]),
+  );
+}
+
+export function entriesAtResetBoundary<T extends ResettableEntry>(
+  entries: Record<string, T>,
+  resetAt: number,
+): Record<string, T> {
+  return Object.fromEntries(
+    Object.entries(entries).filter(([, entry]) => (entry.resetAt ?? 0) === resetAt),
+  );
 }
 
 /**
@@ -293,12 +290,13 @@ export function entriesAtResetBoundary<T extends ResettableMap>(
  * already carry it, and those studied after it by a guest or an offline device
  * that had not heard of it. The latter join the boundary.
  */
-export function entriesSinceReset<T extends ResettableMap>(entries: T, resetAt: number): T {
+export function entriesSinceReset<T extends ResettableEntry>(
+  entries: Record<string, T>,
+  resetAt: number,
+): Record<string, T> {
   const unaware = Object.fromEntries(
-    Object.entries(entries).filter(
-      ([, entry]) => (entry as { clientUpdatedAt: number }).clientUpdatedAt > resetAt,
-    ),
-  ) as T;
+    Object.entries(entries).filter(([, entry]) => entry.clientUpdatedAt > resetAt),
+  );
   return { ...entriesWithResetBoundary(unaware, resetAt), ...entriesAtResetBoundary(entries, resetAt) };
 }
 

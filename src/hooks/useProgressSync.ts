@@ -1,17 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 
 import type {
-  CardPackState,
-  FavoriteEntry,
   FavoriteMap,
   Flashcard,
   NeutralDirection,
-  ProgressEntry,
+  PackIdByCardId,
   ProgressMap,
   ProgressStatus,
   RecallOutcome,
-  PackIdByCardId,
   StudyDayMap,
 } from "../types";
 import { isFirebaseConfigured } from "../lib/firebaseConfig";
@@ -21,24 +18,25 @@ import {
 } from "../lib/firebaseLoader";
 import type { NoticeKey } from "../lib/messages";
 import { clearConversations } from "../lib/conversationStorage";
-import { localFavorites } from "../lib/localFavorites";
-import { localCardPacks } from "../lib/localCardPacks";
-import { localProgress } from "../lib/localProgress";
 import {
-  canonicalProgressForCards,
-  mergeCloudEntries,
-  entriesAtResetBoundary,
-  entriesSinceReset,
-  entriesWithResetBoundary,
-  mergeLocalEntries,
-  mergePackStates,
-  mergeGuestOpenPacks,
-  nextClientTimestamp,
-  nextRecallStats,
-  nextReviewStage,
-  unitKey,
-  inferOpenPacksForPackStateMigration,
-} from "../lib/study";
+  entriesSent,
+  freshLearner,
+  hasUnsent,
+  joinAccount,
+  openGuest,
+  openPack as openPackIn,
+  packsSent,
+  prepareToSend,
+  receiveFavorites,
+  receivePacks,
+  receiveProgress,
+  recordAnswer,
+  resetLearner,
+  starCard,
+  type LearnerState,
+} from "../lib/learnerState";
+import { localLearnerState } from "../lib/localLearnerState";
+import { nextClientTimestamp } from "../lib/study";
 import { useStudyDays } from "./useStudyDays";
 
 export type { ProgressSyncFirebaseClient };
@@ -133,74 +131,9 @@ interface UseProgressSyncOptions {
   beforeAccountDeleted?: (idToken: string) => Promise<void>;
 }
 
-interface TimestampedEntry {
-  clientUpdatedAt: number;
-}
+type StudyKind = "progress" | "favorites" | "cardPacks";
 
-function withoutAcknowledged<T extends TimestampedEntry>(
-  outbox: Record<string, T>,
-  cloud: Record<string, T>,
-): Record<string, T> {
-  const pending: Record<string, T> = {};
-  for (const [key, entry] of Object.entries(outbox)) {
-    if (!cloud[key] || cloud[key].clientUpdatedAt < entry.clientUpdatedAt) {
-      pending[key] = entry;
-    }
-  }
-  return pending;
-}
-
-function withoutSent<T extends TimestampedEntry>(
-  latest: Record<string, T>,
-  sent: Record<string, T>,
-): Record<string, T> {
-  const remaining: Record<string, T> = {};
-  for (const [key, entry] of Object.entries(latest)) {
-    if (sent[key]?.clientUpdatedAt !== entry.clientUpdatedAt) {
-      remaining[key] = entry;
-    }
-  }
-  return remaining;
-}
-
-function packStateForMigration(
-  orderedPackIds: string[],
-  packIdByCardId: PackIdByCardId,
-  progress: ProgressMap,
-  favorites: FavoriteMap,
-): CardPackState {
-  return {
-    openPackIds: inferOpenPacksForPackStateMigration(
-      orderedPackIds,
-      packIdByCardId,
-      progress,
-      favorites,
-    ),
-    clientUpdatedAt: Date.now(),
-    serverUpdatedAt: null,
-    resetAt: 0,
-    schemaVersion: 1,
-  };
-}
-
-function mergeAvailablePackStates(
-  fallback: CardPackState,
-  ...states: Array<CardPackState | null>
-): CardPackState {
-  return states.reduce<CardPackState>(
-    (merged, state) => (state ? mergePackStates(merged, state) : merged),
-    fallback,
-  );
-}
-
-function samePackState(left: CardPackState, right: CardPackState): boolean {
-  return (
-    left.resetAt === right.resetAt &&
-    left.clientUpdatedAt === right.clientUpdatedAt &&
-    left.openPackIds.length === right.openPackIds.length &&
-    left.openPackIds.every((packId) => right.openPackIds.includes(packId))
-  );
-}
+const NOTHING = {};
 
 const defaultDependencies: ProgressSyncDependencies = {
   firebaseConfigured: isFirebaseConfigured,
@@ -218,6 +151,10 @@ const SILENT_SIGN_IN_CODES = new Set([
   "auth/popup-closed-by-user",
   "auth/cancelled-popup-request",
 ]);
+
+function syncFailure(): SyncState {
+  return typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "error";
+}
 
 function errorCode(error: unknown): string {
   return error && typeof error === "object" && "code" in error && typeof error.code === "string"
@@ -237,9 +174,7 @@ export function useProgressSync(
     loadFirebaseClient,
   }: ProgressSyncDependencies = defaultDependencies,
 ): UseProgressSyncResult {
-  const [progress, setProgress] = useState<ProgressMap>({});
-  const [favorites, setFavorites] = useState<FavoriteMap>({});
-  const [packState, setPackState] = useState<CardPackState | null>(null);
+  const [learner, setLearner] = useState<LearnerState | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [authResolved, setAuthResolved] = useState(
     () => !firebaseConfigured || !wasSignedIn(),
@@ -251,18 +186,15 @@ export function useProgressSync(
   const [notice, setNotice] = useState<NoticeKey | null>(null);
   const [resetting, setResetting] = useState(false);
 
-  const progressRef = useRef<ProgressMap>({});
-  const favoritesRef = useRef<FavoriteMap>({});
-  const packStateRef = useRef<CardPackState | null>(null);
+  // The latest state, for callbacks that outlive the render they were made in.
+  const learnerRef = useRef<LearnerState | null>(null);
   const firebaseClientRef = useRef<ProgressSyncFirebaseClient | null>(null);
   const userRef = useRef<User | null>(null);
   const generationRef = useRef(0);
   const beforeAccountDeletedRef = useRef(beforeAccountDeleted);
   // Bumped to run the auth and cloud subscriptions again after a failed deletion stopped them.
   const [syncRestarts, setSyncRestarts] = useState(0);
-  const unsubscribeProgressRef = useRef<(() => void) | null>(null);
-  const unsubscribeFavoritesRef = useRef<(() => void) | null>(null);
-  const unsubscribeCardPacksRef = useRef<(() => void) | null>(null);
+  const unsubscribeCloudRef = useRef<Array<() => void>>([]);
   const flushingRef = useRef(false);
   const guestPackMergeRef = useRef({ active: false, openPackIds: [] as string[] });
   const confirmedRef = useRef({ progress: false, favorites: false, cardPacks: false });
@@ -272,6 +204,11 @@ export function useProgressSync(
   // Reads the latest cloud progress and favorites again. They can arrive before
   // the Reset Boundary they belong to, and are ignored until it is known.
   const replayCloudRef = useRef<() => void>(() => undefined);
+
+  const catalog = useMemo(
+    () => ({ cards, orderedPackIds, packIdByCardId }),
+    [cards, orderedPackIds, packIdByCardId],
+  );
 
   // The Firebase client loader is part of the hook's injectable dependencies
   // and is not guaranteed to be referentially stable across renders, so the
@@ -285,89 +222,72 @@ export function useProgressSync(
   const { studyDays, recordStudyDay, forgetStudyDays, stopStudyDaysSync } = useStudyDays({
     cards,
     uid: user?.uid ?? null,
-    resetAt: packState?.resetAt ?? null,
+    resetAt: learner?.packs.resetAt ?? null,
     synced: syncState === "synced",
     restarts: syncRestarts,
     loadFirebaseClient,
   });
 
-  const replaceProgress = useCallback((next: ProgressMap) => {
-    progressRef.current = next;
-    setProgress(next);
+  const show = useCallback((next: LearnerState) => {
+    learnerRef.current = next;
+    // What is left to send is not on screen.
+    setLearner((shown) =>
+      shown?.progress.entries === next.progress.entries &&
+      shown.favorites.entries === next.favorites.entries &&
+      shown.packs === next.packs
+        ? shown
+        : next);
   }, []);
 
-  const replaceFavorites = useCallback((next: FavoriteMap) => {
-    favoritesRef.current = next;
-    setFavorites(next);
-  }, []);
-
-  const replacePackState = useCallback((next: CardPackState) => {
-    packStateRef.current = next;
-    setPackState(next);
-  }, []);
-
-  const adoptPackState = useCallback(
-    (incoming: CardPackState, uid: string | null): CardPackState => {
-      const current = packStateRef.current;
-      const next = current ? mergePackStates(current, incoming) : incoming;
-      const boundaryMoved = current !== null && next.resetAt > current.resetAt;
-      if (boundaryMoved) {
-        const keep = startingOverRef.current ? entriesAtResetBoundary : entriesSinceReset;
-        const nextProgress = keep(progressRef.current, next.resetAt);
-        const nextFavorites = keep(favoritesRef.current, next.resetAt);
-        replaceProgress(nextProgress);
-        replaceFavorites(nextFavorites);
-        if (uid) {
-          localProgress.writeUser(uid, nextProgress);
-          localFavorites.writeUser(uid, nextFavorites);
-          const pendingProgress = keep(
-            localProgress.readOutbox(uid).value,
-            next.resetAt,
-          );
-          const pendingFavorites = keep(
-            localFavorites.readOutbox(uid).value,
-            next.resetAt,
-          );
-          if (Object.keys(pendingProgress).length > 0) {
-            localProgress.writeOutbox(uid, pendingProgress);
-          } else {
-            localProgress.clearOutbox(uid);
-          }
-          if (Object.keys(pendingFavorites).length > 0) {
-            localFavorites.writeOutbox(uid, pendingFavorites);
-          } else {
-            localFavorites.clearOutbox(uid);
-          }
-        }
+  /** Takes the learner one step further, on screen and in this browser's storage. */
+  const change = useCallback(
+    (step: (state: LearnerState) => LearnerState) => {
+      const current = learnerRef.current;
+      if (!current) return;
+      const uid = userRef.current?.uid;
+      if (!uid) {
+        const next = step(current);
+        show(next);
+        if (!localLearnerState.writeGuest(next, current)) setStorageAvailable(false);
+        return;
       }
-      replacePackState(next);
-      if (uid) localCardPacks.writeUser(uid, next);
-      else localCardPacks.writeGuest(next);
-      if (boundaryMoved && uid) replayCloudRef.current();
-      return next;
+      const before = localLearnerState.withUnsent(uid, current);
+      const next = step(before);
+      show(next);
+      localLearnerState.writeAccount(uid, next, before);
+      if (next.packs.resetAt > before.packs.resetAt) replayCloudRef.current();
     },
-    [replaceFavorites, replacePackState, replaceProgress],
+    [show],
+  );
+
+  const showGuest = useCallback(() => {
+    const saved = localLearnerState.readGuest();
+    const guest = openGuest(saved, catalog);
+    show(guest);
+    // Packs inferred from earlier study are kept from now on.
+    if (!saved.packs) localLearnerState.writeGuestPacks(guest.packs);
+    setStorageAvailable(saved.available);
+  }, [catalog, show]);
+
+  const stillUnsent = useCallback(
+    (uid: string) => learnerRef.current !== null &&
+      hasUnsent(localLearnerState.withUnsent(uid, learnerRef.current)),
+    [],
   );
 
   const settleSyncState = useCallback((uid: string) => {
-    const progressPending = Object.keys(localProgress.readOutbox(uid).value).length > 0;
-    const favoritesPending = Object.keys(localFavorites.readOutbox(uid).value).length > 0;
-    const cardPacksPending = localCardPacks.readOutbox(uid).value !== null;
-    if (
-      !progressPending &&
-      !favoritesPending &&
-      !cardPacksPending &&
-      confirmedRef.current.progress &&
-      confirmedRef.current.favorites &&
-      confirmedRef.current.cardPacks
-    ) {
-      localProgress.clearGuest();
-      localFavorites.clearGuest();
-      localCardPacks.clearGuest();
+    const { progress, favorites, cardPacks } = confirmedRef.current;
+    if (progress && favorites && cardPacks && !stillUnsent(uid)) {
+      localLearnerState.clearGuest();
       setSyncState("synced");
     } else {
       setSyncState("syncing");
     }
+  }, [stillUnsent]);
+
+  const unsubscribeCloud = useCallback(() => {
+    for (const unsubscribe of unsubscribeCloudRef.current) unsubscribe();
+    unsubscribeCloudRef.current = [];
   }, []);
 
   // flushOutboxes re-enqueues itself after a successful flush while entries
@@ -380,12 +300,7 @@ export function useProgressSync(
   const flushOutboxes = useCallback(
     async (uid: string, generation: number) => {
       if (flushingRef.current || generation !== generationRef.current) return;
-      const pendingCardPacks = localCardPacks.readOutbox(uid).value;
-      if (
-        Object.keys(localProgress.readOutbox(uid).value).length === 0 &&
-        Object.keys(localFavorites.readOutbox(uid).value).length === 0 &&
-        !pendingCardPacks
-      ) {
+      if (!stillUnsent(uid)) {
         settleSyncState(uid);
         return;
       }
@@ -397,6 +312,8 @@ export function useProgressSync(
         const firebase = await loadFirebaseClientRef.current();
         if (generation !== generationRef.current || userRef.current?.uid !== uid) return;
         firebaseClientRef.current = firebase;
+        const pendingCardPacks = learnerRef.current &&
+          localLearnerState.withUnsent(uid, learnerRef.current).unsentPacks;
         if (pendingCardPacks) {
           const merged = await firebase.mergeCloudCardPackState(
             uid,
@@ -407,89 +324,45 @@ export function useProgressSync(
           );
           if (generation !== generationRef.current || userRef.current?.uid !== uid) return;
           guestPackMergeRef.current.active = false;
-          adoptPackState(merged, uid);
-          const latest = localCardPacks.readOutbox(uid).value;
-          if (latest && samePackState(latest, pendingCardPacks)) {
-            localCardPacks.clearOutbox(uid);
-          }
+          change((state) => packsSent(state, pendingCardPacks, merged, startingOverRef.current));
           confirmedRef.current.cardPacks = true;
         }
-        const activeResetAt = packStateRef.current?.resetAt ?? 0;
-        // Pack transactions can wait on the network. Snapshot the outboxes
+        // Pack transactions can wait on the network. What is unsent is read
         // afterward so changes queued during that wait are included.
-        const pendingProgress = entriesWithResetBoundary(
-          entriesAtResetBoundary(
-            canonicalProgressForCards(cards, localProgress.readOutbox(uid).value),
-            activeResetAt,
-          ),
-          activeResetAt,
-        );
-        const pendingFavorites = entriesAtResetBoundary(
-          localFavorites.readOutbox(uid).value,
-          activeResetAt,
-        );
-        if (Object.keys(pendingProgress).length > 0) {
-          localProgress.writeOutbox(uid, pendingProgress);
-        } else {
-          localProgress.clearOutbox(uid);
-        }
+        change((state) => prepareToSend(state, catalog));
+        const sent = {
+          progress: learnerRef.current?.progress.unsent ?? {},
+          favorites: learnerRef.current?.favorites.unsent ?? {},
+        };
         await Promise.all([
-          firebase.writeCloudProgressBatch(uid, pendingProgress),
-          firebase.writeCloudFavoritesBatch(uid, pendingFavorites),
+          firebase.writeCloudProgressBatch(uid, sent.progress),
+          firebase.writeCloudFavoritesBatch(uid, sent.favorites),
         ]);
         if (generation !== generationRef.current || userRef.current?.uid !== uid) return;
 
-        const remainingProgress = withoutSent(
-          localProgress.readOutbox(uid).value,
-          pendingProgress,
-        ) as ProgressMap;
-        const remainingFavorites = withoutSent(
-          localFavorites.readOutbox(uid).value,
-          pendingFavorites,
-        ) as FavoriteMap;
-
-        if (Object.keys(remainingProgress).length > 0) {
-          localProgress.writeOutbox(uid, remainingProgress);
-        } else {
-          localProgress.clearOutbox(uid);
-        }
-        if (Object.keys(remainingFavorites).length > 0) {
-          localFavorites.writeOutbox(uid, remainingFavorites);
-        } else {
-          localFavorites.clearOutbox(uid);
-        }
-
-        if (Object.keys(pendingProgress).length > 0) {
-          confirmedRef.current.progress = true;
-        }
-        if (Object.keys(pendingFavorites).length > 0) {
-          confirmedRef.current.favorites = true;
-        }
+        change((state) => entriesSent(state, sent));
+        if (Object.keys(sent.progress).length > 0) confirmedRef.current.progress = true;
+        if (Object.keys(sent.favorites).length > 0) confirmedRef.current.favorites = true;
         settleSyncState(uid);
         setNotice((current) => current === "willSyncWhenOnline" ? null : current);
         succeeded = true;
       } catch {
         if (generation === generationRef.current) {
-          setSyncState(
-            typeof navigator !== "undefined" && !navigator.onLine
-              ? "offline"
-              : "error",
-          );
+          setSyncState(syncFailure());
           setNotice("willSyncWhenOnline");
         }
       } finally {
         flushingRef.current = false;
         const currentUser = userRef.current;
-        if (currentUser && (succeeded || generation !== generationRef.current)) {
-          const stillPending =
-            Object.keys(localProgress.readOutbox(currentUser.uid).value).length > 0 ||
-            Object.keys(localFavorites.readOutbox(currentUser.uid).value).length > 0 ||
-            localCardPacks.readOutbox(currentUser.uid).value !== null;
-          if (stillPending) void flushOutboxesRef.current(currentUser.uid, generationRef.current);
+        if (
+          currentUser && (succeeded || generation !== generationRef.current) &&
+          stillUnsent(currentUser.uid)
+        ) {
+          void flushOutboxesRef.current(currentUser.uid, generationRef.current);
         }
       }
     },
-    [adoptPackState, cards, orderedPackIds, packIdByCardId, settleSyncState],
+    [catalog, change, orderedPackIds, packIdByCardId, settleSyncState, stillUnsent],
   );
 
   useEffect(() => {
@@ -500,24 +373,7 @@ export function useProgressSync(
     /* eslint-disable react-hooks/set-state-in-effect -- one-time hydration of
        localStorage state into React; reading storage during render would be a
        side effect and break strict-mode double invocation. */
-    const guestProgress = localProgress.readGuest();
-    const guestFavorites = localFavorites.readGuest();
-    const storedGuestPacks = localCardPacks.readGuest();
-    const initialPackState =
-      storedGuestPacks.value ??
-      packStateForMigration(
-        orderedPackIds,
-        packIdByCardId,
-        guestProgress.value,
-        guestFavorites.value,
-      );
-    replaceProgress(guestProgress.value);
-    replaceFavorites(guestFavorites.value);
-    replacePackState(initialPackState);
-    if (!storedGuestPacks.value) localCardPacks.writeGuest(initialPackState);
-    setStorageAvailable(
-      guestProgress.available && guestFavorites.available && storedGuestPacks.available,
-    );
+    showGuest();
     setHydrated(true);
     /* eslint-enable react-hooks/set-state-in-effect */
 
@@ -543,12 +399,7 @@ export function useProgressSync(
             generationRef.current = generation;
             confirmedRef.current = { progress: false, favorites: false, cardPacks: false };
             guestPackMergeRef.current.active = false;
-            unsubscribeProgressRef.current?.();
-            unsubscribeFavoritesRef.current?.();
-            unsubscribeCardPacksRef.current?.();
-            unsubscribeProgressRef.current = null;
-            unsubscribeFavoritesRef.current = null;
-            unsubscribeCardPacksRef.current = null;
+            unsubscribeCloud();
             userRef.current = nextUser;
             setUser(nextUser);
             rememberSignedIn(nextUser !== null);
@@ -558,283 +409,73 @@ export function useProgressSync(
             setAuthResolved(true);
 
             if (!nextUser) {
-              const nextGuestProgress = localProgress.readGuest();
-              const nextGuestFavorites = localFavorites.readGuest();
-              const storedPacks = localCardPacks.readGuest();
-              const nextGuestPacks =
-                storedPacks.value ??
-                packStateForMigration(
-                  orderedPackIds,
-                  packIdByCardId,
-                  nextGuestProgress.value,
-                  nextGuestFavorites.value,
-                );
-              replaceProgress(nextGuestProgress.value);
-              replaceFavorites(nextGuestFavorites.value);
-              replacePackState(nextGuestPacks);
-              if (!storedPacks.value) localCardPacks.writeGuest(nextGuestPacks);
-              setStorageAvailable(
-                nextGuestProgress.available &&
-                  nextGuestFavorites.available &&
-                  storedPacks.available,
-              );
+              showGuest();
               setSyncState("local");
               return;
             }
 
-            const guestProgress = localProgress.readGuest().value;
-            const guestFavorites = localFavorites.readGuest().value;
-            const combinedProgress = mergeLocalEntries(
-              guestProgress,
-              localProgress.readUser(nextUser.uid).value,
-              localProgress.readOutbox(nextUser.uid).value,
+            const { uid } = nextUser;
+            const { state: joined, guestPackIds } = joinAccount(
+              localLearnerState.readGuest(),
+              localLearnerState.readAccount(uid),
+              catalog,
             );
-            const combinedFavorites = mergeLocalEntries(
-              guestFavorites,
-              localFavorites.readUser(nextUser.uid).value,
-              localFavorites.readOutbox(nextUser.uid).value,
-            );
-            const guestPackState = localCardPacks.readGuest().value;
-            const guestInferredPackState = packStateForMigration(
-              orderedPackIds,
-              packIdByCardId,
-              guestProgress,
-              guestFavorites,
-            );
-            const accountProgress = mergeLocalEntries(
-              localProgress.readUser(nextUser.uid).value,
-              localProgress.readOutbox(nextUser.uid).value,
-            );
-            const accountFavorites = mergeLocalEntries(
-              localFavorites.readUser(nextUser.uid).value,
-              localFavorites.readOutbox(nextUser.uid).value,
-            );
-            const accountPackState = mergeAvailablePackStates(
-              packStateForMigration(
-                orderedPackIds,
-                packIdByCardId,
-                accountProgress,
-                accountFavorites,
-              ),
-              localCardPacks.readUser(nextUser.uid).value,
-              localCardPacks.readOutbox(nextUser.uid).value,
-            );
-            guestPackMergeRef.current = {
-              active: true,
-              openPackIds: orderedPackIds.filter(
-                (packId) =>
-                  guestPackState?.openPackIds.includes(packId) ||
-                  guestInferredPackState.openPackIds.includes(packId),
-              ),
-            };
-            const localPackState = mergeGuestOpenPacks(
-              orderedPackIds,
-              accountPackState,
-              guestPackState,
-              guestInferredPackState.openPackIds,
-            );
-            const localProgressState = entriesSinceReset(
-              combinedProgress,
-              localPackState.resetAt,
-            );
-            const localFavoriteState = entriesSinceReset(
-              combinedFavorites,
-              localPackState.resetAt,
-            );
-            const progressMigration = entriesWithResetBoundary(
-              canonicalProgressForCards(
-                cards,
-                entriesSinceReset(
-                  mergeLocalEntries(localProgress.readOutbox(nextUser.uid).value, guestProgress),
-                  localPackState.resetAt,
-                ),
-              ),
-              localPackState.resetAt,
-            );
-            const favoriteMigration = entriesWithResetBoundary(
-              entriesSinceReset(
-                mergeLocalEntries(localFavorites.readOutbox(nextUser.uid).value, guestFavorites),
-                localPackState.resetAt,
-              ),
-              localPackState.resetAt,
-            );
-
-            if (Object.keys(progressMigration).length > 0) {
-              localProgress.writeOutbox(nextUser.uid, progressMigration);
-            }
-            if (Object.keys(favoriteMigration).length > 0) {
-              localFavorites.writeOutbox(nextUser.uid, favoriteMigration);
-            }
-            replaceProgress(localProgressState);
-            replaceFavorites(localFavoriteState);
-            replacePackState(localPackState);
-            localProgress.writeUser(nextUser.uid, localProgressState);
-            localFavorites.writeUser(nextUser.uid, localFavoriteState);
-            localCardPacks.writeUser(nextUser.uid, localPackState);
-            localCardPacks.writeOutbox(nextUser.uid, localPackState);
+            guestPackMergeRef.current = { active: true, openPackIds: guestPackIds };
+            show(joined);
+            localLearnerState.writeAccount(uid, joined);
             setSyncState("syncing");
+
+            const isCurrent = () =>
+              generation === generationRef.current && userRef.current?.uid === uid;
+            const listenerFailed = () => {
+              if (generation === generationRef.current) setSyncState(syncFailure());
+            };
+            /** The server has said what it holds of one kind; `unsent` is what it lacks. */
+            const confirm = (kind: StudyKind, unsent: object | null | undefined) => {
+              confirmedRef.current[kind] = true;
+              if (unsent && Object.keys(unsent).length > 0) void flushOutboxes(uid, generation);
+              else settleSyncState(uid);
+            };
 
             const replays: { progress?: () => void; favorites?: () => void } = {};
             replayCloudRef.current = () => {
               replays.progress?.();
               replays.favorites?.();
             };
-
-            const receiveProgress: Parameters<typeof firebase.observeCloudProgress>[1] =
+            const onProgress: Parameters<typeof firebase.observeCloudProgress>[1] =
               (cloud, serverConfirmed, pendingWrites) => {
-                replays.progress = () => receiveProgress(cloud, serverConfirmed, pendingWrites);
-                if (
-                  generation !== generationRef.current ||
-                  userRef.current?.uid !== nextUser.uid
-                ) {
-                  return;
-                }
-                const currentOutbox = localProgress.readOutbox(nextUser.uid).value;
-                const localState = mergeLocalEntries(
-                  progressRef.current,
-                  currentOutbox,
-                );
-                const boundary = packStateRef.current?.resetAt ?? 0;
-                const compatibleCloud = entriesAtResetBoundary(cloud, boundary);
-                const canonicalLocalState = canonicalProgressForCards(cards, localState);
-                const canonicalCloud = canonicalProgressForCards(cards, compatibleCloud);
-                const { merged: canonicalMerged, localWinners } = mergeCloudEntries(
-                  canonicalLocalState,
-                  canonicalCloud,
-                );
-                const merged = mergeLocalEntries(
-                  localState,
-                  compatibleCloud,
-                  canonicalMerged,
-                );
-                replaceProgress(merged);
-                localProgress.writeUser(nextUser.uid, merged);
-
-                const serverHasAcknowledged = serverConfirmed && !pendingWrites;
-                if (serverHasAcknowledged) confirmedRef.current.progress = true;
-                const remaining = serverHasAcknowledged
-                  ? (withoutAcknowledged(currentOutbox, canonicalCloud) as ProgressMap)
-                  : currentOutbox;
-                if (Object.keys(remaining).length > 0) {
-                  localProgress.writeOutbox(nextUser.uid, remaining);
-                } else {
-                  localProgress.clearOutbox(nextUser.uid);
-                }
-
-                const uploads = entriesWithResetBoundary(
-                  canonicalProgressForCards(
-                    cards,
-                    mergeLocalEntries(remaining, localWinners),
-                  ),
-                  boundary,
-                );
-                if (serverHasAcknowledged && Object.keys(uploads).length > 0) {
-                  localProgress.writeOutbox(nextUser.uid, uploads);
-                  void flushOutboxes(nextUser.uid, generation);
-                } else if (serverHasAcknowledged) {
-                  settleSyncState(nextUser.uid);
-                }
+                replays.progress = () => onProgress(cloud, serverConfirmed, pendingWrites);
+                if (!isCurrent()) return;
+                const acknowledged = serverConfirmed && !pendingWrites;
+                change((state) => receiveProgress(state, cloud, acknowledged, catalog));
+                if (acknowledged) confirm("progress", learnerRef.current?.progress.unsent);
               };
-            unsubscribeProgressRef.current = firebase.observeCloudProgress(
-              nextUser.uid,
-              receiveProgress,
-              () => {
-                if (generation === generationRef.current) {
-                  setSyncState(
-                    typeof navigator !== "undefined" && !navigator.onLine
-                      ? "offline"
-                      : "error",
-                  );
-                }
-              },
-            );
-
-            const receiveFavorites: Parameters<typeof firebase.observeCloudFavorites>[1] =
+            const onFavorites: Parameters<typeof firebase.observeCloudFavorites>[1] =
               (cloud, serverConfirmed, pendingWrites) => {
-                replays.favorites = () => receiveFavorites(cloud, serverConfirmed, pendingWrites);
-                if (
-                  generation !== generationRef.current ||
-                  userRef.current?.uid !== nextUser.uid
-                ) {
-                  return;
-                }
-                const currentOutbox = localFavorites.readOutbox(nextUser.uid).value;
-                const localState = mergeLocalEntries(
-                  favoritesRef.current,
-                  currentOutbox,
-                );
-                const boundary = packStateRef.current?.resetAt ?? 0;
-                const compatibleCloud = entriesAtResetBoundary(cloud, boundary);
-                const { merged, localWinners } = mergeCloudEntries(localState, compatibleCloud);
-                replaceFavorites(merged);
-                localFavorites.writeUser(nextUser.uid, merged);
-
-                const serverHasAcknowledged = serverConfirmed && !pendingWrites;
-                if (serverHasAcknowledged) confirmedRef.current.favorites = true;
-                const remaining = serverHasAcknowledged
-                  ? (withoutAcknowledged(currentOutbox, compatibleCloud) as FavoriteMap)
-                  : currentOutbox;
-                if (Object.keys(remaining).length > 0) {
-                  localFavorites.writeOutbox(nextUser.uid, remaining);
-                } else {
-                  localFavorites.clearOutbox(nextUser.uid);
-                }
-
-                const uploads = mergeLocalEntries(remaining, localWinners);
-                if (serverHasAcknowledged && Object.keys(uploads).length > 0) {
-                  localFavorites.writeOutbox(nextUser.uid, uploads);
-                  void flushOutboxes(nextUser.uid, generation);
-                } else if (serverHasAcknowledged) {
-                  settleSyncState(nextUser.uid);
-                }
+                replays.favorites = () => onFavorites(cloud, serverConfirmed, pendingWrites);
+                if (!isCurrent()) return;
+                const acknowledged = serverConfirmed && !pendingWrites;
+                change((state) => receiveFavorites(state, cloud, acknowledged));
+                if (acknowledged) confirm("favorites", learnerRef.current?.favorites.unsent);
               };
-            unsubscribeFavoritesRef.current = firebase.observeCloudFavorites(
-              nextUser.uid,
-              receiveFavorites,
-              () => {
-                if (generation === generationRef.current) {
-                  setSyncState(
-                    typeof navigator !== "undefined" && !navigator.onLine
-                      ? "offline"
-                      : "error",
-                  );
-                }
-              },
-            );
+            unsubscribeCloudRef.current = [
+              firebase.observeCloudProgress(uid, onProgress, listenerFailed),
+              firebase.observeCloudFavorites(uid, onFavorites, listenerFailed),
+              firebase.observeCloudCardPackState(
+                uid,
+                (cloud, serverConfirmed, pendingWrites) => {
+                  if (!isCurrent()) return;
+                  const acknowledged = serverConfirmed && !pendingWrites;
+                  change((state) => receivePacks(state, cloud, acknowledged, startingOverRef.current));
+                  if (acknowledged) confirm("cardPacks", learnerRef.current?.unsentPacks);
+                },
+                () => {
+                  if (generation === generationRef.current) setSyncState("error");
+                },
+              ),
+            ];
 
-            unsubscribeCardPacksRef.current = firebase.observeCloudCardPackState(
-              nextUser.uid,
-              (cloud, serverConfirmed, pendingWrites) => {
-                if (
-                  generation !== generationRef.current ||
-                  userRef.current?.uid !== nextUser.uid
-                ) {
-                  return;
-                }
-                const current =
-                  localCardPacks.readOutbox(nextUser.uid).value ??
-                  packStateRef.current ??
-                  localPackState;
-                const merged = cloud ? mergePackStates(current, cloud) : current;
-                adoptPackState(merged, nextUser.uid);
-                const serverHasAcknowledged = serverConfirmed && !pendingWrites;
-                if (serverHasAcknowledged) {
-                  confirmedRef.current.cardPacks = true;
-                  if (cloud && samePackState(merged, cloud)) {
-                    localCardPacks.clearOutbox(nextUser.uid);
-                    settleSyncState(nextUser.uid);
-                  } else {
-                    localCardPacks.writeOutbox(nextUser.uid, merged);
-                    void flushOutboxes(nextUser.uid, generation);
-                  }
-                }
-              },
-              () => {
-                if (generation === generationRef.current) setSyncState("error");
-              },
-            );
-
-            void flushOutboxes(nextUser.uid, generation);
+            void flushOutboxes(uid, generation);
           },
           () => {
             setAuthResolved(true);
@@ -863,25 +504,34 @@ export function useProgressSync(
       cancelled = true;
       window.clearTimeout(authWatchdog);
       generationRef.current += 1;
-      unsubscribeProgressRef.current?.();
-      unsubscribeFavoritesRef.current?.();
-      unsubscribeCardPacksRef.current?.();
+      unsubscribeCloud();
       unsubscribeAuth();
       window.removeEventListener("online", handleOnline);
     };
   }, [
-    cards,
+    catalog,
+    change,
     flushOutboxes,
-    adoptPackState,
-    orderedPackIds,
-    packIdByCardId,
-    replaceFavorites,
-    replacePackState,
-    replaceProgress,
     settleSyncState,
+    show,
+    showGuest,
+    unsubscribeCloud,
     firebaseConfigured,
     syncRestarts,
   ]);
+
+  /** Something the learner did, which an account has to hear about. */
+  const study = useCallback(
+    (kind: StudyKind, step: (state: LearnerState) => LearnerState) => {
+      change(step);
+      const currentUser = userRef.current;
+      if (!currentUser) return;
+      confirmedRef.current[kind] = false;
+      setSyncState("syncing");
+      void flushOutboxes(currentUser.uid, generationRef.current);
+    },
+    [change, flushOutboxes],
+  );
 
   const setStatus = useCallback(
     (
@@ -890,111 +540,35 @@ export function useProgressSync(
       status: ProgressStatus,
       outcome?: RecallOutcome,
     ) => {
-      const key = unitKey(cardId, direction);
-      const previous = progressRef.current[key];
-      const now = Date.now();
-      const reviewStage = nextReviewStage(previous, status, now);
-      const { lapses, streak } = nextRecallStats(previous, outcome);
-      const entry: ProgressEntry = {
-        cardId,
-        direction,
-        status,
-        clientUpdatedAt: nextClientTimestamp(previous, now),
-        serverUpdatedAt: null,
-        resetAt: packStateRef.current?.resetAt ?? 0,
-        schemaVersion: 2,
-        ...(reviewStage ? { reviewStage } : {}),
-        ...(lapses ? { lapses } : {}),
-        ...(streak ? { streak } : {}),
-      };
-      const next = { ...progressRef.current, [key]: entry };
-      recordStudyDay(progressRef.current, next, outcome);
-      replaceProgress(next);
-
-      const currentUser = userRef.current;
-      if (!currentUser) {
-        if (!localProgress.writeGuest(next)) setStorageAvailable(false);
-        return;
-      }
-
-      localProgress.writeUser(currentUser.uid, next);
-      const outbox = {
-        ...localProgress.readOutbox(currentUser.uid).value,
-        [key]: entry,
-      };
-      localProgress.writeOutbox(currentUser.uid, outbox);
-      confirmedRef.current.progress = false;
-      setSyncState("syncing");
-      void flushOutboxes(currentUser.uid, generationRef.current);
+      const before = learnerRef.current?.progress.entries ?? {};
+      study("progress", (state) => recordAnswer(state, { cardId, direction, status, outcome }));
+      recordStudyDay(before, learnerRef.current?.progress.entries ?? {}, outcome);
     },
-    [flushOutboxes, recordStudyDay, replaceProgress],
+    [recordStudyDay, study],
   );
 
   const setFavorite = useCallback(
-    (cardId: string, favorite: boolean) => {
-      const entry: FavoriteEntry = {
-        cardId,
-        favorite,
-        clientUpdatedAt: nextClientTimestamp(favoritesRef.current[cardId]),
-        serverUpdatedAt: null,
-        resetAt: packStateRef.current?.resetAt ?? 0,
-        schemaVersion: 2,
-      };
-      const next = { ...favoritesRef.current, [cardId]: entry };
-      replaceFavorites(next);
-
-      const currentUser = userRef.current;
-      if (!currentUser) {
-        if (!localFavorites.writeGuest(next)) setStorageAvailable(false);
-        return;
-      }
-
-      localFavorites.writeUser(currentUser.uid, next);
-      const outbox = {
-        ...localFavorites.readOutbox(currentUser.uid).value,
-        [cardId]: entry,
-      };
-      localFavorites.writeOutbox(currentUser.uid, outbox);
-      confirmedRef.current.favorites = false;
-      setSyncState("syncing");
-      void flushOutboxes(currentUser.uid, generationRef.current);
-    },
-    [flushOutboxes, replaceFavorites],
+    (cardId: string, favorite: boolean) =>
+      study("favorites", (state) => starCard(state, cardId, favorite)),
+    [study],
   );
 
   const openPack = useCallback(
     (packId: string) => {
       if (!orderedPackIds.includes(packId)) return;
-      const current =
-        packStateRef.current ??
-        packStateForMigration(
-          orderedPackIds,
-          packIdByCardId,
-          progressRef.current,
-          favoritesRef.current,
-        );
-      if (current.openPackIds.includes(packId)) return;
-      const next: CardPackState = {
-        ...current,
-        openPackIds: [...current.openPackIds, packId].sort(),
-        clientUpdatedAt: nextClientTimestamp(current),
-        serverUpdatedAt: null,
-      };
-      replacePackState(next);
-
-      const currentUser = userRef.current;
-      if (!currentUser) {
-        if (!localCardPacks.writeGuest(next)) setStorageAvailable(false);
-        return;
-      }
-      localCardPacks.writeUser(currentUser.uid, next);
-      localCardPacks.writeOutbox(currentUser.uid, next);
-      confirmedRef.current.cardPacks = false;
-      setSyncState("syncing");
-      void flushOutboxes(currentUser.uid, generationRef.current);
+      if (learnerRef.current?.packs.openPackIds.includes(packId)) return;
+      study("cardPacks", (state) => openPackIn(state, packId));
     },
-    [flushOutboxes, orderedPackIds, packIdByCardId, replacePackState],
+    [orderedPackIds, study],
   );
+
+  /** A guest with nothing studied, in place of whoever was here. */
+  const startFreshGuest = useCallback((resetAt?: number) => {
+    localLearnerState.clearGuest();
+    const guest = freshLearner(orderedPackIds[0], resetAt);
+    localLearnerState.writeGuestPacks(guest.packs);
+    show(guest);
+  }, [orderedPackIds, show]);
 
   const resetStudy = useCallback(async (): Promise<boolean> => {
     const defaultPackId = orderedPackIds[0];
@@ -1002,21 +576,9 @@ export function useProgressSync(
     const currentUser = userRef.current;
 
     if (!currentUser) {
-      const boundary = nextClientTimestamp(packStateRef.current ?? undefined);
-      const next: CardPackState = {
-        openPackIds: [defaultPackId],
-        clientUpdatedAt: boundary,
-        serverUpdatedAt: null,
-        resetAt: boundary,
-        schemaVersion: 1,
-      };
-      localProgress.clearGuest();
-      localFavorites.clearGuest();
+      const boundary = nextClientTimestamp(learnerRef.current?.packs);
       forgetStudyDays();
-      localCardPacks.writeGuest(next);
-      replaceProgress({});
-      replaceFavorites({});
-      replacePackState(next);
+      startFreshGuest(boundary);
       setNotice("localResetDone");
       return true;
     }
@@ -1042,19 +604,11 @@ export function useProgressSync(
       ) {
         return false;
       }
-      localProgress.clearGuest();
-      localFavorites.clearGuest();
-      localCardPacks.clearGuest();
-      localProgress.clearUser(currentUser.uid);
-      localFavorites.clearUser(currentUser.uid);
-      localProgress.clearOutbox(currentUser.uid);
-      localFavorites.clearOutbox(currentUser.uid);
+      const fresh = resetLearner(next);
+      localLearnerState.clearGuest();
+      localLearnerState.writeAccount(currentUser.uid, fresh);
       forgetStudyDays();
-      localCardPacks.writeUser(currentUser.uid, next);
-      localCardPacks.clearOutbox(currentUser.uid);
-      replaceProgress({});
-      replaceFavorites({});
-      replacePackState(next);
+      show(fresh);
       confirmedRef.current = { progress: true, favorites: true, cardPacks: true };
       setSyncState("synced");
       setNotice("accountResetDone");
@@ -1066,7 +620,7 @@ export function useProgressSync(
       startingOverRef.current = false;
       setResetting(false);
     }
-  }, [forgetStudyDays, orderedPackIds, replaceFavorites, replacePackState, replaceProgress]);
+  }, [forgetStudyDays, orderedPackIds, show, startFreshGuest]);
 
   const signIn = useCallback(async () => {
     setNotice(null);
@@ -1085,42 +639,24 @@ export function useProgressSync(
 
   const stopSync = useCallback(() => {
     generationRef.current += 1;
-    unsubscribeProgressRef.current?.();
-    unsubscribeFavoritesRef.current?.();
-    unsubscribeCardPacksRef.current?.();
-    unsubscribeProgressRef.current = null;
-    unsubscribeFavoritesRef.current = null;
-    unsubscribeCardPacksRef.current = null;
+    unsubscribeCloud();
     stopStudyDaysSync();
-  }, [stopStudyDaysSync]);
+  }, [stopStudyDaysSync, unsubscribeCloud]);
 
-  const signOut = useCallback(async () => {
-    const currentUser = userRef.current;
-    stopSync();
-    if (currentUser) {
-      localProgress.clearUser(currentUser.uid);
-      localFavorites.clearUser(currentUser.uid);
-      localCardPacks.clearUser(currentUser.uid);
-    }
-    localProgress.clearGuest();
-    localFavorites.clearGuest();
-    localCardPacks.clearGuest();
-    forgetStudyDays({ keepUnsent: true });
+  /** Hands this device back to a guest. The account's study stays only in the cloud. */
+  const leaveAccount = useCallback((uid: string | undefined, { keepUnsent }: { keepUnsent: boolean }) => {
+    if (uid) localLearnerState.clearAccount(uid, { keepUnsent });
+    forgetStudyDays({ keepUnsent });
     userRef.current = null;
     setUser(null);
     rememberSignedIn(false);
-    replaceProgress({});
-    replaceFavorites({});
-    const freshGuestPacks: CardPackState = {
-      openPackIds: orderedPackIds.slice(0, 1),
-      clientUpdatedAt: Date.now(),
-      serverUpdatedAt: null,
-      resetAt: 0,
-      schemaVersion: 1,
-    };
-    replacePackState(freshGuestPacks);
-    localCardPacks.writeGuest(freshGuestPacks);
+    startFreshGuest();
     setSyncState("local");
+  }, [forgetStudyDays, startFreshGuest]);
+
+  const signOut = useCallback(async () => {
+    stopSync();
+    leaveAccount(userRef.current?.uid, { keepUnsent: true });
     try {
       if (firebaseClientRef.current) {
         await firebaseClientRef.current.signOutFromFirebase();
@@ -1130,7 +666,7 @@ export function useProgressSync(
     } finally {
       setNotice("signedOut");
     }
-  }, [forgetStudyDays, orderedPackIds, replaceFavorites, replacePackState, replaceProgress, stopSync]);
+  }, [leaveAccount, stopSync]);
 
   const deleteAccount = useCallback(async (): Promise<DeleteAccountResult> => {
     const currentUser = userRef.current;
@@ -1161,35 +697,11 @@ export function useProgressSync(
       return "incomplete";
     }
 
-    localProgress.clearUser(currentUser.uid);
-    localFavorites.clearUser(currentUser.uid);
-    localCardPacks.clearUser(currentUser.uid);
-    localProgress.clearOutbox(currentUser.uid);
-    localFavorites.clearOutbox(currentUser.uid);
-    localCardPacks.clearOutbox(currentUser.uid);
     clearConversations(currentUser.uid);
-    localProgress.clearGuest();
-    localFavorites.clearGuest();
-    localCardPacks.clearGuest();
-    forgetStudyDays();
-    userRef.current = null;
-    setUser(null);
-    rememberSignedIn(false);
-    replaceProgress({});
-    replaceFavorites({});
-    const freshGuestPacks: CardPackState = {
-      openPackIds: orderedPackIds.slice(0, 1),
-      clientUpdatedAt: Date.now(),
-      serverUpdatedAt: null,
-      resetAt: 0,
-      schemaVersion: 1,
-    };
-    replacePackState(freshGuestPacks);
-    localCardPacks.writeGuest(freshGuestPacks);
-    setSyncState("local");
+    leaveAccount(currentUser.uid, { keepUnsent: false });
     setNotice("accountDeleted");
     return "deleted";
-  }, [forgetStudyDays, orderedPackIds, replaceFavorites, replacePackState, replaceProgress, stopSync]);
+  }, [leaveAccount, stopSync]);
 
   const retry = useCallback(async () => {
     const currentUser = userRef.current;
@@ -1201,10 +713,10 @@ export function useProgressSync(
   const clearNotice = useCallback(() => setNotice(null), []);
 
   return {
-    progress,
+    progress: learner?.progress.entries ?? NOTHING,
     studyDays,
-    favorites,
-    openPackIds: packState?.openPackIds ?? orderedPackIds.slice(0, 1),
+    favorites: learner?.favorites.entries ?? NOTHING,
+    openPackIds: learner?.packs.openPackIds ?? orderedPackIds.slice(0, 1),
     // Ready means the study state belongs to its expected owner: local
     // storage is hydrated and, on a device that was signed in, Firebase auth
     // has resolved. Building that queue before auth resolves would shuffle a
