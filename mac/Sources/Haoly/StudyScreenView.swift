@@ -277,6 +277,8 @@ private final class PillButton: DecisionButton {
     /// Nil for the space bar, whose name depends on the language.
     private let key: String?
     private let perform: () -> Void
+    private var spaceKey = ""
+    private var writtenColor: NSColor?
 
     init(isMain: Bool = false, key: String? = nil, perform: @escaping () -> Void) {
         self.isMain = isMain
@@ -301,23 +303,31 @@ private final class PillButton: DecisionButton {
 
     func setTitle(_ title: String, spaceKey: String) {
         guard accessibilityLabel() != title else { return }
-        let text = NSMutableAttributedString(string: title, attributes: [
-            .font: NSFont.systemFont(ofSize: 14, weight: .semibold),
+        setAccessibilityLabel(title)
+        self.spaceKey = spaceKey
+        write(in: textColor)
+    }
+
+    /// White on raspberry glass. macOS takes the raspberry out while another window is in use,
+    /// and the gray it would give the text itself is too pale to read.
+    private var textColor: NSColor {
+        isMain && cell?.interiorBackgroundStyle == .emphasized ? Theme.surface : Theme.primary
+    }
+
+    override func viewWillDraw() {
+        super.viewWillDraw()
+        if writtenColor != textColor { write(in: textColor) }
+    }
+
+    private func write(in color: NSColor) {
+        writtenColor = color
+        let text = NSMutableAttributedString(string: accessibilityLabel() ?? "", attributes: [
+            .font: NSFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: color,
         ])
         text.append(NSAttributedString(string: "  \(key ?? spaceKey)", attributes: [
-            .font: NSFont.systemFont(ofSize: 11),
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: color.withAlphaComponent(0.75),
         ]))
-        // The glass of the main button loses its color while another app is in front. The system
-        // then turns white text dark, unless the text brings a color of its own.
-        if !isMain {
-            text.addAttribute(.foregroundColor, value: Theme.primary, range: NSRange(location: 0, length: title.utf16.count))
-            text.addAttribute(
-                .foregroundColor, value: Theme.primary.withAlphaComponent(0.75),
-                range: NSRange(location: title.utf16.count, length: text.length - title.utf16.count)
-            )
-        }
         attributedTitle = text
-        setAccessibilityLabel(title)
     }
 
     @objc private func press() { perform() }
