@@ -71,7 +71,7 @@ An explicit destructive action that returns a learner's study state to its new-u
 _Avoid_: Close all packs, restart pack
 
 **Reset Boundary**:
-The authoritative point after which older synchronized study state must not be restored to an account.
+The authoritative point after which older synchronized study state must not be restored to an account. What was studied after it still counts, also as a guest or on a device that had not heard of it yet.
 _Avoid_: Clear request, sign-out
 
 **Pack-State Migration**:

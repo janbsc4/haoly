@@ -12,6 +12,7 @@ import {
   inferOpenPacksForPackStateMigration,
   packOpeningThresholdReached,
   entriesAtResetBoundary,
+  entriesSinceReset,
   entriesWithResetBoundary,
   progressForStudyUnits,
   reshuffleStudyQueueAfterPackOpening,
@@ -407,6 +408,17 @@ describe("study domain", () => {
     });
     expect(entriesAtResetBoundary(upgraded, 11)).toEqual({});
     expect(entriesAtResetBoundary(upgraded, 10)).toEqual(upgraded);
+  });
+
+  it("keeps what was studied after a reset the device had not heard of", () => {
+    const before = unitKey("FC001", "hanzi-meaning");
+    const after = unitKey("FC002", "hanzi-meaning");
+    const same = unitKey("FC003", "hanzi-meaning");
+    const kept = entriesSinceReset(
+      { [before]: entry(9), [after]: entry(11), [same]: { ...entry(9), resetAt: 10 } }, 10,
+    );
+    expect(Object.keys(kept).sort()).toEqual([after, same]);
+    expect(kept[after]).toMatchObject({ clientUpdatedAt: 11, resetAt: 10 });
   });
 
   it("includes both directions of a favorite card regardless of status", () => {

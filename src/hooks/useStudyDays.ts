@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { Flashcard, ProgressMap, RecallOutcome, StudyDayMap } from "../types";
+import type { Flashcard, ProgressMap, RecallOutcome, StudyDay, StudyDayMap } from "../types";
 import type { ProgressSyncFirebaseClient } from "../lib/firebaseLoader";
 import { localStudyDays, renewStudyDaysSource, studyDaysSource } from "../lib/localStudyDays";
 import {
   canonicalProgressForCards,
   entriesAtResetBoundary,
+  entriesSinceReset,
   entriesWithResetBoundary,
   mergeCloudEntries,
   mergeLocalEntries,
@@ -57,6 +58,9 @@ export function useStudyDays({
   const [studyDays, setStudyDays] = useState<StudyDayMap>({});
   const daysRef = useRef<StudyDayMap>({});
   const timerRef = useRef<number | null>(null);
+  // Records a guest brought into the account. Until the account has synced, it may
+  // turn out that it was reset before they were written.
+  const joinedRef = useRef<ReadonlySet<string>>(new Set());
   const stopRef = useRef<() => void>(() => undefined);
   // Read by callbacks that outlive the render they were made in.
   const latest = useRef({ uid, resetAt, synced, loadFirebaseClient });
@@ -104,10 +108,9 @@ export function useStudyDays({
       return undefined;
     }
     const boundary = latest.current.resetAt ?? 0;
-    const unsent = mergeLocalEntries(
-      localStudyDays.readOutbox(uid).value,
-      entriesWithResetBoundary(localStudyDays.readGuest().value, boundary),
-    );
+    const joined = entriesWithResetBoundary(entriesSinceReset(localStudyDays.readGuest().value, boundary), boundary);
+    joinedRef.current = new Set(Object.keys(joined));
+    const unsent = mergeLocalEntries(localStudyDays.readOutbox(uid).value, joined);
     const own = mergeLocalEntries(localStudyDays.readUser(uid).value, unsent);
     replace(own);
     localStudyDays.writeUser(uid, own);
@@ -149,16 +152,31 @@ export function useStudyDays({
   // Runs after the effect above, so a new owner's records are already loaded.
   useEffect(() => {
     if (resetAt === null) return;
-    const kept = entriesAtResetBoundary(daysRef.current, resetAt);
-    if (Object.keys(kept).length === Object.keys(daysRef.current).length) return;
+    const isCurrent = (entry: StudyDay) => entry.resetAt === resetAt;
+    if (Object.values(daysRef.current).every(isCurrent)) return;
+    // A day's counts cannot be split at the moment of a reset, so the account's own
+    // days go; a guest never took part in what was reset.
+    const keep = (days: StudyDayMap): StudyDayMap =>
+      entriesSinceReset(
+        Object.fromEntries(
+          Object.entries(days).filter(([key, entry]) => isCurrent(entry) || joinedRef.current.has(key)),
+        ),
+        resetAt,
+      );
+    const kept = keep(daysRef.current);
     replace(kept);
     if (uid) {
       localStudyDays.writeUser(uid, kept);
-      writeOutbox(uid, entriesAtResetBoundary(localStudyDays.readOutbox(uid).value, resetAt));
+      writeOutbox(uid, keep(localStudyDays.readOutbox(uid).value));
     } else {
       localStudyDays.writeGuest(kept);
     }
   }, [resetAt, uid, replace]);
+
+  // Runs last, so a boundary that arrives together with the first sync still counts.
+  useEffect(() => {
+    if (synced) joinedRef.current = new Set();
+  }, [synced]);
 
   const recordStudyDay = useCallback(
     (before: ProgressMap, after: ProgressMap, outcome: RecallOutcome | undefined) => {

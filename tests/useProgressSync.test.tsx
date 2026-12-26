@@ -461,16 +461,94 @@ it("keeps post-reset decisions made while a pack transaction is still pending", 
   });
   const { result } = renderAuthenticatedSync(client);
   await waitFor(() => expect(client.mergeCloudCardPackState).toHaveBeenCalled());
+  const resetAt = Date.now() + 1000;
   act(() => {
     result.current.setStatus("FC001", "hanzi-meaning", "known");
-    publishPackState(packState(["CP001"], 100, 100));
+    publishPackState(packState(["CP001"], resetAt, resetAt));
     result.current.setStatus("FC002", "hanzi-meaning", "learning");
   });
-  await act(async () => merge.resolve(packState(["CP001"], 100, 100)));
+  await act(async () => merge.resolve(packState(["CP001"], resetAt, resetAt)));
   expect(client.writeCloudProgressBatch).toHaveBeenCalledWith("alice", {
-    "FC002::hanzi-meaning": expect.objectContaining({ resetAt: 100, status: "learning" }),
+    "FC002::hanzi-meaning": expect.objectContaining({ resetAt, status: "learning" }),
   });
   expect(result.current.progress["FC001::hanzi-meaning"]).toBeUndefined();
+});
+
+describe("joining an account that was reset before", () => {
+  const FIRST = "FC001::hanzi-meaning";
+  const SECOND = "FC002::hanzi-meaning";
+  const studied = (cardId: string, clientUpdatedAt: number, resetAt = 0): ProgressEntry => ({
+    ...progressEntry(), cardId, direction: "hanzi-meaning", clientUpdatedAt, resetAt, schemaVersion: 2,
+  });
+
+  function resetAccount() {
+    const adapter = firebaseAdapter({
+      mergeCloudCardPackState: vi.fn(async () => packState(["CP001"], 100, 100)),
+    });
+    return { ...adapter, ...renderAuthenticatedSync(adapter.client) };
+  }
+
+  it("keeps and sends what a guest studied after the reset, and drops what is older", async () => {
+    localProgress.writeGuest({ [FIRST]: studied("FC001", 200), [SECOND]: studied("FC002", 50) });
+    localFavorites.writeGuest({
+      FC001: { ...favoriteEntry(), cardId: "FC001", clientUpdatedAt: 50 },
+      FC002: { ...favoriteEntry(), clientUpdatedAt: 200 },
+    });
+    const { client, result, publishPackState, publishProgress, publishFavorites } = resetAccount();
+    await waitFor(() => expect(client.writeCloudProgressBatch).toHaveBeenCalled());
+    act(() => {
+      publishPackState(packState(["CP001"], 100, 100));
+      publishProgress({ [FIRST]: studied("FC001", 200, 100) });
+      publishFavorites({ FC002: { ...favoriteEntry(), clientUpdatedAt: 200, resetAt: 100, schemaVersion: 2 } });
+    });
+    await waitFor(() => expect(result.current.syncState).toBe("synced"));
+
+    expect(client.writeCloudProgressBatch).toHaveBeenCalledWith("alice", { [FIRST]: studied("FC001", 200, 100) });
+    expect(client.writeCloudFavoritesBatch).toHaveBeenCalledWith("alice", {
+      FC002: expect.objectContaining({ clientUpdatedAt: 200, resetAt: 100 }),
+    });
+    expect(Object.keys(result.current.progress)).toEqual([FIRST]);
+    expect(Object.keys(result.current.favorites)).toEqual(["FC002"]);
+    expect(localProgress.readUser("alice").value).toEqual(result.current.progress);
+  });
+
+  // The rules refuse a batch with an entry older than the account's, so sending it would stop the sync.
+  it("lets the account's newer answers win even when they arrive before its reset is known", async () => {
+    const merge = deferred<CardPackState>();
+    localProgress.writeGuest({ [FIRST]: studied("FC001", 200) });
+    const { client, publishProgress } = firebaseAdapter({ mergeCloudCardPackState: vi.fn(() => merge.promise) });
+    const { result } = renderAuthenticatedSync(client);
+    await waitFor(() => expect(client.mergeCloudCardPackState).toHaveBeenCalled());
+    const cloud = { [FIRST]: studied("FC001", 300, 100), [SECOND]: studied("FC002", 300, 100) };
+    act(() => publishProgress(cloud));
+    await act(async () => merge.resolve(packState(["CP001"], 100, 100)));
+
+    expect(result.current.progress).toEqual(cloud);
+    expect(localProgress.readOutbox("alice").value).toEqual({});
+    expect(client.writeCloudProgressBatch).toHaveBeenCalledWith("alice", {});
+  });
+});
+
+it("starts over completely on the device that resets, even when its clock is ahead of the server's", async () => {
+  const reset = deferred<CardPackState>();
+  const { client, publishPackState } = firebaseAdapter({ resetCloudStudyState: vi.fn(() => reset.promise) });
+  const { result } = renderAuthenticatedSync(client);
+  await waitFor(() => expect(client.writeCloudFavoritesBatch).toHaveBeenCalled());
+  act(() => result.current.setStatus("FC001", "hanzi-meaning", "known"));
+  vi.mocked(client.writeCloudProgressBatch).mockClear();
+
+  const next = packState(["CP001"], 100, 100);
+  let done: Promise<boolean>;
+  act(() => { done = result.current.resetStudy(); });
+  act(() => publishPackState(next));
+  expect(result.current.progress).toEqual({});
+  expect(localProgress.readOutbox("alice").value).toEqual({});
+  await act(async () => {
+    reset.resolve(next);
+    await done;
+  });
+  expect(result.current.progress).toEqual({});
+  for (const [, sent] of vi.mocked(client.writeCloudProgressBatch).mock.calls) expect(sent).toEqual({});
 });
 
 describe("initial session readiness", () => {

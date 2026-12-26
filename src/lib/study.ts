@@ -288,6 +288,20 @@ export function entriesAtResetBoundary<T extends ResettableMap>(
   ) as T;
 }
 
+/**
+ * What still counts once an account's Reset Boundary is known: entries that
+ * already carry it, and those studied after it by a guest or an offline device
+ * that had not heard of it. The latter join the boundary.
+ */
+export function entriesSinceReset<T extends ResettableMap>(entries: T, resetAt: number): T {
+  const unaware = Object.fromEntries(
+    Object.entries(entries).filter(
+      ([, entry]) => (entry as { clientUpdatedAt: number }).clientUpdatedAt > resetAt,
+    ),
+  ) as T;
+  return { ...entriesWithResetBoundary(unaware, resetAt), ...entriesAtResetBoundary(entries, resetAt) };
+}
+
 export function shuffle<T>(items: readonly T[], random: () => number = Math.random): T[] {
   const result = [...items];
   for (let index = result.length - 1; index > 0; index -= 1) {

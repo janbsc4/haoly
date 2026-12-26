@@ -122,6 +122,23 @@ describe("daily records", () => {
     expect(Object.keys(hook.result.current.studyDays)).toEqual(["2026-12-20_newer"]);
   });
 
+  it("keeps a guest's records when the account turns out to have been reset before them", async () => {
+    localStudyDays.writeGuest({
+      ...record("guestbrowser", { clientUpdatedAt: 600 }),
+      ...record("guestbrowser", { day: "2026-12-19", clientUpdatedAt: 400 }),
+    });
+    const hook = account();
+    await hook.signIn();
+    hook.rerender({ uid: "alice", resetAt: 500, synced: true });
+    const kept = record("guestbrowser", { clientUpdatedAt: 600, resetAt: 500 });
+    expect(hook.result.current.studyDays).toEqual(kept);
+    expect(localStudyDays.readOutbox("alice").value).toEqual(kept);
+
+    // From then on they are the account's own, and go when it is reset again.
+    hook.rerender({ uid: "alice", resetAt: 550, synced: true });
+    expect(hook.result.current.studyDays).toEqual({});
+  });
+
   it("forgets the learner on signing out but keeps what was not sent, under the old name", async () => {
     const hook = account();
     await hook.signIn();

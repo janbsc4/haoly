@@ -28,6 +28,7 @@ import {
   canonicalProgressForCards,
   mergeCloudEntries,
   entriesAtResetBoundary,
+  entriesSinceReset,
   entriesWithResetBoundary,
   mergeLocalEntries,
   mergePackStates,
@@ -265,6 +266,12 @@ export function useProgressSync(
   const flushingRef = useRef(false);
   const guestPackMergeRef = useRef({ active: false, openPackIds: [] as string[] });
   const confirmedRef = useRef({ progress: false, favorites: false, cardPacks: false });
+  // Set while this device resets the account: nothing studied on it may stay,
+  // not even answers that a fast clock dates after the reset.
+  const startingOverRef = useRef(false);
+  // Reads the latest cloud progress and favorites again. They can arrive before
+  // the Reset Boundary they belong to, and are ignored until it is known.
+  const replayCloudRef = useRef<() => void>(() => undefined);
 
   // The Firebase client loader is part of the hook's injectable dependencies
   // and is not guaranteed to be referentially stable across renders, so the
@@ -303,19 +310,21 @@ export function useProgressSync(
     (incoming: CardPackState, uid: string | null): CardPackState => {
       const current = packStateRef.current;
       const next = current ? mergePackStates(current, incoming) : incoming;
-      if (current && next.resetAt > current.resetAt) {
-        const nextProgress = entriesAtResetBoundary(progressRef.current, next.resetAt);
-        const nextFavorites = entriesAtResetBoundary(favoritesRef.current, next.resetAt);
+      const boundaryMoved = current !== null && next.resetAt > current.resetAt;
+      if (boundaryMoved) {
+        const keep = startingOverRef.current ? entriesAtResetBoundary : entriesSinceReset;
+        const nextProgress = keep(progressRef.current, next.resetAt);
+        const nextFavorites = keep(favoritesRef.current, next.resetAt);
         replaceProgress(nextProgress);
         replaceFavorites(nextFavorites);
         if (uid) {
           localProgress.writeUser(uid, nextProgress);
           localFavorites.writeUser(uid, nextFavorites);
-          const pendingProgress = entriesAtResetBoundary(
+          const pendingProgress = keep(
             localProgress.readOutbox(uid).value,
             next.resetAt,
           );
-          const pendingFavorites = entriesAtResetBoundary(
+          const pendingFavorites = keep(
             localFavorites.readOutbox(uid).value,
             next.resetAt,
           );
@@ -334,6 +343,7 @@ export function useProgressSync(
       replacePackState(next);
       if (uid) localCardPacks.writeUser(uid, next);
       else localCardPacks.writeGuest(next);
+      if (boundaryMoved && uid) replayCloudRef.current();
       return next;
     },
     [replaceFavorites, replacePackState, replaceProgress],
@@ -623,28 +633,31 @@ export function useProgressSync(
               guestPackState,
               guestInferredPackState.openPackIds,
             );
-            const localProgressState = entriesAtResetBoundary(
+            const localProgressState = entriesSinceReset(
               combinedProgress,
               localPackState.resetAt,
             );
-            const localFavoriteState = entriesAtResetBoundary(
+            const localFavoriteState = entriesSinceReset(
               combinedFavorites,
               localPackState.resetAt,
             );
             const progressMigration = entriesWithResetBoundary(
               canonicalProgressForCards(
                 cards,
-                mergeLocalEntries(
-                  localProgress.readOutbox(nextUser.uid).value,
-                  localProgress.readGuest().value,
+                entriesSinceReset(
+                  mergeLocalEntries(localProgress.readOutbox(nextUser.uid).value, guestProgress),
+                  localPackState.resetAt,
                 ),
               ),
               localPackState.resetAt,
             );
-            const favoriteMigration = entriesWithResetBoundary(mergeLocalEntries(
-              localFavorites.readOutbox(nextUser.uid).value,
-              localFavorites.readGuest().value,
-            ), localPackState.resetAt);
+            const favoriteMigration = entriesWithResetBoundary(
+              entriesSinceReset(
+                mergeLocalEntries(localFavorites.readOutbox(nextUser.uid).value, guestFavorites),
+                localPackState.resetAt,
+              ),
+              localPackState.resetAt,
+            );
 
             if (Object.keys(progressMigration).length > 0) {
               localProgress.writeOutbox(nextUser.uid, progressMigration);
@@ -661,9 +674,15 @@ export function useProgressSync(
             localCardPacks.writeOutbox(nextUser.uid, localPackState);
             setSyncState("syncing");
 
-            unsubscribeProgressRef.current = firebase.observeCloudProgress(
-              nextUser.uid,
+            const replays: { progress?: () => void; favorites?: () => void } = {};
+            replayCloudRef.current = () => {
+              replays.progress?.();
+              replays.favorites?.();
+            };
+
+            const receiveProgress: Parameters<typeof firebase.observeCloudProgress>[1] =
               (cloud, serverConfirmed, pendingWrites) => {
+                replays.progress = () => receiveProgress(cloud, serverConfirmed, pendingWrites);
                 if (
                   generation !== generationRef.current ||
                   userRef.current?.uid !== nextUser.uid
@@ -715,7 +734,10 @@ export function useProgressSync(
                 } else if (serverHasAcknowledged) {
                   settleSyncState(nextUser.uid);
                 }
-              },
+              };
+            unsubscribeProgressRef.current = firebase.observeCloudProgress(
+              nextUser.uid,
+              receiveProgress,
               () => {
                 if (generation === generationRef.current) {
                   setSyncState(
@@ -727,9 +749,9 @@ export function useProgressSync(
               },
             );
 
-            unsubscribeFavoritesRef.current = firebase.observeCloudFavorites(
-              nextUser.uid,
+            const receiveFavorites: Parameters<typeof firebase.observeCloudFavorites>[1] =
               (cloud, serverConfirmed, pendingWrites) => {
+                replays.favorites = () => receiveFavorites(cloud, serverConfirmed, pendingWrites);
                 if (
                   generation !== generationRef.current ||
                   userRef.current?.uid !== nextUser.uid
@@ -765,7 +787,10 @@ export function useProgressSync(
                 } else if (serverHasAcknowledged) {
                   settleSyncState(nextUser.uid);
                 }
-              },
+              };
+            unsubscribeFavoritesRef.current = firebase.observeCloudFavorites(
+              nextUser.uid,
+              receiveFavorites,
               () => {
                 if (generation === generationRef.current) {
                   setSyncState(
@@ -1004,6 +1029,7 @@ export function useProgressSync(
     setResetting(true);
     setNotice(null);
     guestPackMergeRef.current.active = false;
+    startingOverRef.current = true;
     const generation = generationRef.current;
     try {
       const next = await firebase.resetCloudStudyState(
@@ -1037,6 +1063,7 @@ export function useProgressSync(
       setNotice("accountResetFailed");
       return false;
     } finally {
+      startingOverRef.current = false;
       setResetting(false);
     }
   }, [forgetStudyDays, orderedPackIds, replaceFavorites, replacePackState, replaceProgress]);
