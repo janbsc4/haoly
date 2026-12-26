@@ -277,6 +277,8 @@ private final class PillButton: DecisionButton {
     /// Nil for the space bar, whose name depends on the language.
     private let key: String?
     private let perform: () -> Void
+    private var spaceKey = ""
+    private var writtenColor: NSColor?
 
     init(isMain: Bool = false, key: String? = nil, perform: @escaping () -> Void) {
         self.isMain = isMain
@@ -301,15 +303,31 @@ private final class PillButton: DecisionButton {
 
     func setTitle(_ title: String, spaceKey: String) {
         guard accessibilityLabel() != title else { return }
-        let color = isMain ? Theme.surface : Theme.primary
-        let text = NSMutableAttributedString(string: title, attributes: [
+        setAccessibilityLabel(title)
+        self.spaceKey = spaceKey
+        write(in: textColor)
+    }
+
+    /// White on raspberry glass. macOS takes the raspberry out while another window is in use,
+    /// and the gray it would give the text itself is too pale to read.
+    private var textColor: NSColor {
+        isMain && cell?.interiorBackgroundStyle == .emphasized ? Theme.surface : Theme.primary
+    }
+
+    override func viewWillDraw() {
+        super.viewWillDraw()
+        if writtenColor != textColor { write(in: textColor) }
+    }
+
+    private func write(in color: NSColor) {
+        writtenColor = color
+        let text = NSMutableAttributedString(string: accessibilityLabel() ?? "", attributes: [
             .font: NSFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: color,
         ])
         text.append(NSAttributedString(string: "  \(key ?? spaceKey)", attributes: [
             .font: NSFont.systemFont(ofSize: 11), .foregroundColor: color.withAlphaComponent(0.75),
         ]))
         attributedTitle = text
-        setAccessibilityLabel(title)
     }
 
     @objc private func press() { perform() }

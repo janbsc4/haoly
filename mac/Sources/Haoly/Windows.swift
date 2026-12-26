@@ -111,6 +111,7 @@ final class Windows: NSObject, NSWindowRestoration {
         guard shownLocale != learner.locale else { return }
         shownLocale = learner.locale
         MainMenu.show(learner.strings, locale: learner.locale)
+        (NSApp.delegate as? AppDelegate)?.titlePanels()
     }
 
     private func showSignIn() {
