@@ -3,7 +3,7 @@ import type { Locale } from "../types";
 // The Linux app's section on the landing page.
 
 /** The published release (.github/workflows/linux-release.yml). GitHub's "latest" one is the Mac app's. */
-export const LINUX_VERSION = "0.1";
+export const LINUX_VERSION = "0.1.1";
 export const LINUX_DOWNLOAD_URL = `https://github.com/janbsc4/haoly/releases/download/linux-v${LINUX_VERSION}/Haoly-x86_64.AppImage`;
 export const LINUX_SOURCE_URL = "https://github.com/janbsc4/haoly/tree/main/linux";
 
