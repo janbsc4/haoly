@@ -168,6 +168,22 @@ describe("study prompts in the study screen", () => {
     expect(await screen.findByRole("menuitem", { name: "Instalar Haoly" })).toBeInTheDocument();
   });
 
+  it("keeps card shortcuts off while a dialog from the menu covers the card", async () => {
+    setBrowser({ userAgent: iPhoneSafari, touch: true, push: false });
+    refreshInstallStateForTests();
+    const user = userEvent.setup();
+    renderApp();
+    const reveal = await screen.findByRole("button", { name: /Mostrar respuesta/ });
+    await user.click(screen.getByRole("button", { name: /cuenta/i }));
+    await user.click(await screen.findByRole("menuitem", { name: "Instalar Haoly" }));
+    await screen.findByRole("dialog");
+    // Focus falls back to the page when the dialog's focused button is disabled.
+    (document.activeElement as HTMLElement).blur();
+    await user.keyboard(" 3");
+    expect(reveal).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { hidden: true })).toHaveAttribute("aria-valuenow", "1");
+  });
+
   it("offers installing from the menu on computers but never invites automatically", async () => {
     setBrowser({ userAgent: desktopChrome, touch: false, push: false });
     window.dispatchEvent(Object.assign(new Event("beforeinstallprompt", { cancelable: true }), { prompt: vi.fn(), userChoice: new Promise(() => {}) }));

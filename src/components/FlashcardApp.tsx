@@ -552,12 +552,15 @@ export default function FlashcardApp({
     [locale, chatOpen],
   );
 
+  // Whether something lies over the card, so neither a prompt nor a shortcut may act on it.
+  // Every new dialog belongs here.
+  const cardCovered = panelOpen || filterSheetOpen || helpOpen || loginOpen || accountSettingsOpen ||
+    voiceOpen || accountOpen || packsOpen || packToConfirm !== null || resetConfirmOpen || promptDialog !== null;
+
   const prompts = useStudyPrompts({
     transitionKey: `${activeView}:${sessionNonce}:${session?.index}:${completed}`,
     ready: loaded && queueReady,
-    blocked: panelOpen || filterSheetOpen || helpOpen || loginOpen || accountSettingsOpen ||
-      voiceOpen || accountOpen ||
-      packsOpen || Boolean(packToConfirm) || resetConfirmOpen || promptDialog !== null,
+    blocked: cardCovered,
     signedOut: firebaseConfigured && user === null,
   });
   const { recordMark } = prompts;
@@ -668,18 +671,7 @@ export default function FlashcardApp({
         accountButtonRef.current?.focus();
         return;
       }
-      if (
-        panelOpen ||
-        filterSheetOpen ||
-        helpOpen ||
-        loginOpen ||
-        accountSettingsOpen ||
-        voiceOpen ||
-        accountOpen ||
-        packsOpen ||
-        packToConfirm ||
-        resetConfirmOpen
-      ) return;
+      if (cardCovered) return;
       if (event.key === "Escape") {
         if (searchOpen) closeSearch();
         return;
@@ -707,27 +699,7 @@ export default function FlashcardApp({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [
-    accountOpen,
-    choose,
-    closeSearch,
-    current,
-    filterSheetOpen,
-    helpOpen,
-    loaded,
-    loginOpen,
-    accountSettingsOpen,
-    openSearch,
-    packToConfirm,
-    packsOpen,
-    panelOpen,
-    revealed,
-    resetConfirmOpen,
-    searchOpen,
-    showAnswer,
-    skip,
-    voiceOpen,
-  ]);
+  }, [accountOpen, cardCovered, choose, closeSearch, current, loaded, openSearch, revealed, searchOpen, showAnswer, skip]);
 
   const changeQuery = (event: ChangeEvent<HTMLInputElement>) => {
     setFilters((value) => ({ ...value, query: event.target.value }));
