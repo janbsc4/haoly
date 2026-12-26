@@ -43,7 +43,7 @@ struct SignInView: View {
                 .foregroundStyle(Color.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        if model.offersGoogle, mode != .reset {
+        if model.googleClientId != nil, mode != .reset {
             Button {
                 run { if try await model.signInWithGoogle() { model.isSigningIn = false } }
             } label: {

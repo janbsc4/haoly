@@ -47,7 +47,7 @@ struct AccountSettings: View {
         }
         if account.hasGoogle {
             Text(copy.settings.google.connected)
-        } else if model.offersGoogle {
+        } else if model.googleClientId != nil {
             LabeledContent(copy.settings.google.body) {
                 Button(copy.settings.google.connect) {
                     run(nil) { if try await model.connectGoogle() { notice = copy.settings.google.done } }

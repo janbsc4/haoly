@@ -9,7 +9,8 @@ final class ChatModel {
         var used = 0
     }
 
-    private let learner: Learner
+    private let learner: LearnerModel
+    private let directory: URL
     private let account: AccountModel
     private let client: ChatClient?
     private let onChange: () -> Void
@@ -24,41 +25,36 @@ final class ChatModel {
     /// Whose conversation this is, and in which language.
     private var owner: String?
 
-    init(learner: Learner, account: AccountModel, backend: Backend?, onChange: @escaping () -> Void) {
+    init(
+        learner: LearnerModel, account: AccountModel, backend: Backend?, directory: URL, onChange: @escaping () -> Void
+    ) {
+        self.directory = directory
         self.learner = learner
         self.account = account
         self.onChange = onChange
         client = backend?.chatURL.map { ChatClient(url: $0) }
         pinyin = learner.library.pinyinReadings
-        guest = Self.read(Self.guestFile(learner.directory)) ?? Guest()
+        guest = Self.read(Self.guestFile(directory)) ?? Guest()
         open()
     }
 
     var isAvailable: Bool { client != nil }
     var isGuest: Bool { learner.uid == nil }
     var isOutOfMessages: Bool { isGuest && remaining == 0 }
-    private var copy: ChatStrings { learner.library.strings[learner.locale].chat }
+    private var copy: ChatStrings { learner.strings.chat }
 
     // MARK: Saving
 
     private static func guestFile(_ directory: URL) -> URL { directory.appending(path: "chat-guest.json") }
-    private static func prefix(_ uid: String?) -> String { "chat-\(uid ?? "guest")-" }
-    private var file: URL {
-        learner.directory.appending(path: "\(Self.prefix(learner.uid))\(learner.locale.rawValue).json")
-    }
+    private var file: URL { ChatSession.file(of: learner.uid, locale: learner.locale, in: directory) }
 
     private static func read<Value: Decodable>(_ file: URL) -> Value? {
         (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Value.self, from: $0) }
     }
 
-    static func deleteConversations(of uid: String, in directory: URL) {
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        for file in files where file.lastPathComponent.hasPrefix(prefix(uid)) { try? FileManager.default.removeItem(at: file) }
-    }
-
     /// Reads the conversation of whoever is studying now, unless it is already open.
     func open() {
-        let owner = Self.prefix(learner.uid) + learner.locale.rawValue
+        let owner = file.lastPathComponent
         guard owner != self.owner else { return }
         self.owner = owner
         session = Self.read(file) ?? ChatSession()
@@ -118,7 +114,7 @@ final class ChatModel {
         self.remaining = remaining
         guard isGuest else { return }
         guest.used = min(max(ChatClient.guestLimit - remaining, 0), ChatClient.guestLimit)
-        try? JSONEncoder().encode(guest).write(to: Self.guestFile(learner.directory), options: .atomic)
+        try? JSONEncoder().encode(guest).write(to: Self.guestFile(directory), options: .atomic)
     }
 
     func startOver() {
@@ -161,7 +157,7 @@ final class ChatModel {
             isAvailable: isAvailable, isGuest: isGuest, isBusy: isBusy, isOutOfMessages: isOutOfMessages,
             topic: topic,
             // Only topics the learner has cards of, in the order of the filter.
-            topics: learner.library.strings[learner.locale].filters.topics.map(\.id).filter(topics.contains),
+            topics: learner.strings.filters.topics.map(\.id).filter(topics.contains),
             turns: session.turns.map(shown),
             pending: pending, failure: failure.map(copy.message),
             needsVerification: failure == .emailUnverified, needsSignIn: failure == .signedOut || isOutOfMessages,

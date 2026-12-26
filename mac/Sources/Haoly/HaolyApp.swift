@@ -1,5 +1,6 @@
 import AppKit
 import HaolyCore
+import Network
 import SwiftUI
 
 @main
@@ -29,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var help: NSWindow?
     private var stats: NSWindow?
     private let updater = Updater()
+    private let connection = NWPathMonitor()
 
     override init() {
         let report = UserDefaults.standard.string(forKey: "measure").map { URL(filePath: $0) }
@@ -43,7 +45,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         self.learner = learner
         // The pictures show the sign-in sheet and a conversation, from a folder of their own.
         let accounts = pictures == nil ? directory : Tour.folder
-        account = AccountModel(study: learner, backend: Content.backend, directory: accounts)
+        account = AccountModel(
+            learner: learner.study, backend: Content.backend,
+            place: accounts.map { .init(directory: $0, secrets: SealedSecret(file: $0.appending(path: "sign-in.sealed"))) }
+        )
         measurement = report.map { Measurement(library: learner.library, report: $0) }
         tour = pictures.map { [account] in Tour(learner: learner, account: account, directory: $0) }
         super.init()
@@ -60,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if windows.isEmpty { windows.open() }
         measurement?.model = windows.front?.model
         if directory != nil {
-            account.start()
+            watchConnection()
             Task(priority: .utility) {
                 // Not while the first card is appearing.
                 try? await Task.sleep(for: .seconds(10))
@@ -76,6 +81,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 fatalError("The tour failed: \(error)")
             }
         }
+    }
+
+    /// Sends what is waiting as soon as there is a connection again.
+    private func watchConnection() {
+        guard account.isAvailable else { return }
+        connection.pathUpdateHandler = { [account] path in
+            guard path.status == .satisfied else { return }
+            Task { @MainActor in account.refresh() }
+        }
+        connection.start(queue: .global(qos: .utility))
     }
 
     func applicationDidBecomeActive(_ notification: Notification) { account.refresh() }
@@ -121,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     // MARK: Other windows
 
     func applicationWillTerminate(_ notification: Notification) {
-        learner.finishSaving()
+        learner.study.finishSaving()
     }
 
     @objc func showSettings(_ sender: Any?) {

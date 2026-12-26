@@ -16,12 +16,6 @@ private let emulators: Backend? = {
     )
 }()
 
-private final class MemorySecret: SecretStore, @unchecked Sendable {
-    private var secret: String?
-    func read() -> String? { secret }
-    func write(_ secret: String?) { self.secret = secret }
-}
-
 /// A Mac with the app on it.
 @MainActor private final class Device: StudyOwner {
     var state = LearnerState(firstPackId: "CP001")

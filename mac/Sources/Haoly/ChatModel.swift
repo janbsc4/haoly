@@ -43,20 +43,13 @@ final class ChatModel {
 
     // MARK: Saving
 
-    private static func prefix(_ uid: String?) -> String { "chat-\(uid ?? "guest")-" }
-
     private var file: URL? {
-        directory?.appending(path: "\(Self.prefix(learner.uid))\(learner.locale.rawValue).json")
-    }
-
-    static func deleteConversations(of uid: String, in directory: URL) {
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        for file in files where file.lastPathComponent.hasPrefix(prefix(uid)) { try? FileManager.default.removeItem(at: file) }
+        directory.map { ChatSession.file(of: learner.uid, locale: learner.locale, in: $0) }
     }
 
     /// Reads the conversation of whoever is studying now, unless it is already open.
     func open() {
-        let owner = Self.prefix(learner.uid) + learner.locale.rawValue
+        let owner = "\(learner.uid ?? "guest")-\(learner.locale.rawValue)"
         guard owner != self.owner else { return }
         self.owner = owner
         session = file.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(ChatSession.self, from: $0) }

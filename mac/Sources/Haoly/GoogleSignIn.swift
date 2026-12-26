@@ -3,16 +3,18 @@ import AuthenticationServices
 import CryptoKit
 import HaolyCore
 
-/// Asks Google who the learner is, in the system's own sign-in window. The app sees only
-/// the token Google sends back.
+/// Shows Google's page in the system's own sign-in window. The app sees only the code Google
+/// sends back, which `AccountModel` trades for proof of who the learner is.
 ///
 /// It uses an OAuth client of the iOS type, which needs no secret and no Apple developer
 /// account: https://developers.google.com/identity/protocols/oauth2/native-app
 final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
     private var session: ASWebAuthenticationSession?
 
+    struct Answer { let code, verifier, redirect: String }
+
     /// Nil when the learner closes the window.
-    func idToken(clientId: String) async throws -> String? {
+    func ask(clientId: String) async throws -> Answer? {
         // "123-abc.apps.googleusercontent.com" answers at "com.googleusercontent.apps.123-abc:".
         let scheme = clientId.split(separator: ".").reversed().joined(separator: ".")
         let redirect = "\(scheme):/oauth2redirect"
@@ -29,7 +31,7 @@ final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProvid
         let items = URLComponents(url: answer, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let value = { (name: String) in items.first { $0.name == name }?.value }
         guard value("state") == state, let code = value("code") else { throw AccountError.generic }
-        return try await exchange(code, clientId: clientId, redirect: redirect, verifier: verifier)
+        return Answer(code: code, verifier: verifier, redirect: redirect)
     }
 
     private func open(_ page: URL, scheme: String) async throws -> URL? {
@@ -48,25 +50,6 @@ final class GoogleSignIn: NSObject, ASWebAuthenticationPresentationContextProvid
             self.session = session
             session.start()
         }
-    }
-
-    private func exchange(_ code: String, clientId: String, redirect: String, verifier: String) async throws -> String {
-        struct Tokens: Decodable { let id_token: String }
-        var form = URLComponents()
-        form.queryItems = [
-            .init(name: "code", value: code), .init(name: "client_id", value: clientId),
-            .init(name: "redirect_uri", value: redirect), .init(name: "code_verifier", value: verifier),
-            .init(name: "grant_type", value: "authorization_code"),
-        ]
-        var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
-        request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        // The one character a query may hold but a form reads as a space.
-        request.httpBody = form.percentEncodedQuery.map { Data($0.replacing("+", with: "%2B").utf8) }
-        let answer: Answer
-        do { answer = try await Transport.live.send(request) } catch { throw AccountError.offline }
-        guard answer.isSuccess else { throw AccountError.generic }
-        return try JSONDecoder().decode(Tokens.self, from: answer.body).id_token
     }
 
     private static func randomText() -> String {

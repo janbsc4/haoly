@@ -8,7 +8,7 @@ struct StatsView: View {
 
     /// Until the learner picks one: an account's days can arrive after the window opens.
     @ViewState private var picked: Stats.Range?
-    @ViewState private var now = Learner.now
+    @ViewState private var now = LearnerModel.now
 
     var body: some View {
         let totals = model.state.totals
@@ -25,7 +25,7 @@ struct StatsView: View {
         .background(Color.paper)
         .frame(minWidth: 680, minHeight: 420)
         // The window can stay around for days.
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in now = Learner.now }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in now = LearnerModel.now }
     }
 
     private func board(_ totals: StudyDays.Totals) -> some View {

@@ -37,11 +37,11 @@ struct StateShown: Encodable {
     let account: Account
 
     init(_ bridge: Bridge) {
-        let (learner, model) = (bridge.learner, bridge.account)
-        let (state, current) = (learner.state, learner.session)
+        let (learner, account) = (bridge.learner, bridge.account)
+        let (state, model, current) = (learner.state, bridge.session, bridge.session.session)
         content = bridge.contentPath
         session = Session(
-            view: current.view.rawValue, presentation: learner.presentation, index: current.index,
+            view: current.view.rawValue, presentation: model.presentation, index: current.index,
             total: current.queue.count, card: current.current?.card.id, direction: current.current?.direction.rawValue,
             isRevealed: current.isRevealed, isReview: current.isReview,
             isFavorite: current.current.map { state.isFavorite($0.card) } ?? false,
@@ -51,17 +51,17 @@ struct StateShown: Encodable {
             kept: current.tally.primary, moved: current.tally.secondary, skipped: current.tally.skipped,
             reviewed: current.tally.reviewed
         )
-        counts = Dictionary(uniqueKeysWithValues: StudyView.allCases.map { ($0.rawValue, learner.count($0)) })
-        (query, topic, kind) = (learner.filter.query, learner.filter.topic, learner.filter.kind?.rawValue)
+        counts = Dictionary(uniqueKeysWithValues: StudyView.allCases.map { ($0.rawValue, model.count($0)) })
+        (query, topic, kind) = (model.filter.query, model.filter.topic, model.filter.kind?.rawValue)
         openPacks = state.openPackIds
         suggestedPack = state.suggestedPack(learner.library.packs, units: learner.units)?.id
         (mastered, learning) = (state.totals.mastered, state.totals.learning)
-        (canUndo, canRedo, savingFailed) = (learner.canUndo, learner.canRedo, learner.savingFailed)
-        account = Account(
-            isAvailable: model.client != nil, googleClientId: model.googleClientId, email: model.account?.email,
-            isVerified: model.account?.isEmailVerified ?? false, hasPassword: model.account?.hasPassword ?? false,
-            hasGoogle: model.account?.hasGoogle ?? false, mustSignInAgain: model.mustSignInAgain,
-            sync: model.engine.map { $0.status == .failed ? "error" : "\($0.status)" }
+        (canUndo, canRedo, savingFailed) = (bridge.history.canUndo, bridge.history.canRedo, learner.savingFailed)
+        self.account = Account(
+            isAvailable: account.isAvailable, googleClientId: account.googleClientId, email: account.account?.email,
+            isVerified: account.account?.isEmailVerified ?? false, hasPassword: account.account?.hasPassword ?? false,
+            hasGoogle: account.account?.hasGoogle ?? false, mustSignInAgain: account.mustSignInAgain,
+            sync: account.engine.map { $0.status == .failed ? "error" : "\($0.status)" }
         )
     }
 }
@@ -126,8 +126,8 @@ struct StatsShown: Encodable {
     let curveTicks, answeredTicks: [Int]
 
     /// Without a range it takes the shortest one that reaches back to the first cards.
-    init(_ learner: Learner, _ range: Range?) {
-        let (state, now) = (learner.state, Learner.now)
+    init(_ learner: LearnerModel, _ range: Range?) {
+        let (state, now) = (learner.state, LearnerModel.now)
         let days = range?.days ?? state.firstStatsRange(now: now)
         let stats = state.stats(days, now: now)
         self.range = Range(days).rawValue

@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 import HaolyCore
+import Observation
 
 /// What the Qt app talks to, through the C functions at the end of this file and `app/haoly.h`.
 /// It only answers with what follows from the rules: cards, packs and copy are the interface's
@@ -8,7 +9,9 @@ import HaolyCore
 final class Bridge {
     static var shared: Bridge?
 
-    let learner: Learner
+    let learner: LearnerModel
+    let session: SessionModel
+    let history = UndoHistory()
     let account: AccountModel
     let chat: ChatModel
     private let content: URL
@@ -23,14 +26,23 @@ final class Bridge {
             bundled: resources, updates: directory.appending(path: "content"), sha256: host.sha256
         )
         content = store.newest
-        learner = try Learner(
-            content: content, directory: directory, uid: AccountModel.savedAccount(directory)?.uid, locale: locale
+        let library = try Library(contentsOf: content.appending(path: "library.json"))
+        let search = try CardSearch(contentsOf: content.appending(path: "search.json"), cards: library.cards)
+        learner = LearnerModel(
+            library: library, search: { search }, directory: directory,
+            uid: AccountModel.savedAccount(directory)?.uid, locale: locale
         )
-        drills = try DrillMaker(contentsOf: content.appending(path: "listening.json"), cards: learner.library.cards)
+        session = SessionModel(learner: learner)
+        drills = try DrillMaker(contentsOf: content.appending(path: "listening.json"), cards: library.cards)
         let backend = (try? Data(contentsOf: resources.appending(path: "backend.json")))
             .flatMap { try? JSONDecoder().decode(Backend?.self, from: $0) }
-        account = AccountModel(learner: learner, backend: backend, secrets: HostSecrets(host: host), onChange: host.changed)
-        chat = ChatModel(learner: learner, account: account, backend: backend, onChange: host.changed)
+        account = AccountModel(
+            learner: learner, backend: backend,
+            place: .init(directory: directory, secrets: HostSecrets(host: host))
+        )
+        chat = ChatModel(learner: learner, account: account, backend: backend, directory: directory, onChange: host.changed)
+        session.onForgetUndo = { [history] in history.clear() }
+        follow()
 
         Task.detached(priority: .background) { [content] in
             // After the launch. A failure only means trying again another day.
@@ -40,7 +52,19 @@ final class Bridge {
     }
 
     var contentPath: String { content.path }
-    func changed() { host.changed() }
+
+    /// Tells the interface what changes without a command of its own.
+    private func follow() {
+        withObservationTracking {
+            _ = (account.account, account.mustSignInAgain, account.engine?.status, learner.savingFailed)
+        } onChange: { [weak self] in
+            // This comes just before the change.
+            Task { @MainActor [weak self] in
+                self?.follow()
+                self?.host.changed()
+            }
+        }
+    }
 
     // MARK: Commands
 
@@ -71,26 +95,30 @@ final class Bridge {
         case "locale":
             learner.locale = try arguments.value(arguments.locale)
             chat.open()
-        case "view": learner.show(try arguments.value(arguments.view))
+        case "view": session.show(try arguments.value(arguments.view))
         case "filter":
-            learner.apply(CardFilter(
+            session.apply(CardFilter(
                 query: arguments.query ?? "", topic: arguments.topic, kind: arguments.kind.flatMap(CardKind.init)
             ))
-        case "review": learner.review(try arguments.text(\.id))
-        case "reveal": learner.reveal()
+        case "review":
+            let id = try arguments.text(\.id)
+            if let card = learner.library.cards.first(where: { $0.id == id }) { session.review(card) }
+        case "reveal": session.reveal()
         case "choose":
             switch arguments.choice {
-            case "missed": learner.choose(.missed)
-            case "primary": learner.choose(.primary)
-            case "secondary": learner.choose(.secondary)
+            case "missed": history.add(session.choose(.missed))
+            case "primary": history.add(session.choose(.primary))
+            case "secondary": history.add(session.choose(.secondary))
             default: throw Failure.badArguments(arguments.choice ?? "nothing")
             }
-        case "skip": learner.skip()
-        case "favorite": learner.toggleFavorite()
-        case "restart": learner.restart()
-        case "undo": learner.undo()
-        case "redo": learner.redo()
-        case "openPack": learner.open(try arguments.text(\.id))
+        case "skip": history.add(session.skip())
+        case "favorite": history.add(session.toggleFavorite())
+        case "restart": session.restart()
+        case "undo": history.undo(in: session)
+        case "redo": history.redo(in: session)
+        case "openPack":
+            let id = try arguments.text(\.id)
+            if let pack = learner.library.packs.first(where: { $0.id == id }) { learner.open(pack) }
         case "refresh": account.refresh()
         case "sync": account.syncNow()
         case "stats": return try StatsShown(learner, arguments.range.map { _ in try arguments.value(arguments.range) })
@@ -101,7 +129,7 @@ final class Bridge {
             drill = DrillSession(kind: kind, rounds: drills.drill(
                 kind, openPackIds: Set(learner.state.openPackIds),
                 seenCardIds: Set(learner.state.progress.values.map(\.cardId)), locale: learner.locale,
-                random: Learner.random
+                random: { .random(in: 0..<1) }
             ))
             return DrillShown(drill, learner.locale)
         case "drill.answer":
@@ -134,38 +162,23 @@ final class Bridge {
 
     /// Commands that wait for a server. True means it did what was asked.
     func request(_ command: String, _ arguments: Arguments) async throws -> Bool {
-        let locale = learner.locale
         switch command {
         case "signIn":
             let (email, password) = try (arguments.text(\.email), arguments.text(\.password))
-            try await account.finish { try await $0.signIn(email: email, password: password) }
+            try await account.signIn(email: email, password: password)
         case "createAccount":
             let (email, password) = try (arguments.text(\.email), arguments.text(\.password))
-            try await account.finish { try await $0.createAccount(email: email, password: password, locale: locale) }
-        case "resetPassword":
-            try await account.client?.sendPasswordReset(email: arguments.text(\.email), locale: locale)
-        case "sendVerification": try await account.client?.sendVerification(locale: locale)
+            try await account.createAccount(email: email, password: password)
+        case "resetPassword": try await account.sendPasswordReset(email: arguments.text(\.email))
+        case "sendVerification": try await account.sendVerification()
         case "signOut": return await account.signOut(discarding: arguments.discarding ?? false)
         case "changePassword":
-            let (email, current, new) = try (
-                account.account?.email ?? "", arguments.text(\.password), arguments.text(\.new)
-            )
-            try await account.update { try await $0.changePassword(email: email, current: current, new: new) }
-        case "addPassword":
-            let new = try arguments.text(\.new)
-            try await account.update { try await $0.addPassword(new) }
-        case "google.signIn":
-            let token = try await googleToken(arguments)
-            try await account.finish { try await $0.signIn(googleIdToken: token) }
-        case "google.connect":
-            let token = try await googleToken(arguments)
-            try await account.update { try await $0.connectGoogle(idToken: token) }
-        case "google.confirm":
-            let token = try await googleToken(arguments)
-            try await account.confirmIdentity { try await $0.signIn(googleIdToken: token) }
-        case "confirm":
-            let (email, password) = try (account.account?.email ?? "", arguments.text(\.password))
-            try await account.confirmIdentity { try await $0.signIn(email: email, password: password) }
+            try await account.changePassword(current: arguments.text(\.password), new: arguments.text(\.new))
+        case "addPassword": try await account.addPassword(arguments.text(\.new))
+        case "google.signIn": try await account.signIn(googleIdToken: googleToken(arguments))
+        case "google.connect": try await account.connectGoogle(idToken: googleToken(arguments))
+        case "google.confirm": try await account.confirmIdentity(googleIdToken: googleToken(arguments))
+        case "confirm": try await account.confirmIdentity(password: arguments.text(\.password))
         case "startOver": try await account.startOver()
         case "deleteAccount": try await account.deleteAccount()
         case "chat.start": return await chat.start()
@@ -177,7 +190,7 @@ final class Bridge {
     }
 
     private func googleToken(_ arguments: Arguments) async throws -> String {
-        try await account.googleToken(
+        try await account.googleIdToken(
             code: arguments.text(\.code), verifier: arguments.text(\.verifier), redirect: arguments.text(\.redirect)
         )
     }
@@ -208,7 +221,7 @@ final class Bridge {
             do {
                 reply.done = try await request(command, Self.arguments(json))
             } catch {
-                reply.problem = learner.library.strings[learner.locale].account.message(error)
+                reply.problem = learner.strings.account.message(error)
                 reply.failure = (error as? AccountError).map { "\($0)" } ?? "generic"
             }
             host.reply(id, (try? Self.encode(reply)) ?? "{}")

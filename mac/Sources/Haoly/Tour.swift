@@ -59,7 +59,7 @@ final class Tour {
     }
 
     private func visitEveryScreen(_ model: StudyModel, _ window: NSWindow, _ prefix: String) async throws {
-        learner.resetStudy()
+        learner.study.startOver()
         model.show(.study(.study))
         // 口 has a picture, and its pack is open from the start.
         model.apply(CardFilter(query: "口"))
@@ -104,7 +104,7 @@ final class Tour {
             ("settings", #selector(AppDelegate.showSettings)), ("help", #selector(AppDelegate.showHaolyHelp)),
             ("stats", #selector(AppDelegate.showStats)),
         ]
-        learner.change { $0 = afterFourMonths() }
+        learner.study.change { $0 = afterFourMonths() }
         for (name, action) in panels {
             NSApp.sendAction(action, to: nil, from: nil)
             try await Task.sleep(for: .milliseconds(600))
@@ -120,7 +120,7 @@ final class Tour {
             panel.styleMask = style
             panel.close()
         }
-        learner.resetStudy()
+        learner.study.startOver()
         NSApp.sendAction(#selector(AppDelegate.showStats), to: nil, from: nil)
         if let panel = NSApp.orderedWindows.first(where: { $0 !== window && $0.isVisible }) {
             try await save(panel, "\(prefix)-stats-new")
@@ -141,9 +141,9 @@ final class Tour {
             return Double(draws >> 33) / Double(1 << 31)
         }
         let day = 24 * 60 * 60 * 1000
-        var state = learner.freshState
+        var state = learner.study.freshState
         for ago in (1...120).reversed() where random() < 0.7 {
-            let now = Learner.now - ago * day
+            let now = LearnerModel.now - ago * day
             let packs = learner.library.packs.prefix(1 + (120 - ago) / 14)
             packs.forEach { state.openPack($0.id, now: now) }
             var session = StudySession(units: learner.units, state: state, now: now, random: random)

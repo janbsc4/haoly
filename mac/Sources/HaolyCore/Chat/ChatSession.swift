@@ -97,6 +97,22 @@ public struct ChatSession: Codable, Equatable, Sendable {
     }
 }
 
+// MARK: - Saving
+
+extension ChatSession {
+    /// The file of one learner's conversation; `uid` is nil for a guest.
+    public static func file(of uid: String?, locale: AppLocale, in directory: URL) -> URL {
+        directory.appending(path: "\(prefix(uid))\(locale.rawValue).json")
+    }
+
+    static func deleteAll(of uid: String, in directory: URL) {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent.hasPrefix(prefix(uid)) { try? FileManager.default.removeItem(at: file) }
+    }
+
+    private static func prefix(_ uid: String?) -> String { "chat-\(uid ?? "guest")-" }
+}
+
 /// The Worker checks this against `chatRequestSchema` in `shared/chat.ts`.
 public struct ChatRequest: Encodable, Sendable {
     struct Progress: Encodable, Sendable {

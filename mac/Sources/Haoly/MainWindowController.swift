@@ -141,7 +141,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         showToolbar(strings)
 
         guard case .study = model.screen else { return }
-        studyScreen.show(model.content, session: model.session, savingFailed: model.learner.savingFailed)
+        studyScreen.show(model.content, session: model.session, savingFailed: model.learner.study.savingFailed)
         if shownPresentation != model.presentation {
             shownPresentation = model.presentation
             prepareNextCard()
