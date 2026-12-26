@@ -2,7 +2,7 @@
 FROM docker.io/library/swift:6.2.4-jammy
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      cmake ninja-build python3-pip file desktop-file-utils appstream fonts-noto-cjk \
+      ca-certificates curl cmake ninja-build python3-pip file desktop-file-utils appstream fonts-noto-cjk \
       libgl-dev libegl-dev libxkbcommon-dev libxkbcommon-x11-0 libdbus-1-3 libfontconfig1 libfreetype6 \
       libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
       libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 libx11-xcb1 \
@@ -17,8 +17,10 @@ RUN aqt install-qt --outputdir /opt/qt linux desktop $QT_VERSION linux_gcc_64 \
       --archives qtbase qtsvg qtwayland icu qttranslations
 ENV PATH=/opt/qt/$QT_VERSION/gcc_64/bin:$PATH QT_ROOT=/opt/qt/$QT_VERSION/gcc_64
 
-ADD --checksum=sha256:ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 \
-  https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage /opt/
-ADD --checksum=sha256:2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d \
-  https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 /opt/
-RUN chmod +x /opt/appimagetool-x86_64.AppImage
+# Not `ADD --checksum`, which the Podman of Ubuntu 24.04 does not know.
+RUN cd /opt \
+    && curl -fsSLO https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage \
+    && curl -fsSLO https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 \
+    && echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool-x86_64.AppImage" | sha256sum --check \
+    && echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64" | sha256sum --check \
+    && chmod +x appimagetool-x86_64.AppImage
