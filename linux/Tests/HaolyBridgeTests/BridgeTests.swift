@@ -66,8 +66,11 @@ private let resources = URL(filePath: #filePath)
 
     @Test func takingAwayTheOnlyStarEmptiesFavorites() throws {
         let bridge = try bridge()
-        _ = try state(bridge, "favorite")
-        #expect(try state(bridge, "view", .init(view: "favorites")).session.total == 2)
+        let starred = try state(bridge, "favorite").session
+        // A word is asked in both directions, a concept in one.
+        #expect(
+            try state(bridge, "view", .init(view: "favorites")).session.total == (starred.direction == "concept" ? 1 : 2)
+        )
         let empty = try state(bridge, "favorite")
         #expect(empty.session.card == nil && empty.session.total == 0)
     }
