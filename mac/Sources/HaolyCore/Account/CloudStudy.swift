@@ -19,6 +19,7 @@ struct CloudChanges: Sendable {
     var packsVersion: String?
     var progress: [ProgressEntry] = []
     var favorites: [FavoriteEntry] = []
+    var studyDays: [StudyDay] = []
     var cursor: Int
 }
 
@@ -46,13 +47,16 @@ struct CloudStudy: Sendable {
         async let packs = document("state/cardPacks")
         async let progress = documents("progress", since: cursor)
         async let favorites = documents("favorites", since: cursor)
+        async let studyDays = documents("studyDays", since: cursor)
         let (packsDocument, progressDocuments, favoriteDocuments) = try await (packs, progress, favorites)
-        let times = (progressDocuments + favoriteDocuments).compactMap { $0.fields["serverUpdatedAt"]?.milliseconds }
+        let dayDocuments = try await studyDays
+        let times = (progressDocuments + favoriteDocuments + dayDocuments).compactMap { $0.fields["serverUpdatedAt"]?.milliseconds }
         return CloudChanges(
             packs: packsDocument.flatMap(Self.packs),
             packsVersion: packsDocument?.updateTime,
             progress: progressDocuments.compactMap(Self.progress),
             favorites: favoriteDocuments.compactMap(Self.favorite),
+            studyDays: dayDocuments.compactMap(Self.studyDay),
             cursor: max(cursor, times.max() ?? 0)
         )
     }
@@ -106,8 +110,8 @@ struct CloudStudy: Sendable {
         )])
     }
 
-    func write(progress: [ProgressEntry], favorites: [FavoriteEntry]) async throws {
-        let writes = progress.map { entry in
+    func write(progress: [ProgressEntry], favorites: [FavoriteEntry], studyDays: [StudyDay]) async throws {
+        let answers = progress.map { entry in
             var fields = Self.fields(entry.cardId, entry.clientUpdatedAt, entry.resetAt)
             fields["direction"] = .string(entry.direction.rawValue)
             fields["status"] = .string(entry.status.rawValue)
@@ -119,14 +123,32 @@ struct CloudStudy: Sendable {
                 update: Document(name: name("progress/\(entry.cardId)_\(entry.direction.rawValue)"), fields: fields),
                 serverTimes: ["serverUpdatedAt"]
             )
-        } + favorites.map { entry in
+        }
+        let stars = favorites.map { entry in
             var fields = Self.fields(entry.cardId, entry.clientUpdatedAt, entry.resetAt)
             fields["favorite"] = .boolean(entry.favorite)
             return Write(
                 update: Document(name: name("favorites/\(entry.cardId)"), fields: fields), serverTimes: ["serverUpdatedAt"]
             )
         }
-        try await commitInBatches(writes)
+        let days = studyDays.map { day in
+            Write(
+                update: Document(name: name("studyDays/\(day.key)"), fields: [
+                    "day": .string(day.day),
+                    "source": .string(day.source),
+                    "answered": .integer(day.answered),
+                    "missed": .integer(day.missed),
+                    "recalled": .integer(day.recalled),
+                    "mastered": .integer(day.mastered),
+                    "learning": .integer(day.learning),
+                    "clientUpdatedAt": .timestamp(milliseconds: day.clientUpdatedAt),
+                    "resetAt": .timestamp(milliseconds: day.resetAt),
+                    "schemaVersion": .integer(2),
+                ]),
+                serverTimes: ["serverUpdatedAt"]
+            )
+        }
+        try await commitInBatches(answers + stars + days)
     }
 
     private static func fields(_ cardId: String, _ clientUpdatedAt: Int, _ resetAt: Int?) -> [String: Value] {
@@ -166,7 +188,8 @@ struct CloudStudy: Sendable {
     private func deleteEntries() async throws {
         async let progress = documents("progress", since: 0)
         async let favorites = documents("favorites", since: 0)
-        try await commitInBatches((progress + favorites).map { Write(delete: $0.name) })
+        async let studyDays = documents("studyDays", since: 0)
+        try await commitInBatches((progress + favorites + studyDays).map { Write(delete: $0.name) })
     }
 
     private func commitInBatches(_ writes: [Write]) async throws {
@@ -239,6 +262,20 @@ struct CloudStudy: Sendable {
             cardId: cardId, favorite: favorite, clientUpdatedAt: updated,
             serverUpdatedAt: fields["serverUpdatedAt"]?.milliseconds, resetAt: fields["resetAt"]?.milliseconds ?? 0,
             schemaVersion: 2
+        )
+    }
+
+    private static func studyDay(_ document: Document) -> StudyDay? {
+        let fields = document.fields
+        let count = { (name: String) in fields[name]?.number.flatMap { $0 >= 0 ? $0 : nil } }
+        guard let day = fields["day"]?.text, StudyDays.isDay(day), let source = fields["source"]?.text,
+              let answered = count("answered"), let missed = count("missed"), let recalled = count("recalled"),
+              let mastered = count("mastered"), let learning = count("learning"),
+              let updated = fields["clientUpdatedAt"]?.milliseconds else { return nil }
+        return StudyDay(
+            day: day, source: source, answered: answered, missed: missed, recalled: recalled, mastered: mastered,
+            learning: learning, clientUpdatedAt: updated, serverUpdatedAt: fields["serverUpdatedAt"]?.milliseconds,
+            resetAt: fields["resetAt"]?.milliseconds ?? 0, schemaVersion: 2
         )
     }
 

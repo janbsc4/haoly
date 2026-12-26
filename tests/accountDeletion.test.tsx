@@ -55,6 +55,8 @@ function setUp({
     signOutFromFirebase: vi.fn(),
     writeCloudProgressBatch: vi.fn(async () => undefined),
     writeCloudFavoritesBatch: vi.fn(async () => undefined),
+    observeCloudStudyDays: vi.fn(() => unsubscribe),
+    writeCloudStudyDaysBatch: vi.fn(async () => undefined),
     deleteCloudStudyData: vi.fn(async () => void calls.push("delete study data")),
     deleteAuthUser: vi.fn(async () => void calls.push("delete user")),
     ...overrides,
@@ -95,7 +97,7 @@ describe("deleting an account", () => {
     expect(outcome).toBe("deleted");
     expect(before).toHaveBeenCalledWith("fresh-token");
     expect(hook.calls).toEqual([
-      "before hook", "stop listeners", "stop listeners", "stop listeners",
+      "before hook", "stop listeners", "stop listeners", "stop listeners", "stop listeners",
       "delete study data", "delete user",
     ]);
     expect(hook.result.current.user).toBeNull();

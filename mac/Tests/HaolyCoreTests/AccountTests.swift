@@ -85,6 +85,8 @@ private final class MemorySecret: SecretStore, @unchecked Sendable {
         #expect(second.state.progress[second.units[1].key]?.lapses == 1)
         #expect(second.state.isFavorite(second.units[4].card))
         #expect(second.state.openPackIds == ["CP001", "CP003"])
+        // Both devices' answers of today count, each in its own record.
+        #expect(second.state.studyDays.values.map(\.answered).sorted() == [1, 2])
 
         // Both keep changing; the newer answer wins.
         first.answer(3, .learning, .missed)
@@ -99,6 +101,17 @@ private final class MemorySecret: SecretStore, @unchecked Sendable {
         await first.sync()
         #expect(first.status(3) == .known)
         #expect(first.state.openPackIds == ["CP001", "CP003", "CP005"])
+        #expect(first.state.studyDays.mapValues(\.answered) == second.state.studyDays.mapValues(\.answered))
+
+        // Taking an answer back also reaches the account, although its count goes down.
+        let unit = first.units[7].key
+        let saved = first.state.savedAnswer(unit)
+        first.answer(7, .learning, .missed)
+        await first.sync(.send)
+        first.state.restore(saved)
+        await first.sync(.send)
+        await second.sync()
+        #expect(second.state.studyDays.values.map(\.answered).sorted() == [2, 3])
     }
 
     @Test func startingOverReachesOtherDevicesButKeepsWhatCameAfter() async throws {
@@ -109,12 +122,13 @@ private final class MemorySecret: SecretStore, @unchecked Sendable {
         try await second.signIn(email)
 
         try await first.engine?.startOver(firstPackId: "CP001")
-        #expect(first.state.progress.isEmpty)
+        #expect(first.state.progress.isEmpty && first.state.studyDays.isEmpty)
         try await Task.sleep(for: .milliseconds(5))
         second.answer(6, .learning, .recalled)
         // The server refuses it for being from before the reset, so this reads that first.
         await second.sync(.send)
         #expect(second.status(0) == nil && second.status(6) == .learning)
+        #expect(second.state.studyDays.isEmpty)
         await first.sync()
         #expect(first.status(6) == .learning && first.status(0) == nil)
 

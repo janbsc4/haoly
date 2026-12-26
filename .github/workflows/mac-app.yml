@@ -21,7 +21,10 @@ on:
       - src/lib/messages.ts
       - src/lib/pinyinRuby.ts
       - src/lib/properNames.ts
+      - src/lib/stats.ts
+      - src/lib/statsMessages.ts
       - src/lib/study.ts
+      - src/lib/studyDays.ts
       - src/lib/tones.ts
       - card_pack_membership.csv
       - card_packs.json

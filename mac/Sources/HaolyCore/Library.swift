@@ -128,6 +128,7 @@ public struct Strings: Decodable, Sendable {
     public let summary: Summary
     public let reset: Reset
     public let listening: Listening
+    public let stats: Stats
     public let account: AccountStrings
     public let chat: ChatStrings
     public let reminders: Reminders
@@ -208,6 +209,47 @@ public struct Strings: Decodable, Sendable {
         public func progress(index: Int, total: Int) -> String { fill(progressTemplate, index, total) }
         public func summaryTitle(correct: Int, total: Int) -> String { fill(summaryTitleTemplate, correct, total) }
         public func sandhi(_ spoken: String) -> String { sandhiTemplate.replacing("{spoken}", with: spoken) }
+    }
+
+    public struct Stats: Decodable, Sendable {
+        public let title, rangeAria: String
+        let ranges: [String]
+        public let know, learning: PluralLabel
+        /// Follow `know`, as in "You know 9 cards, 4 more than 3 months ago". The first of each pair is highlighted.
+        public let gainedAll: String
+        public let gained, gainedAbout: PluralLabel
+        let gainedAllRestTemplate, gainedRestTemplate, gainedInRangeTemplate: String
+        public let mastered, stillLearning, curveAria: String
+        let estimatedTemplate: String
+        public let answeredTitle, answeredEmpty, thisWeek: String
+        public let answered: PluralLabel
+        let weekToTemplate, rememberedUpTemplate, rememberedTemplate: String
+        public let rememberedTitle, rememberedEmpty: String
+        public let packsTitle: String
+        public let packsFinished, packsStarted: PluralLabel
+        let packAllTemplate, packSomeTemplate: String
+        public let emptyTitle, emptyBody: String
+
+        public func name(_ range: HaolyCore.Stats.Range) -> String {
+            ranges[HaolyCore.Stats.Range.allCases.firstIndex(of: range)!]
+        }
+        public func gainedAllRest(_ range: HaolyCore.Stats.Range) -> String { fill(gainedAllRestTemplate, range) }
+        public func gainedRest(_ range: HaolyCore.Stats.Range) -> String { fill(gainedRestTemplate, range) }
+        public func gainedInRange(_ range: HaolyCore.Stats.Range) -> String { fill(gainedInRangeTemplate, range) }
+        public func estimated(before day: String) -> String { estimatedTemplate.replacing("{day}", with: day) }
+        public func week(to day: String) -> String { weekToTemplate.replacing("{day}", with: day) }
+        public func remembered(_ share: Int) -> String { rememberedTemplate.replacing("{share}", with: String(share)) }
+        public func rememberedUp(from: Int, to: Int) -> String {
+            rememberedUpTemplate.replacing("{from}", with: String(from)).replacing("{to}", with: String(to))
+        }
+        public func progress(_ pack: PackStats) -> String {
+            (pack.isFinished ? packAllTemplate : packSomeTemplate)
+                .replacing("{mastered}", with: String(pack.mastered)).replacing("{total}", with: String(pack.total))
+        }
+
+        private func fill(_ template: String, _ range: HaolyCore.Stats.Range) -> String {
+            template.replacing("{range}", with: name(range))
+        }
     }
 
     public struct Help: Decodable, Sendable {

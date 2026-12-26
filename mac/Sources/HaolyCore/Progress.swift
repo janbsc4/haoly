@@ -57,5 +57,26 @@ public struct FavoriteEntry: Codable, Equatable, Sendable {
     public let schemaVersion: Int
 }
 
+/// What one device recorded on one day. Devices never share a record, so counts from
+/// two of them add up. The totals are those after the day's last answer.
+public struct StudyDay: Codable, Equatable, Sendable {
+    /// Where the learner was, as YYYY-MM-DD.
+    public let day: String
+    /// The device's random name, or `StudyDays.estimateSource`.
+    public let source: String
+    public let answered: Int
+    public let missed: Int
+    public let recalled: Int
+    public let mastered: Int
+    public let learning: Int
+    public let clientUpdatedAt: Int
+    public let serverUpdatedAt: Int?
+    public let resetAt: Int
+    public let schemaVersion: Int
+
+    var key: String { "\(day)_\(source)" }
+}
+
+public typealias StudyDayMap = [String: StudyDay]
 public typealias ProgressMap = [String: ProgressEntry]
 public typealias FavoriteMap = [String: FavoriteEntry]

@@ -92,6 +92,26 @@ export interface FavoriteEntry {
 
 export type FavoriteMap = Record<string, FavoriteEntry>;
 
+/** What one device saw a learner do on one day. Its key is `<day>_<source>`. */
+export interface StudyDay {
+  /** The learner's own calendar day, as YYYY-MM-DD. */
+  day: string;
+  /** The device that wrote it, or "estimate" for the past before days were kept. */
+  source: string;
+  answered: number;
+  missed: number;
+  recalled: number;
+  /** Study Units mastered and still learning after the day's last answer. */
+  mastered: number;
+  learning: number;
+  clientUpdatedAt: number;
+  serverUpdatedAt: number | null;
+  resetAt: number;
+  schemaVersion: 2;
+}
+
+export type StudyDayMap = Record<string, StudyDay>;
+
 export interface Filters {
   query: string;
   topic: string;

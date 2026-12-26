@@ -113,6 +113,44 @@ service cloud.firestore {
         && favoriteId == data.cardId;
     }
 
+    function countUpTo(value, limit) {
+      return value is int && value >= 0 && value <= limit;
+    }
+
+    // One device's record of one day, or an estimate of the past. Each device
+    // only writes its own, so two devices never overwrite each other's counts.
+    function validStudyDay(recordId) {
+      let data = request.resource.data;
+      let fields = [
+          'day',
+          'source',
+          'answered',
+          'missed',
+          'recalled',
+          'mastered',
+          'learning',
+          'clientUpdatedAt',
+          'serverUpdatedAt',
+          'schemaVersion'
+        ];
+      return data.keys().hasAll(fields)
+        && data.day is string
+        && data.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.source is string
+        && data.source.matches('^[a-z0-9]{8,32}$')
+        && recordId == data.day + '_' + data.source
+        && countUpTo(data.answered, 100000)
+        && countUpTo(data.missed, data.answered)
+        && countUpTo(data.recalled, data.answered - data.missed)
+        && countUpTo(data.mastered, 10000)
+        && countUpTo(data.learning, 10000)
+        && data.clientUpdatedAt is timestamp
+        && data.serverUpdatedAt is timestamp
+        && data.serverUpdatedAt == request.time
+        && data.schemaVersion == 2
+        && validStudyVersion(data, fields);
+    }
+
     function validCardPackState() {
       let data = request.resource.data;
       return data.keys().hasAll([
@@ -155,6 +193,16 @@ service cloud.firestore {
       allow update: if owns(uid)
         && notDeletedSinceSignIn(uid)
         && validFavorite(favoriteId)
+        && request.resource.data.clientUpdatedAt >= resource.data.clientUpdatedAt;
+      allow delete: if owns(uid);
+    }
+
+    match /users/{uid}/studyDays/{recordId} {
+      allow get, list: if owns(uid);
+      allow create: if owns(uid) && notDeletedSinceSignIn(uid) && validStudyDay(recordId);
+      allow update: if owns(uid)
+        && notDeletedSinceSignIn(uid)
+        && validStudyDay(recordId)
         && request.resource.data.clientUpdatedAt >= resource.data.clientUpdatedAt;
       allow delete: if owns(uid);
     }
