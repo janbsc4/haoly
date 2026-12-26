@@ -13,7 +13,7 @@ Everything the app needs works with ad-hoc signing, because Haoly has no Apple D
 ## Why
 
 - The app exists to be faster and more at home on a Mac than the website. Text, Chinese input, VoiceOver, menus and speech come from macOS; other frameworks redraw them or show the website in a browser view.
-- A shared Rust core was considered. Building a session takes half a millisecond in TypeScript, so a faster language has nothing to win, and it would add a second language and a bridge. It becomes worth another look if Windows or Android apps are planned.
+- A shared Rust core was considered. Building a session takes half a millisecond in TypeScript, so a faster language has nothing to win, and it would add a second language and a bridge. It becomes worth another look if Windows or Android apps are planned. (The Linux app shares this Swift core instead: ADR 0008.)
 - Firebase's Mac SDK is a beta and brings gRPC with it. The cost of leaving it out is no live push: changes from another device arrive when the app opens, comes back to the front or saves.
 - The first version of the study screen was SwiftUI. Revealing a card kept the main thread busy for 29 to 40 ms, most of it in views around the card; in AppKit it takes under 1 ms.
 

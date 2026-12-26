@@ -1,0 +1,45 @@
+# The Linux app
+
+A native app for x86-64 desktops, in one AppImage. It has the web app's study queue, packs, drills, graphs, accounts and Léi, with the look of the desktop it runs on.
+
+## How it is put together
+
+* `mac/Sources/HaolyCore/` is the Mac app's core, used as it is: `linux/Sources/HaolyCore` is a link to it, and so are its tests. A change to the study rules is made on the web and in that core, not a third time (ADR 0008).
+* `linux/Sources/HaolyBridge/` keeps the learner's session on top of the core and offers it to C++ as four functions that exchange JSON (`linux/app/haoly.h`). `Bridge.swift` lists the commands.
+* `linux/app/` is the interface, in C++ with Qt 6 Widgets. `Core` runs the commands and looks up the copy; each page draws itself from the state it gets back.
+* `scripts/build_mac_data.mjs` exports the cards, copy and pictures for both apps. An installed app downloads newer cards from `/mac-app/` as the Mac app does, and uses them from its next launch.
+
+## Looking native
+
+There are no style sheets. Widgets, fonts, colors, icons, dialogs and shortcuts are the desktop's. The app only paints what Qt has no widget for: pinyin over characters, envelopes and graphs, in the desktop's own colors. `tests/linuxApp.test.ts` rejects style sheets, and `linux/app/look.h` holds the little that is added.
+
+A desktop's style only loads into the Qt it was built for. So `linux/package/AppRun` starts the app with the system's Qt when that is 6.8 or later, and otherwise with the Qt 6.8 inside the AppImage, which looks plainer. `HAOLY_QT=bundled` forces the second.
+
+## What it uses from the system
+
+| Need | Choice |
+| --- | --- |
+| Speech | Speech Dispatcher. eSpeak's Mandarin voice, the usual one, is robotic and unreliable with tones; other Chinese voices are preferred when there are any. |
+| Keeping the sign-in | The desktop's keyring through libsecret. Without one, a file that only the user can read. |
+| Google | The user's browser, with the OAuth client of the Mac app (`PUBLIC_MAC_GOOGLE_CLIENT_ID`). Its answer comes back through an address that belongs to the app only while it waits (`linux/app/google.cpp`). |
+| HTTPS | The system's curl, for its certificates and security updates. |
+| Chinese text | A system font, or the characters of Noto that come with the app. |
+
+Settings are in `~/.config/haoly/`, progress in `~/.local/share/haoly/`.
+
+## Building and checking
+
+```sh
+npm ci
+linux/build.sh --test
+```
+
+It needs Podman or Docker, and leaves `linux/build/Haoly-x86_64.AppImage`. The container is Ubuntu 22.04, so the app needs glibc 2.35 or later. Without the `PUBLIC_…` settings of `.env.example`, it has no accounts and no Léi. `--test` runs the core's tests and `linux/app/tests/windowtests.cpp`, which uses the real window from the keyboard.
+
+`Haoly-x86_64.AppImage --tour <folder>` saves a picture of each screen in both languages, without touching the learner's data. The "Linux app" workflow does all of this and keeps the AppImage as an artifact.
+
+## What the Mac app has and this one does not
+
+* Reminders, dragging cards, swiping them, and several windows.
+* Updates of the app itself. Only the cards update.
+* A release. The Mac download page and installed Mac apps read the repository's latest release, so a Linux release must not be marked latest.

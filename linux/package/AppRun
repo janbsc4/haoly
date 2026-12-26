@@ -1,0 +1,23 @@
+#!/bin/sh
+# Starts Haoly with the system's own Qt when that is new enough, for the desktop's style, dialogs,
+# icons and Chinese input method: their plugins only load into the Qt they were built for.
+# Otherwise with the Qt inside. HAOLY_QT=bundled asks for that one.
+here="$(dirname "$(readlink -f "$0")")"
+app="$here/usr/bin/haoly"
+
+# Debian and Ubuntu may only have the curl built with GnuTLS, whose file has a name of its own.
+if ldd "$here/usr/lib/libhaoly.so" 2>/dev/null | grep -q 'libcurl\.so\.4 => not found'; then
+  export LD_LIBRARY_PATH="$here/usr/lib/curl-gnutls${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+
+# The loader itself refuses a Qt that is missing or older than the app was built for.
+if [ "$HAOLY_QT" != bundled ] && "$app" --version >/dev/null 2>&1; then
+  exec "$app" "$@"
+fi
+
+export LD_LIBRARY_PATH="$here/usr/qt/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export QT_PLUGIN_PATH="$here/usr/qt/plugins"
+# The desktop's file dialogs and colors, which it offers to every app.
+export QT_QPA_PLATFORMTHEME=xdgdesktopportal
+unset QT_STYLE_OVERRIDE
+exec "$app" "$@"

@@ -63,3 +63,6 @@ android-chrome/
 # Mac app: data generated from the web app, and SwiftPM output (mac/build/ is covered above)
 mac/Generated/
 mac/.build/
+
+# Linux app: SwiftPM output (linux/build/ is covered above)
+linux/.build/

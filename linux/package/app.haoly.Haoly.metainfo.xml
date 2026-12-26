@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>app.haoly.Haoly</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary</project_license>
+  <name>Haoly</name>
+  <summary>Learn Chinese with cards from real class notes</summary>
+  <summary xml:lang="es">Aprende chino con tarjetas de clases reales</summary>
+  <description>
+    <p>Study Chinese cards that come back when you need them, train your ear for tones, and practice with Léi, an AI conversation partner. Works offline, and an account keeps your progress on every device.</p>
+    <p xml:lang="es">Estudia tarjetas de chino que vuelven cuando las necesitas, entrena el oído para los tonos y practica con Léi, una IA con la que conversar. Funciona sin conexión, y con una cuenta tu progreso te sigue en todos tus dispositivos.</p>
+  </description>
+  <launchable type="desktop-id">app.haoly.Haoly.desktop</launchable>
+  <url type="homepage">https://haoly.app</url>
+  <developer id="app.haoly"><name>Haoly</name></developer>
+  <content_rating type="oars-1.1"/>
+</component>

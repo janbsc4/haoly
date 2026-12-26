@@ -1,0 +1,1 @@
+{ global: haoly_*; local: *; };

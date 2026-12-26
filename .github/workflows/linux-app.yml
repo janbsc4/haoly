@@ -1,0 +1,66 @@
+name: Linux app
+
+# Builds the AppImage, tests its core and its window, and saves a picture of every screen.
+# tests/linuxApp.test.ts checks the app's copy on every change, without building it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &paths
+      - .github/workflows/linux-app.yml
+      - linux/**
+      - mac/Sources/HaolyCore/**
+      - mac/Tests/HaolyCoreTests/**
+      - scripts/build_mac_data.mjs
+      - scripts/mac_art.mjs
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PUBLIC_CHAT_ENABLED: ${{ vars.PUBLIC_CHAT_ENABLED }}
+      PUBLIC_CHAT_API_URL: ${{ vars.PUBLIC_CHAT_API_URL }}
+      PUBLIC_FIREBASE_API_KEY: ${{ vars.PUBLIC_FIREBASE_API_KEY }}
+      PUBLIC_FIREBASE_PROJECT_ID: ${{ vars.PUBLIC_FIREBASE_PROJECT_ID }}
+      PUBLIC_MAC_GOOGLE_CLIENT_ID: ${{ vars.PUBLIC_MAC_GOOGLE_CLIENT_ID }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the app and run its tests
+        run: linux/build.sh --test
+
+      # The runner has no Qt of its own, so this is the one inside the AppImage.
+      - name: Take a picture of every screen
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libegl1 libfontconfig1 libwayland-cursor0 libwayland-egl1 libx11-xcb1
+          APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen linux/build/Haoly-x86_64.AppImage --tour linux/build/screens
+
+      - name: Upload the app and its pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: haoly-linux
+          path: |
+            linux/build/Haoly-x86_64.AppImage
+            linux/build/screens/
+          if-no-files-found: warn

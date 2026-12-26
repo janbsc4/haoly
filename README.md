@@ -33,6 +33,8 @@ The flashcard content and pack membership are compiled from repository files dur
 
 To enable conversation, follow [the backend and API key setup](docs/conversation.md). The backend is optional and deploys separately from GitHub Pages.
 
+Native apps share the cards, accounts and Léi: [for Mac](docs/mac-app.md) and [for Linux](docs/linux-app.md).
+
 ## Project files
 
 - `chino_flashcards.csv` — the structured dataset of class-note and HSK 1–2 cards.

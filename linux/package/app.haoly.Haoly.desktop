@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Haoly
+GenericName=Chinese Flashcards
+GenericName[es]=Tarjetas de chino
+Comment=Learn Chinese with cards that come back when you need them
+Comment[es]=Aprende chino con tarjetas que vuelven cuando las necesitas
+Exec=haoly
+Icon=app.haoly.Haoly
+Terminal=false
+Categories=Education;Languages;Qt;
+Keywords=Chinese;Mandarin;HSK;flashcards;pinyin;chino;mandarín;tarjetas;
+StartupWMClass=app.haoly.Haoly
