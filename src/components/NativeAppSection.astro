@@ -1,0 +1,58 @@
+---
+// A native app on the landing page: folded, because it is a beta and the web app is the
+// way in. Someone who opens it gets the download and how to open it the first time.
+import type { ImageMetadata } from "astro";
+
+import type { Locale } from "../types";
+import T from "./LocaleText.astro";
+
+export interface NativeAppCopy {
+  download: string;
+  requirement: string;
+  beta: { badge: string; note: string };
+  landing: { teaser: string; screenshot: string; more: string };
+  first: { heading: string; intro: string; steps: string[]; note: string };
+}
+
+interface Props {
+  id: string;
+  locales: Locale[];
+  messages: Record<Locale, NativeAppCopy>;
+  shots: Record<Locale, ImageMetadata>;
+  downloadUrl: string;
+  moreUrl: (locale: Locale) => string;
+}
+
+const { id, locales, messages, shots, downloadUrl, moreUrl } = Astro.props;
+const langClass = (locale: Locale) => (locales.length > 1 ? `lang-${locale}` : undefined);
+const pick = (read: (copy: NativeAppCopy) => string) => ({ es: read(messages.es), en: read(messages.en) });
+---
+
+<section class="lp-app lp-shell" id={id}>
+  <details>
+    <summary>
+      <T locales={locales} text={pick((c) => c.landing.teaser)} />
+      <span class="lp-app-badge"><T locales={locales} text={pick((c) => c.beta.badge)} /></span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>
+    </summary>
+    <div class="lp-app-body">
+      <div>
+        {locales.map((locale) => (
+          <img class:list={["lp-app-shot", langClass(locale)]} src={shots[locale].src} width={shots[locale].width} height={shots[locale].height} alt={messages[locale].landing.screenshot} loading="lazy" decoding="async" />
+        ))}
+      </div>
+      <div>
+        <p><T locales={locales} text={pick((c) => c.beta.note)} /></p>
+        <p class="lp-app-download">
+          <a class="lp-button lp-button-small lp-button-light" href={downloadUrl}><T locales={locales} text={pick((c) => c.download)} /></a>
+          <span><T locales={locales} text={pick((c) => c.requirement)} /></span>
+        </p>
+        <h3><T locales={locales} text={pick((c) => c.first.heading)} /></h3>
+        <p><T locales={locales} text={pick((c) => c.first.intro)} /></p>
+        <ol>{messages.en.first.steps.map((_, index) => <li><T locales={locales} text={pick((c) => c.first.steps[index])} /></li>)}</ol>
+        <p><T locales={locales} text={pick((c) => c.first.note)} /></p>
+        {locales.map((locale) => <a class:list={["lp-text-link", langClass(locale)]} href={moreUrl(locale)}>{messages[locale].landing.more}</a>)}
+      </div>
+    </div>
+  </details>
+</section>

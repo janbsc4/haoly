@@ -4,11 +4,17 @@
 // Copy lives here, per locale, because the markup is identical and only the words change.
 import { loadFlashcards } from "../data/loadFlashcards";
 import { loadCardPackData } from "../data/loadCardPacks";
-import { landingLangResolverScript, localeUrl } from "../lib/locale";
+import linuxEn from "../assets/linux-en.webp";
+import linuxEs from "../assets/linux-es.webp";
+import macEn from "../assets/mac-en.webp";
+import macEs from "../assets/mac-es.webp";
+import { LINUX_DOWNLOAD_URL, LINUX_SOURCE_URL, linuxMessages } from "../lib/linuxMessages";
+import { landingLangResolverScript, localeUrl, macUrl } from "../lib/locale";
+import { MAC_DOWNLOAD_URL, macMessages } from "../lib/macMessages";
 import type { Locale } from "../types";
 import { messages } from "../lib/messages";
 import FontPreload from "./FontPreload.astro";
-import MacSection from "./MacSection.astro";
+import NativeAppSection from "./NativeAppSection.astro";
 import T from "./LocaleText.astro";
 import { packArt } from "./packArt";
 import { PackEnvelope } from "./PackEnvelope";
@@ -405,7 +411,8 @@ const metaToggle = (key: "description" | "socialDescription" | "ogImageAlt") =>
       </div>
 
       <section class="lp-closing lp-shell" aria-labelledby="closing-title"><h2 id="closing-title"><T locales={locales} text={pick((c) => c.closingTitle)} /><br /><em><T locales={locales} text={pick((c) => c.closingTitleEm)} /></em></h2><p class="lp-closing-note"><T locales={locales} text={pick((c) => c.closingNote)} /></p>{locales.map((target) => <a class:list={["lp-button lp-button-sun", langClass(target)]} href={localeUrl(target)}>{copy[target].openHaoly} <span aria-hidden="true">→</span></a>)}</section>
-      <MacSection locales={locales} />
+      <NativeAppSection id="mac" locales={locales} messages={macMessages} shots={{ es: macEs, en: macEn }} downloadUrl={MAC_DOWNLOAD_URL} moreUrl={macUrl} />
+      <NativeAppSection id="linux" locales={locales} messages={linuxMessages} shots={{ es: linuxEs, en: linuxEn }} downloadUrl={LINUX_DOWNLOAD_URL} moreUrl={() => LINUX_SOURCE_URL} />
     </main>
     <footer class="lp-footer lp-shell"><a class="lp-brand" href={base}>Haoly <small lang="zh-Hans">好礼</small></a><p><T locales={locales} text={pick((c) => c.createdBy)} /> <a href="https://janbalanya.com/">Jan Balanyà Scholl</a></p>{locales.map((target) => <a class:list={["lp-footer-privacy", langClass(target)]} href={`${base}${target}/privacy/`}>{copy[target].privacy}</a>)}<a href="#main"><T locales={locales} text={pick((c) => c.backToTop)} /> ↑</a></footer>
     <noscript><p class="lp-noscript"><T locales={locales} text={pick((c) => c.noscript)} /> {locales.map((target) => <a href={localeUrl(target)} lang={target}>{copy[target].openApp}</a>)}</p></noscript>
