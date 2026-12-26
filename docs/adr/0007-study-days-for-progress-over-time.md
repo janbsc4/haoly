@@ -27,4 +27,4 @@ The screen encourages: it only says how much was gained, never that something we
 
 ## Verification
 
-`tests/studyDays.test.ts`, `tests/stats.test.ts` and `tests/useStudyDays.test.tsx` cover recording, the numbers and sync; `tests/Stats.test.tsx` drives the screen in the app; `tests/firestore.rules.test.ts` covers the rules. `StatsTests` in Swift reproduces the web's answers, and `npm run test:mac-sync` syncs days between two devices with the real rules.
+`tests/studyDays.test.ts`, `tests/stats.test.ts` and `tests/useStudyDays.test.tsx` cover recording, the numbers and sync; `tests/StatsScreen.test.tsx` drives the screen in the app; `tests/firestore.rules.test.ts` covers the rules. `StatsTests` in Swift reproduces the web's answers, and `npm run test:mac-sync` syncs days between two devices with the real rules.
