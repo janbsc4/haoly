@@ -55,24 +55,6 @@ QWidget *SettingsDialog::studyTab() {
     });
     form->addRow(QString(), mute);
 
-    auto *voice = new QComboBox;
-    QLabel *note = Look::quiet(Look::label(QString()));
-    const auto fill = [this, voice, note] {
-        voice->clear();
-        voice->addItem(m_core.text("voice.systemDefault"), "");
-        for (const Speech::Voice &found : m_speech.voices()) voice->addItem(found.name, found.id);
-        voice->setCurrentIndex(qMax(0, voice->findData(m_speech.voice())));
-        note->setText(m_speech.hasNoVoice() ? m_core.text("voice.empty") : m_core.both(
-            "Haoly habla con las voces de Speech Dispatcher. La de eSpeak suena robótica y marca mal algunos tonos: si puedes, añade otra voz china, por ejemplo de Piper.",
-            "Haoly speaks with the voices of Speech Dispatcher. eSpeak's sounds robotic and gets some tones wrong: if you can, add another Chinese voice, such as one from Piper."
-        ));
-    };
-    fill();
-    connect(&m_speech, &Speech::voicesFound, voice, fill);
-    connect(voice, &QComboBox::activated, this, [this, voice] { m_speech.setVoice(voice->currentData().toString()); });
-    form->addRow(m_core.text("voice.label"), voice);
-    form->addRow(QString(), note);
-
     auto *reset = new QPushButton(m_core.text("reset.button") + "…");
     reset->setAutoDefault(false);
     connect(reset, &QPushButton::clicked, this, &SettingsDialog::startOver);

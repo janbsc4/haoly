@@ -42,7 +42,7 @@ private:
     void showAbout();
     bool isStudying() const;
     // The card's Chinese, unless saying it would give the answer away.
-    QString chineseOnShow() const;
+    QString chineseOnShow(const char *writing = "hanzi") const;
 
     Core &m_core;
     Speech &m_speech;

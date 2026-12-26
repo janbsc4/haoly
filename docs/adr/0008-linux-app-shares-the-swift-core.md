@@ -18,7 +18,7 @@ It has no style sheets, and runs on the system's Qt when that is new enough. The
 ## Consequences
 
 - A change to `HaolyCore` reaches both apps, and runs both workflows. The core must keep building without Apple's frameworks.
-- The AppImage is about 49 MB, most of it Swift's Foundation and its Unicode data, and Qt.
+- Swift's Foundation with its Unicode data, and Qt, take most of 49 MB. (The voice of ADR 0009 came later.)
 - Interface code is written twice, for the Mac and for Linux.
 
 ## Verification

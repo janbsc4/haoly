@@ -67,7 +67,7 @@ void ChatPage::send(const char *command, const QString &message) {
     m_core.request(command, {{"message", message}}, this, [this, message](const QJsonObject &reply) {
         if (reply["done"].toBool()) {
             const QJsonObject line = m_chat["turns"].toArray().last()["line"].toObject();
-            if (QSettings().value("chatAutoplay").toBool() && !line.isEmpty()) m_speech.say(line["chinese"].toString());
+            if (QSettings().value("chatAutoplay").toBool() && !line.isEmpty()) m_speech.say(line["pinyin"].toString());
         } else if (m_draft->text().isEmpty()) {
             // They get their message back.
             m_draft->setText(message);
@@ -279,7 +279,7 @@ void ChatPage::showTurn(QBoxLayout *column, const QJsonObject &turn) {
     listen->setEnabled(!m_speech.isMuted());
     listen->setToolTip(m_core.text(m_speech.isMuted() ? "chat.speechMuted" : "chat.listen"));
     listen->setText(m_core.text("chat.listen"));
-    connect(listen, &QToolButton::clicked, this, [this, chinese] { m_speech.say(chinese); });
+    connect(listen, &QToolButton::clicked, this, [this, pinyin = line["pinyin"].toString()] { m_speech.say(pinyin); });
     aids->addWidget(listen);
     QToolButton *pinyin = makeToggle("Pinyin", annotated);
     connect(pinyin, &QToolButton::toggled, plain, &QWidget::setHidden);

@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libxcb-shape0 libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1 libx11-xcb1 \
       libwayland-client0 libwayland-cursor0 libwayland-egl1 \
     && rm -rf /var/lib/apt/lists/*
-RUN pip3 install --no-cache-dir aqtinstall==3.3.0 fonttools==4.60.1
+RUN pip3 install --no-cache-dir aqtinstall==3.3.0 fonttools==4.60.1 onnx==1.23.2 numpy==2.2.6
 
 # Qt's own builds, which run on any distribution. The app uses the system's Qt instead when it is at
 # least this new, so a newer one here leaves more people without their desktop's look.
@@ -24,3 +24,16 @@ RUN cd /opt \
     && echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool-x86_64.AppImage" | sha256sum --check \
     && echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64" | sha256sum --check \
     && chmod +x appimagetool-x86_64.AppImage
+
+# The voice (package/voice.py) and what runs it.
+ENV ONNX_ROOT=/opt/onnxruntime
+RUN mkdir /opt/onnxruntime /opt/voice && cd /tmp \
+    && curl -fsSLO https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-linux-x64-1.32.0.tgz \
+    && curl -fsSLO https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/matcha-icefall-zh-en.tar.bz2 \
+    && curl -fsSLO https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos-16khz-univ.onnx \
+    && echo "bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503  onnxruntime-linux-x64-1.32.0.tgz" | sha256sum --check \
+    && echo "271b804af570400d3bcdcb53bf6e53cc9f75180ee763b9f13eb5eaf2b0d086ef  matcha-icefall-zh-en.tar.bz2" | sha256sum --check \
+    && echo "b599142a1fb8ff03de3e84ac35ff537c619e56f4267a6fe894851a42844acf9e  vocos-16khz-univ.onnx" | sha256sum --check \
+    && tar xzf onnxruntime-linux-x64-1.32.0.tgz --strip-components=1 -C /opt/onnxruntime \
+    && tar xjf matcha-icefall-zh-en.tar.bz2 --strip-components=1 -C /opt/voice --wildcards '*/model-steps-3.onnx' '*/tokens.txt' \
+    && mv vocos-16khz-univ.onnx /opt/voice/ && rm onnxruntime-* matcha-*

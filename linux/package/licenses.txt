@@ -1,0 +1,6 @@
+The Chinese voice (voice/voice.onnx) joins two models by dengcunqin, under the Apache License 2.0
+(https://www.apache.org/licenses/LICENSE-2.0), changed as linux/package/voice.py describes:
+https://modelscope.cn/models/dengcunqin/matcha_tts_zh_en_20251010
+
+ONNX Runtime runs it. Copyright (c) Microsoft Corporation, under the MIT License in
+onnxruntime-license.txt. https://github.com/microsoft/onnxruntime

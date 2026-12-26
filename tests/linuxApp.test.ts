@@ -6,7 +6,7 @@ import { join } from "node:path";
 const folder = "linux/app";
 const sources = readdirSync(folder)
   .filter((name) => /\.(cpp|h)$/.test(name))
-  .map((name) => ({ name, code: readFileSync(join(folder, name), "utf8") }));
+  .map((name) => ({ name, code: readFileSync(join(folder, name), "utf8").replace(/^#include.*$/gm, "") }));
 
 /** The copy as the app gets it, by its path: "decisions.missed". */
 function exportedCopy() {

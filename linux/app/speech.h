@@ -1,52 +1,35 @@
 #pragma once
-#include <QList>
 #include <QObject>
 #include <QThread>
+#include <atomic>
 
-struct SPDConnection;
+#include "voice.h"
 
-// Reads Chinese aloud through Speech Dispatcher, the speech service of Linux desktops. It has a
-// thread of its own, because the first word can have to wait for the service to start.
+// Reads Chinese aloud with the app's own voice. It has a thread of its own, because a sentence
+// takes a moment to prepare and then as long as it sounds.
 class Speech : public QObject {
     Q_OBJECT
 
 public:
-    struct Voice {
-        // The module and the voice's own name, such as "espeak-ng|Chinese (Mandarin)".
-        QString id;
-        QString name;
-    };
-
-    // A silent one never looks for voices, so it says nothing.
-    explicit Speech(bool isSilent = false);
+    // `folder` is where the voice is. Without one it says nothing.
+    explicit Speech(const QString &folder);
     ~Speech() override;
 
     bool isMuted() const { return m_isMuted; }
     void setMuted(bool muted);
-    // Empty uses the best voice there is.
-    QString voice() const { return m_voice; }
-    void setVoice(const QString &id);
-    const QList<Voice> &voices() const { return m_voices; }
-    // Whether it has looked for voices and there is none.
-    bool hasNoVoice() const { return m_hasLooked && m_voices.isEmpty(); }
 
-    void say(const QString &text, bool slowly = false);
-    void stop();
-
-signals:
-    // Also when there are none.
-    void voicesFound();
+    // Takes pinyin, and interrupts whatever it was saying.
+    void say(const QString &pinyin, bool slowly = false);
+    void stop() { ++m_turn; }
 
 private:
-    void use(const QString &id);
+    void play(const std::vector<float> &samples, int turn);
 
     QThread m_thread;
     QObject m_worker;
-    // Only touched on the worker's thread.
-    SPDConnection *m_connection = nullptr;
-
-    QList<Voice> m_voices;
-    QString m_voice;
-    bool m_hasLooked = false;
+    Voice m_voice;
+    bool m_isSilent;
     bool m_isMuted = false;
+    // Goes up when what is being said no longer matters.
+    std::atomic<int> m_turn = 0;
 };

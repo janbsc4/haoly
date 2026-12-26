@@ -67,7 +67,7 @@ int main(int argc, char *argv[]) {
     Look::loadHanziFont(share + "/hanzi.otf");
     Core core;
     if (!core.start(share + "/content", data, locale)) return 1;
-    Speech speech(isTour);
+    Speech speech(isTour ? QString() : share + "/voice");
 
     QTranslator translator;
     QPointer<MainWindow> window;

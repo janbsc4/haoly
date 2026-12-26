@@ -3,120 +3,53 @@
 #include <QLibrary>
 #include <QSettings>
 
-// From libspeechd.h. The library is loaded only if the system has it.
-struct SPDVoice {
-    char *name;
-    char *language;
-    char *variant;
+// From PulseAudio's simple.h and sample.h. PipeWire desktops have it as well. The library is loaded
+// only if the system has it.
+struct PulseStream;
+struct PulseFormat {
+    int format;
+    uint32_t rate;
+    uint8_t channels;
 };
-static constexpr int singleThreaded = 0;
-static constexpr int textPriority = 3;
+struct PulseBuffer {
+    uint32_t most, wanted, before, least, fragment;
+};
+static constexpr int playback = 1, float32 = 5;
 
-static struct {
-    SPDConnection *(*open)(const char *, const char *, const char *, int);
-    void (*close)(SPDConnection *);
-    int (*say)(SPDConnection *, int, const char *);
-    int (*cancel)(SPDConnection *);
-    int (*setRate)(SPDConnection *, int);
-    int (*setModule)(SPDConnection *, const char *);
-    int (*setLanguage)(SPDConnection *, const char *);
-    int (*setVoice)(SPDConnection *, const char *);
-    char **(*modules)(SPDConnection *);
-    void (*freeModules)(char **);
-    SPDVoice **(*voices)(SPDConnection *);
-    void (*freeVoices)(SPDVoice **);
-} spd;
+struct Pulse {
+    PulseStream *(*open)(const char *, const char *, int, const char *, const char *, const PulseFormat *,
+                         const void *, const PulseBuffer *, int *) = nullptr;
+    int (*write)(PulseStream *, const void *, size_t, int *) = nullptr;
+    int (*drain)(PulseStream *, int *) = nullptr;
+    int (*flush)(PulseStream *, int *) = nullptr;
+    void (*close)(PulseStream *) = nullptr;
 
-static bool loadLibrary() {
-    QLibrary library("speechd", 2);
-    const auto load = [&library](auto &function, const char *name) {
-        function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(library.resolve(name));
-        return function != nullptr;
-    };
-    return library.load() && load(spd.open, "spd_open") && load(spd.close, "spd_close") && load(spd.say, "spd_say")
-        && load(spd.cancel, "spd_cancel") && load(spd.setRate, "spd_set_voice_rate")
-        && load(spd.setModule, "spd_set_output_module") && load(spd.setLanguage, "spd_set_language")
-        && load(spd.setVoice, "spd_set_synthesis_voice") && load(spd.modules, "spd_list_modules")
-        && load(spd.freeModules, "free_spd_modules") && load(spd.voices, "spd_list_synthesis_voices")
-        && load(spd.freeVoices, "free_spd_voices");
-}
-
-// Mandarin only: the cards teach its tones.
-static bool isMandarin(const QString &language) {
-    const QString code = language.toLower();
-    return code.startsWith("zh") ? !code.contains("yue") && !code.contains("hk") : code.startsWith("cmn");
-}
-
-static QList<Speech::Voice> findVoices(SPDConnection *connection) {
-    QList<Speech::Voice> natural, robotic;
-    char **modules = spd.modules(connection);
-    for (char **module = modules; module && *module; ++module) {
-        spd.setModule(connection, *module);
-        SPDVoice **voices = spd.voices(connection);
-        const QString name = QString::fromUtf8(*module);
-        for (SPDVoice **voice = voices; voice && *voice; ++voice) {
-            const QString title = QString::fromUtf8((*voice)->name);
-            // eSpeak lists every voice once more for each of its hundred timbres, as "Voice+Timbre",
-            // and one that reads Latin letters as pinyin.
-            if (!isMandarin((*voice)->language) || title.contains('+') || title.contains("latin as Pinyin")) continue;
-            (name.startsWith("espeak") ? robotic : natural).append({name + '|' + title, title + " · " + name});
+    Pulse() {
+        QLibrary library("pulse-simple", 0);
+        const auto load = [&library](auto &function, const char *name) {
+            function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(library.resolve(name));
+            return function != nullptr;
+        };
+        if (!library.load() || !load(write, "pa_simple_write") || !load(drain, "pa_simple_drain")
+            || !load(flush, "pa_simple_flush") || !load(close, "pa_simple_free") || !load(open, "pa_simple_new")) {
+            open = nullptr;
+            qWarning("There is no sound: %s", qUtf8Printable(library.errorString()));
         }
-        if (voices) spd.freeVoices(voices);
     }
-    if (modules) spd.freeModules(modules);
-    return natural + robotic;
-}
+};
 
-Speech::Speech(bool isSilent) {
-    const QSettings settings;
-    m_isMuted = settings.value("muted").toBool();
-    m_voice = settings.value("voice").toString();
+Speech::Speech(const QString &folder) : m_voice(folder), m_isSilent(folder.isEmpty()) {
+    m_isMuted = QSettings().value("muted").toBool();
     m_worker.moveToThread(&m_thread);
-    m_thread.start();
-    if (isSilent) return;
-    QMetaObject::invokeMethod(&m_worker, [this, wanted = m_voice] {
-        const bool isInstalled = loadLibrary();
-        // The first app to call starts the speech service, which may turn away the next until it is up.
-        for (int attempt = 0; isInstalled && !m_connection && attempt < 3; ++attempt) {
-            if (attempt > 0) QThread::msleep(700);
-            m_connection = spd.open("haoly", "main", nullptr, singleThreaded);
-        }
-        const QList<Voice> voices = m_connection ? findVoices(m_connection) : QList<Voice>();
-        if (m_connection) spd.setLanguage(m_connection, "zh");
-        QMetaObject::invokeMethod(this, [this, voices, wanted] {
-            m_voices = voices;
-            m_hasLooked = true;
-            use(wanted);
-            emit voicesFound();
-        });
-    });
+    m_thread.start(QThread::LowPriority);
+    // Ready by the time of the first card.
+    if (!m_isSilent && !m_isMuted) QMetaObject::invokeMethod(&m_worker, [this] { m_voice.prepare(); });
 }
 
 Speech::~Speech() {
-    QMetaObject::invokeMethod(&m_worker, [this] {
-        if (m_connection) spd.close(m_connection);
-    });
+    stop();
     m_thread.quit();
     m_thread.wait();
-}
-
-void Speech::use(const QString &id) {
-    if (m_voices.isEmpty()) return;
-    QString chosen = m_voices.first().id;
-    for (const Voice &voice : std::as_const(m_voices)) {
-        if (voice.id == id) chosen = id;
-    }
-    QMetaObject::invokeMethod(&m_worker, [this, chosen] {
-        spd.setModule(m_connection, chosen.section('|', 0, 0).toUtf8());
-        spd.setVoice(m_connection, chosen.section('|', 1).toUtf8());
-    });
-}
-
-void Speech::setVoice(const QString &id) {
-    m_voice = id;
-    QSettings().setValue("voice", id);
-    use(id);
-    say("你好，很高兴认识你。");
 }
 
 void Speech::setMuted(bool muted) {
@@ -125,18 +58,33 @@ void Speech::setMuted(bool muted) {
     if (muted) stop();
 }
 
-void Speech::say(const QString &text, bool slowly) {
-    if (m_isMuted) return;
-    QMetaObject::invokeMethod(&m_worker, [this, text, slowly] {
-        if (!m_connection) return;
-        spd.cancel(m_connection);
-        spd.setRate(m_connection, slowly ? -60 : -10);
-        spd.say(m_connection, textPriority, text.toUtf8());
+void Speech::say(const QString &pinyin, bool slowly) {
+    stop();
+    if (m_isMuted || m_isSilent) return;
+    QMetaObject::invokeMethod(&m_worker, [this, pinyin, slowly, turn = m_turn.load()] {
+        for (const QStringList &sentence : m_voice.sentences(pinyin)) {
+            if (turn != m_turn) return;
+            play(m_voice.say(sentence, slowly ? 1.6f : 1.1f), turn);
+        }
     });
 }
 
-void Speech::stop() {
-    QMetaObject::invokeMethod(&m_worker, [this] {
-        if (m_connection) spd.cancel(m_connection);
-    });
+void Speech::play(const std::vector<float> &samples, int turn) {
+    static const Pulse pulse;
+    if (!pulse.open || samples.empty()) return;
+    static constexpr PulseFormat format = {float32, Voice::samplesPerSecond, 1};
+    // A fifth of a second ahead and no more, to stop when something else has to be said.
+    static constexpr PulseBuffer buffer = {UINT32_MAX, Voice::samplesPerSecond / 5 * sizeof(float), UINT32_MAX, UINT32_MAX, UINT32_MAX};
+    PulseStream *stream = pulse.open(nullptr, "Haoly", playback, nullptr, "Haoly", &format, nullptr, &buffer, nullptr);
+    if (!stream) return;
+    static constexpr size_t piece = Voice::samplesPerSecond / 20;
+    for (size_t done = 0; done < samples.size() && turn == m_turn; done += piece) {
+        pulse.write(stream, samples.data() + done, qMin(piece, samples.size() - done) * sizeof(float), nullptr);
+    }
+    if (turn == m_turn) {
+        pulse.drain(stream, nullptr);
+    } else {
+        pulse.flush(stream, nullptr);
+    }
+    pulse.close(stream);
 }

@@ -13,7 +13,9 @@ list(REMOVE_ITEM sources ${CMAKE_SOURCE_DIR}/main.cpp)
 add_library(app OBJECT ${sources})
 target_compile_options(app PUBLIC -Wall -Wextra -Werror)
 # haoly.h describes the last one; linux/package/core.sh builds it.
-target_link_libraries(app PUBLIC Qt6::Widgets Qt6::Svg Qt6::Network ${CMAKE_SOURCE_DIR}/../build/libhaoly.so)
+target_include_directories(app PRIVATE $ENV{ONNX_ROOT}/include)
+target_link_libraries(app PUBLIC Qt6::Widgets Qt6::Svg Qt6::Network ${CMAKE_SOURCE_DIR}/../build/libhaoly.so
+  $ENV{ONNX_ROOT}/lib/libonnxruntime.so)
 
 add_executable(haoly main.cpp)
 target_compile_definitions(haoly PRIVATE HAOLY_VERSION="${HAOLY_VERSION}")
@@ -24,5 +26,6 @@ set_target_properties(haoly PROPERTIES
 
 add_executable(haoly-tests tests/windowtests.cpp)
 target_include_directories(haoly-tests PRIVATE ${CMAKE_SOURCE_DIR})
-target_compile_definitions(haoly-tests PRIVATE HAOLY_RESOURCES="${CMAKE_SOURCE_DIR}/../Generated/Resources")
+target_compile_definitions(haoly-tests PRIVATE HAOLY_RESOURCES="${CMAKE_SOURCE_DIR}/../Generated/Resources"
+  HAOLY_VOICE="${CMAKE_SOURCE_DIR}/../build/voice")
 target_link_libraries(haoly-tests PRIVATE app Qt6::Test)

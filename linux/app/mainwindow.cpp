@@ -231,15 +231,15 @@ void MainWindow::applyFilter() {
 
 void MainWindow::choose(const QString &choice) { m_core.act("choose", {{"choice", choice}}); }
 
-QString MainWindow::chineseOnShow() const {
+QString MainWindow::chineseOnShow(const char *writing) const {
     const QJsonObject session = m_core.session();
     if (!isStudying() || !session["card"].isString()) return {};
     if (!session["isRevealed"].toBool() && session["direction"].toString() != "hanzi-meaning") return {};
-    return m_core.card(session["card"].toString()).value("word")["hanzi"]["text"].toString();
+    return m_core.card(session["card"].toString()).value("word")[QLatin1String(writing)]["text"].toString();
 }
 
 void MainWindow::speakCard() {
-    if (const QString chinese = chineseOnShow(); !chinese.isEmpty()) m_speech.say(chinese);
+    if (const QString pinyin = chineseOnShow("pinyin"); !pinyin.isEmpty()) m_speech.say(pinyin);
 }
 
 // MARK: Moving around

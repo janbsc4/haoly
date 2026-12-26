@@ -85,7 +85,6 @@ public:
     ListenPage(Core &core, Speech &speech, Navigator &navigator);
     // Starts a round if none is on screen.
     void begin();
-    void refresh();
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;

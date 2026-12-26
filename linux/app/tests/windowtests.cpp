@@ -13,12 +13,14 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QUrlQuery>
+#include <algorithm>
 #include <memory>
 
 #include "dialogs.h"
 #include "google.h"
 #include "look.h"
 #include "mainwindow.h"
+#include "voice.h"
 
 // The real window with the real core and cards, used from the keyboard and the mouse.
 // HAOLY_PICTURES names a folder for pictures of what --tour does not reach.
@@ -92,7 +94,7 @@ private slots:
             ]})").replace("%START%", start));
         }
         QVERIFY(m_core.start(HAOLY_RESOURCES, m_folder.path(), "en"));
-        m_speech = std::make_unique<Speech>(true);
+        m_speech = std::make_unique<Speech>(QString());
     }
 
     void init() {
@@ -222,6 +224,72 @@ private slots:
         }
         QCOMPARE(chosen.count(), 1);
         QCOMPARE(chosen[0][0].toString(), "es");
+    }
+
+    void theVoiceReadsPinyin_data() {
+        QTest::addColumn<QString>("pinyin");
+        QTest::addColumn<QString>("said");
+        QTest::newRow("sentences") << "Nǐ hǎo! Wǒ jiào Xiǎo Léi." << "ni2 hao3 ! | wo3 jiao4 xiao3 lei2 .";
+        QTest::newRow("a word on its own") << "nǚ" << "nv3 .";
+        QTest::newRow("third tones in a row") << "Wǒ hěn hǎo." << "wo2 hen2 hao3 .";
+        QTest::newRow("an apostrophe") << "nǚ'ér" << "nv3 er2 .";
+        QTest::newRow("a syllable that takes the consonant") << "míngē" << "min2 ge1 .";
+        QTest::newRow("儿 in one syllable") << "Hǎowánr!" << "hao3 wan2 er5 !";
+        QTest::newRow("two readings") << "shuí / shéi" << "shui2 , shui2 .";
+        QTest::newRow("a name") << "Wǒ jiào Pablo, nǐ ne?" << "wo3 jiao4 p a b l o , ni3 ne5 ?";
+        QTest::newRow("letters") << "a, o, ü" << "a1 , o1 , yu1 .";
+        QTest::newRow("nothing") << " … " << "";
+    }
+
+    void theVoiceReadsPinyin() {
+        QFETCH(QString, pinyin);
+        QFETCH(QString, said);
+        QStringList sentences;
+        for (const QStringList &sentence : Voice(HAOLY_VOICE).sentences(pinyin)) sentences += sentence.join(' ');
+        QCOMPARE(sentences.join(" | "), said);
+    }
+
+    // The cards say how each character is read. Third tones in a row are left out.
+    void theVoiceKnowsEverySyllableOfTheCards() {
+        const Voice voice(HAOLY_VOICE);
+        QFile file(HAOLY_RESOURCES "/library.json");
+        QVERIFY(file.open(QFile::ReadOnly));
+        int compared = 0;
+        for (const QJsonValue card : QJsonDocument::fromJson(file.readAll())["cards"].toArray()) {
+            for (const char *part : {"word", "example"}) {
+                const QJsonValue text = card[QLatin1String(part)];
+                const QString pinyin = text["pinyin"]["text"].toString();
+                // Names and letters have no characters of their own.
+                static const QRegularExpression latin("[A-Za-z]");
+                if (!text["readings"].isArray() || text["hanzi"]["text"].toString().contains(latin)) continue;
+                const auto withoutThirds = [](QString said) { return said.replace('3', '2'); };
+                QString expected, said;
+                for (const QJsonValue reading : text["readings"].toArray()) {
+                    // 儿 has only the letter r.
+                    expected += reading == "r" ? QString("er5") : voice.sentences(reading.toString()).value(0).value(0);
+                }
+                for (const QStringList &sentence : voice.sentences(pinyin)) {
+                    for (const QString &token : sentence) said += token.size() > 1 ? token : QString();
+                }
+                QCOMPARE(withoutThirds(said), withoutThirds(expected));
+                ++compared;
+            }
+        }
+        QVERIFY2(compared > 1200, qPrintable(QString::number(compared)));
+    }
+
+    void theVoiceSpeaks() {
+        Voice voice(HAOLY_VOICE);
+        const auto seconds = [&voice](float slowness) {
+            const std::vector<float> samples = voice.say({"ni2", "hao3", "."}, slowness);
+            const auto isLoud = [](float sample) { return std::abs(sample) > 0.05f; };
+            const auto first = std::ranges::find_if(samples, isLoud);
+            const auto last = std::ranges::find_if(samples.rbegin(), samples.rend(), isLoud).base();
+            return double(last - first) / Voice::samplesPerSecond;
+        };
+        const double normal = seconds(1), slow = seconds(1.6f);
+        QVERIFY2(normal > 0.4 && normal < 1.5, qPrintable(QString::number(normal)));
+        QVERIFY2(slow > normal * 1.4 && slow < normal * 1.8, qPrintable(QString::number(slow / normal)));
     }
 
     void googleOnlyGetsToAnswerWhatWasAsked() {

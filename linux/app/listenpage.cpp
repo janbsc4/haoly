@@ -29,7 +29,6 @@ ListenPage::ListenPage(Core &core, Speech &speech, Navigator &navigator)
     m_body->setSpacing(layout->spacing());
     layout->addLayout(m_body, 1);
     connect(m_kinds, &QTabBar::currentChanged, this, &ListenPage::start);
-    connect(&speech, &Speech::voicesFound, this, &ListenPage::refresh);
 }
 
 void ListenPage::begin() {
@@ -40,10 +39,6 @@ void ListenPage::begin() {
     }
 }
 
-void ListenPage::refresh() {
-    if (isVisible()) render();
-}
-
 void ListenPage::start() {
     m_drill = m_core.ask("drill.start", {{"kind", kinds[m_kinds->currentIndex()]}});
     render();
@@ -51,7 +46,7 @@ void ListenPage::start() {
 }
 
 void ListenPage::play(bool slowly) {
-    if (m_drill["hanzi"].isString()) m_speech.say(m_drill["hanzi"].toString(), slowly);
+    if (m_drill["hanzi"].isString()) m_speech.say(m_drill["pinyin"].toString(), slowly);
 }
 
 void ListenPage::act(const char *command, const QJsonObject &arguments) {
@@ -138,9 +133,6 @@ void ListenPage::showQuestion(QBoxLayout *column) {
     const QString kind = m_drill["kind"].toString();
     const bool isAnswered = m_drill["isAnswered"].toBool();
     const int index = m_drill["index"].toInt() + 1, total = m_drill["total"].toInt();
-    if (m_speech.hasNoVoice()) {
-        column->addWidget(Look::centered(Look::quiet(Look::label(m_core.text("listening.noVoice")))));
-    }
     auto *progress = new QProgressBar;
     progress->setRange(0, total);
     progress->setValue(index);
@@ -294,7 +286,7 @@ void ListenPage::showSummary(QBoxLayout *column) {
         speak->setIcon(Look::icon("audio-volume-high"));
         speak->setText(m_core.text("listening.play"));
         speak->setAccessibleName(m_core.text("listening.play") + ": " + hanzi);
-        connect(speak, &QToolButton::clicked, this, [this, hanzi] { m_speech.say(hanzi); });
+        connect(speak, &QToolButton::clicked, this, [this, pinyin = missed[row][1].toString()] { m_speech.say(pinyin); });
         QLabel *word = Look::label(hanzi);
         word->setFont(Look::hanziFont(1.7));
         word->setWordWrap(false);

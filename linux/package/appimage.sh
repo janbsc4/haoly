@@ -32,6 +32,15 @@ PYTHON
 fi
 cp build/hanzi.otf "$app/usr/share/haoly/"
 
+# The voice, and what runs it.
+if [[ ! -f build/voice/voice.onnx || package/voice.py -nt build/voice/voice.onnx ]]; then
+  python3 package/voice.py /opt/voice build/voice
+fi
+cp -R build/voice package/licenses.txt "$app/usr/share/haoly/"
+cp -L "$ONNX_ROOT/lib/libonnxruntime.so.1" "$app/usr/lib/"
+cp "$ONNX_ROOT/LICENSE" "$app/usr/share/haoly/onnxruntime-license.txt"
+cp "$ONNX_ROOT/ThirdPartyNotices.txt" "$app/usr/share/haoly/onnxruntime-notices.txt"
+
 # MARK: Qt, for systems whose own is too old or missing
 
 plugins=(
@@ -68,4 +77,6 @@ ln -s "usr/share/applications/$name.desktop" "$app/$name.desktop"
 cp package/AppRun "$app/"
 
 ARCH=x86_64 VERSION="$version" APPIMAGE_EXTRACT_AND_RUN=1 /opt/appimagetool-x86_64.AppImage \
-  --runtime-file /opt/runtime-x86_64 "$app" build/Haoly-x86_64.AppImage
+  --runtime-file /opt/runtime-x86_64 "$app" build/new.AppImage
+# The old one may be open, and stays whole until it is closed.
+mv build/new.AppImage build/Haoly-x86_64.AppImage

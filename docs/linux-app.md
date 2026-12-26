@@ -19,13 +19,21 @@ A desktop's style only loads into the Qt it was built for. So `linux/package/App
 
 | Need | Choice |
 | --- | --- |
-| Speech | Speech Dispatcher. eSpeak's Mandarin voice, the usual one, is robotic and unreliable with tones; other Chinese voices are preferred when there are any. |
+| Sound | PulseAudio's library, which PipeWire desktops have as well. The voice itself comes with the app. |
 | Keeping the sign-in | The desktop's keyring through libsecret. Without one, a file that only the user can read. |
 | Google | The user's browser, with the OAuth client of the Mac app (`PUBLIC_MAC_GOOGLE_CLIENT_ID`). Its answer comes back through an address that belongs to the app only while it waits (`linux/app/google.cpp`). |
 | HTTPS | The system's curl, for its certificates and security updates. |
 | Chinese text | A system font, or the characters of Noto that come with the app. |
 
 Settings are in `~/.config/haoly/`, progress in `~/.local/share/haoly/`.
+
+## The voice
+
+Linux desktops only bring eSpeak, whose Mandarin is robotic and gets tones wrong, so the app has a neural voice of its own (ADR 0009). It needs no connection and takes about 50 ms for a word.
+
+It reads pinyin, not characters: `linux/app/voice.cpp` turns the pinyin of a card or of Léi's reply into syllables with tones, so the reading heard is always the one shown. Third tones in a row change as they do in speech. 谁 is always said *shuí*, and Latin names are only approximated, because the voice has no better.
+
+`linux/package/voice.py` makes it from two published models: it joins them, halves their size and adds the slow speed that the drills use.
 
 ## Building and checking
 

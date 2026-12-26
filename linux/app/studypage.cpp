@@ -160,7 +160,9 @@ void StudyPage::showBack(QBoxLayout *column, const QJsonObject &card, const QJso
             speak->setFocusPolicy(Qt::NoFocus);
             speak->setText(m_core.text("speak"));
             speak->setToolTip(speak->text());
-            connect(speak, &QToolButton::clicked, this, [this, hanzi] { m_speech.say(hanzi); });
+            connect(speak, &QToolButton::clicked, this, [this, pinyin = word["pinyin"]["text"].toString()] {
+                m_speech.say(pinyin);
+            });
             top->addWidget(speak);
         }
         top->addStretch(1);
