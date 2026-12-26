@@ -112,6 +112,8 @@ function firebaseAdapter(
     signOutFromFirebase: vi.fn(async () => undefined),
     writeCloudProgressBatch: vi.fn(async () => undefined),
     writeCloudFavoritesBatch: vi.fn(async () => undefined),
+    observeCloudStudyDays: vi.fn(() => () => undefined),
+    writeCloudStudyDaysBatch: vi.fn(async () => undefined),
     ...overrides,
   };
 

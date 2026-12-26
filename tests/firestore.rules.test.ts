@@ -55,6 +55,21 @@ const validResetAwareProgress = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const validStudyDay = (overrides: Record<string, unknown> = {}) => ({
+  day: "2026-12-25",
+  source: "thisbrowser1",
+  answered: 10,
+  missed: 3,
+  recalled: 6,
+  mastered: 40,
+  learning: 12,
+  clientUpdatedAt: Timestamp.fromMillis(1000),
+  serverUpdatedAt: serverTimestamp(),
+  resetAt: Timestamp.fromMillis(0),
+  schemaVersion: 2,
+  ...overrides,
+});
+
 beforeAll(async () => {
   environment = await initializeTestEnvironment({
     projectId: "demo-yuwenke",
@@ -300,6 +315,51 @@ describe("Firestore progress rules", () => {
   });
 });
 
+describe("Firestore daily record rules", () => {
+  const path = "users/alice/studyDays/2026-12-25_thisbrowser1";
+
+  it("lets only the owner keep and read daily records, once the open packs exist", async () => {
+    const db = environment.authenticatedContext("alice").firestore();
+    await assertFails(setDoc(doc(db, path), validStudyDay()));
+    await assertSucceeds(setDoc(doc(db, "users/alice/state/cardPacks"), validPackState()));
+    await assertSucceeds(setDoc(doc(db, path), validStudyDay()));
+    await assertSucceeds(getDocs(collection(db, "users/alice/studyDays")));
+    await assertSucceeds(deleteDoc(doc(db, path)));
+
+    const mallory = environment.authenticatedContext("mallory").firestore();
+    await assertFails(getDocs(collection(mallory, "users/alice/studyDays")));
+    await assertFails(setDoc(doc(mallory, path), validStudyDay()));
+  });
+
+  it("lets counts go down, as undoing an answer does, but never takes an older record", async () => {
+    const db = environment.authenticatedContext("alice").firestore();
+    await setDoc(doc(db, "users/alice/state/cardPacks"), validPackState());
+    await assertSucceeds(setDoc(doc(db, path), validStudyDay()));
+    await assertSucceeds(setDoc(doc(db, path), validStudyDay({
+      answered: 9, recalled: 5, clientUpdatedAt: Timestamp.fromMillis(1001),
+    })));
+    await assertFails(setDoc(doc(db, path), validStudyDay()));
+  });
+
+  it.each([
+    ["another record's name", { day: "2026-12-24" }],
+    ["a malformed day", { day: "25-12-2026" }],
+    ["a name that could be personal", { source: "Jan's iPhone" }],
+    ["more outcomes than answers", { missed: 5, recalled: 6 }],
+    ["a negative count", { mastered: -1 }],
+    ["a fractional count", { learning: 1.5 }],
+    ["an absurd count", { answered: 100001 }],
+    ["an extra field", { note: "x" }],
+    ["a boundary from before a reset", { resetAt: Timestamp.fromMillis(5) }],
+    ["the old schema", { schemaVersion: 1 }],
+    ["a client-authored server time", { serverUpdatedAt: Timestamp.fromMillis(1000) }],
+  ])("refuses %s", async (_reason, overrides) => {
+    const db = environment.authenticatedContext("alice").firestore();
+    await setDoc(doc(db, "users/alice/state/cardPacks"), validPackState());
+    await assertFails(setDoc(doc(db, path), validStudyDay(overrides)));
+  });
+});
+
 describe("Firestore account deletion rules", () => {
   const nowSeconds = () => Math.floor(Date.now() / 1000);
   const signedInAt = (uid: string, authTime: number) =>
@@ -313,6 +373,7 @@ describe("Firestore account deletion rules", () => {
       const db = context.firestore();
       await setDoc(doc(db, "users/alice/progress/FC001_hanzi-meaning"), validData());
       await setDoc(doc(db, "users/alice/favorites/FC001"), validFavoriteData());
+      await setDoc(doc(db, "users/alice/studyDays/2026-12-25_thisbrowser1"), validStudyDay());
       await setDoc(doc(db, "users/alice/state/cardPacks"), validPackState());
     });
   }
@@ -330,6 +391,7 @@ describe("Firestore account deletion rules", () => {
     await assertSucceeds(deleteAccountData(db));
     await assertSucceeds(deleteDoc(doc(db, "users/alice/progress/FC001_hanzi-meaning")));
     await assertSucceeds(deleteDoc(doc(db, "users/alice/favorites/FC001")));
+    await assertSucceeds(deleteDoc(doc(db, "users/alice/studyDays/2026-12-25_thisbrowser1")));
   });
 
   it("refuses to delete the pack state on its own", async () => {
@@ -379,6 +441,7 @@ describe("Firestore account deletion rules", () => {
     await assertFails(setDoc(progressRef(stale), validData()));
     await assertFails(setDoc(doc(stale, "users/alice/favorites/FC001"), validFavoriteData()));
     await assertFails(setDoc(doc(stale, "users/alice/state/cardPacks"), validPackState()));
+    await assertFails(setDoc(doc(stale, "users/alice/studyDays/2026-12-25_thisbrowser1"), validStudyDay()));
     await assertSucceeds(getDocs(collection(stale, "users/alice/progress")));
   });
 

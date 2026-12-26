@@ -14,9 +14,11 @@ export type ProgressSyncFirebaseClient = Pick<
     | "observeCloudCardPackState"
     | "observeCloudFavorites"
     | "observeCloudProgress"
+    | "observeCloudStudyDays"
     | "resetCloudStudyState"
     | "writeCloudFavoritesBatch"
     | "writeCloudProgressBatch"
+    | "writeCloudStudyDaysBatch"
   >;
 
 const loadFirebaseSync = () => import("./firebaseClient");
@@ -66,12 +68,16 @@ export function loadFirebaseClient(): Promise<ProgressSyncFirebaseClient> {
         (await loadFirebaseSync()).writeCloudFavoritesBatch(...args),
       writeCloudProgressBatch: async (...args) =>
         (await loadFirebaseSync()).writeCloudProgressBatch(...args),
+      writeCloudStudyDaysBatch: async (...args) =>
+        (await loadFirebaseSync()).writeCloudStudyDaysBatch(...args),
       observeCloudCardPackState: (uid, onState, onError) =>
         observeOnceLoaded((sync) => sync.observeCloudCardPackState(uid, onState, onError), onError),
       observeCloudFavorites: (uid, onFavorites, onError) =>
         observeOnceLoaded((sync) => sync.observeCloudFavorites(uid, onFavorites, onError), onError),
       observeCloudProgress: (uid, onProgress, onError) =>
         observeOnceLoaded((sync) => sync.observeCloudProgress(uid, onProgress, onError), onError),
+      observeCloudStudyDays: (uid, onDays, onError) =>
+        observeOnceLoaded((sync) => sync.observeCloudStudyDays(uid, onDays, onError), onError),
     }),
   );
   return clientPromise;

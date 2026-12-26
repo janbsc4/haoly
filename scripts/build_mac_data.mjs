@@ -38,6 +38,9 @@ const { spokenTones } = await load("./src/lib/tones.ts");
 const { accountMessages } = await load("./src/lib/accountMessages.ts");
 const { chatMessages } = await load("./src/lib/chatMessages.ts");
 const { studyPromptMessages } = await load("./src/lib/studyPromptMessages.ts");
+const { statsMessages } = await load("./src/lib/statsMessages.ts");
+const stats = await load("./src/lib/stats.ts");
+const studyDays = await load("./src/lib/studyDays.ts");
 const { reminderMessage } = await load("./worker/src/reminderConfig.ts");
 const { chatRequestSchema, chatResponseSchema } = await load("./shared/chat.ts");
 const { conversationMessages } = await load("./src/lib/conversation.ts");
@@ -109,11 +112,12 @@ function topics(locale) {
     .sort((a, b) => a.label.localeCompare(b.label, locale));
 }
 
+// Labels that include their own number, such as "3 cards", as templates.
+const counted = (label) => ({ one: label(1).replace("1", "{count}"), other: label(2).replace("2", "{count}") });
+
 function strings(locale) {
   const m = messages[locale];
   const plural = (label) => ({ one: label(1), other: label(2) });
-  // Labels that include their own number, such as "3 cards", as templates.
-  const counted = (label) => ({ one: label(1).replace("1", "{count}"), other: label(2).replace("2", "{count}") });
   return {
     language: m.localeSwitcher.aria,
     views: m.views,
@@ -194,6 +198,7 @@ function strings(locale) {
       done: m.notices.localResetDone,
     },
     listening: listeningStrings(listeningMessages[locale]),
+    stats: statsStrings(m, statsMessages[locale]),
     account: accountStrings(m, accountMessages[locale]),
     chat: chatMessages[locale],
     reminders: reminderStrings(studyPromptMessages[locale].reminders, reminderMessage(locale)),
@@ -234,6 +239,42 @@ function listeningStrings(t) {
     noVoice: t.noVoice,
     voiceSettings: t.voiceSettings,
     empty: t.empty,
+  };
+}
+
+function statsStrings(m, t) {
+  return {
+    title: m.account.stats,
+    rangeAria: t.rangeAria,
+    ranges: Object.values(t.ranges),
+    know: counted(t.know),
+    learning: counted(t.learning),
+    gainedAll: t.gainedAll,
+    gainedAllRestTemplate: t.gainedAllRest("{range}"),
+    gained: counted(t.gained),
+    gainedAbout: counted(t.gainedAbout),
+    gainedRestTemplate: t.gainedRest("{range}"),
+    gainedInRangeTemplate: t.gainedInRange("{range}"),
+    mastered: t.mastered,
+    stillLearning: t.stillLearning,
+    curveAria: t.curveAria,
+    estimatedTemplate: t.estimated("{day}"),
+    answeredTitle: t.answeredTitle,
+    answered: counted(t.answered),
+    answeredEmpty: t.answeredEmpty,
+    thisWeek: t.thisWeek,
+    weekToTemplate: t.weekTo("{day}"),
+    rememberedTitle: t.rememberedTitle,
+    rememberedUpTemplate: t.rememberedUp("{from}", "{to}"),
+    rememberedTemplate: t.remembered("{share}"),
+    rememberedEmpty: t.rememberedEmpty,
+    packsTitle: t.packsTitle,
+    packsFinished: counted(t.packsFinished),
+    packsStarted: counted(t.packsStarted),
+    packAllTemplate: t.packAll("{total}"),
+    packSomeTemplate: t.packSome("{mastered}", "{total}"),
+    emptyTitle: t.emptyTitle,
+    emptyBody: t.emptyBody,
   };
 }
 
@@ -395,6 +436,58 @@ function drillCase(seed, kind, locale, openPackCount, seenShare) {
   }));
 }
 
+/** Half a year of made-up answers on two devices, and what every range of the stats screen shows of it. */
+function statsCase(seed, studiedShare, dayShare, estimatedWeeks = 0) {
+  const random = seeded(seed);
+  const count = (limit) => Math.floor(random() * limit);
+  const today = "2026-12-23";
+  const openPackIds = packs.slice(0, 1 + count(packs.length)).map((pack) => pack.id);
+  const progress = {};
+  for (const unit of units) if (random() < studiedShare) progress[unit.key] = someEntry(unit, random);
+  const days = {};
+  const add = (day, source, counts) => {
+    days[studyDays.studyDayKey(day, source)] = {
+      day, source, answered: 0, missed: 0, recalled: 0, mastered: count(400), learning: count(90),
+      clientUpdatedAt: Date.parse(day) + count(DAY), serverUpdatedAt: null, resetAt: 0, schemaVersion: 2, ...counts,
+    };
+  };
+  for (let ago = 0; ago < 200; ago += 1) {
+    for (const source of ["firstdevice1", "seconddevice"]) {
+      if (random() >= dayShare) continue;
+      const [missed, recalled] = [count(6), count(9)];
+      add(studyDays.addDays(today, -ago), source, { answered: missed + recalled + count(3), missed, recalled });
+    }
+  }
+  for (let week = 1; week <= estimatedWeeks; week += 1) {
+    add(studyDays.addDays(today, -7 * week - 2), studyDays.ESTIMATE_SOURCE, {});
+  }
+  const input = { progress, studyDays: days, today, now: NOW };
+  return {
+    ...input,
+    openPackIds,
+    firstRange: stats.firstRange(input),
+    ranges: stats.STATS_RANGES.map((range) => ({ range, ...stats.studyStats(input, range) })),
+    packs: stats.packStats(units, packs.map((pack) => pack.id), packIdByCardId, new Set(openPackIds), progress),
+  };
+}
+
+/** A learner's first recorded answers, with what they studied before there were records. */
+function studyDaysCase(seed, studiedShare) {
+  const random = seeded(seed);
+  const before = {};
+  for (const unit of units) if (random() < studiedShare) before[unit.key] = someEntry(unit, random);
+  const context = { source: "firstdevice1", today: "2026-12-23", now: NOW, resetAt: 5 };
+  let days = {};
+  const steps = ["recalled", "missed", undefined].map((outcome, index) => {
+    const unit = units[index];
+    const after = { ...before, [unit.key]: { ...someEntry(unit, random), clientUpdatedAt: NOW } };
+    const changed = studyDays.recordAnswer(days, { ...context, before, after, outcome });
+    days = { ...days, ...changed };
+    return { outcome: outcome ?? null, after, changed };
+  });
+  return { ...context, before, steps };
+}
+
 const entryRandom = seeded(7);
 const entries = Array.from({ length: 200 }, (_, index) => someEntry(units[index], entryRandom));
 const numbers = (length, from = 0) => Array.from({ length }, (_, index) => from + index);
@@ -497,6 +590,15 @@ const rules = {
       ),
     };
   }),
+  stats: [
+    statsCase(800, 0, 0),
+    statsCase(810, 0.3, 0),
+    statsCase(820, 0.6, 0.02, 8),
+    statsCase(830, 0.6, 0.3),
+    statsCase(840, 1, 0.9, 30),
+  ],
+  studyDays: [studyDaysCase(850, 0), studyDaysCase(860, 0.4)],
+  axisTicks: [0, 5, 7, 23, 50, 51, 99, 436, 1246].map((highest) => ({ highest, ticks: stats.axisTicks(highest) })),
   searches: locales.flatMap((locale) =>
     ["", "ni", "NǏ hǎo", "你", "  Adiós ", "animales", "animals", "concept", "ü", "zzz"].map((query) => ({
       locale,

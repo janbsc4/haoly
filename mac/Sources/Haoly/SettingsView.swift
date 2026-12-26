@@ -12,6 +12,7 @@ struct SettingsView: View {
     var body: some View {
         let strings = model.strings
         Form {
+            Section { progress }
             if account.isAvailable { AccountSettings(study: model, model: account) }
             Section {
                 Picker(strings.language, selection: $model.locale) {
@@ -56,6 +57,30 @@ struct SettingsView: View {
             Button(strings.cancel, role: .cancel) {}
         } message: {
             Text(account.account == nil ? strings.reset.guestDescription : strings.reset.accountDescription)
+        }
+    }
+
+    /// Where the learner sees how far they have come.
+    private var progress: some View {
+        let copy = model.strings.stats
+        let totals = model.state.totals
+        return LabeledContent {
+            Button(model.locale.text("Ver…", "Show…")) {
+                NSApp.sendAction(#selector(AppDelegate.showStats), to: nil, from: nil)
+            }
+        } label: {
+            HStack(spacing: 14) {
+                PackEnvelope(pack: model.library.packs[0], width: 30, isOpen: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(copy.title).fontWeight(.semibold)
+                    Text(
+                        totals.mastered > 0 ? copy.know(totals.mastered)
+                            : totals.learning > 0 ? copy.learning(totals.learning) : copy.emptyTitle
+                    )
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 4)
         }
     }
 

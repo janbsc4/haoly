@@ -100,6 +100,7 @@ function preloadableLazy<Props>(importComponent: () => Promise<{ default: Compon
 const [Conversation, loadConversation] = preloadableLazy(() => import("./Conversation"));
 const [ListeningDrills, loadListening] = preloadableLazy(() => import("./ListeningDrills"));
 // Email forms and account management are big and rarely opened.
+const [Stats, loadStats] = preloadableLazy(() => import("./Stats"));
 const SignInDialog = lazy(() => import("./SignInDialog"));
 const AccountSettingsDialog = lazy(() => import("./AccountSettingsDialog"));
 const loadStudyPrompts = () => import("./StudyPrompts");
@@ -219,6 +220,7 @@ export default function FlashcardApp({
   );
   const {
     progress,
+    studyDays,
     favorites,
     openPackIds,
     ready,
@@ -241,10 +243,11 @@ export default function FlashcardApp({
   } = useProgressSync({ cards, orderedPackIds, packIdByCardId, beforeAccountDeleted });
   const openPackIdSet = useMemo(() => new Set(openPackIds), [openPackIds]);
 
-  // Converse and Listen each replace the study workspace; at most one is open.
-  const [panel, setPanel] = useState<"chat" | "listen" | null>(null);
+  // Converse, Listen and the stats each replace the study workspace; at most one is open.
+  const [panel, setPanel] = useState<"chat" | "listen" | "stats" | null>(null);
   const chatOpen = panel === "chat";
   const listenOpen = panel === "listen";
+  const statsOpen = panel === "stats";
   const panelOpen = panel !== null;
   const [activeView, setActiveView] = useState<StudyView>("study");
   const [initializedOwner, setInitializedOwner] = useState<string | null>(null);
@@ -326,6 +329,11 @@ export default function FlashcardApp({
       ),
     [openPackIdSet, packIdByCardId, studyProgress, suggestedPack, units],
   );
+
+  // Every mastered card, unlike `counts`, which follows the filters.
+  const masteredInMenu = accountOpen
+    ? units.filter((unit) => unitBelongsToView(unit, "mastered", studyProgress)).length
+    : 0;
 
   const counts = useMemo(() => {
     const filtered = units.filter((unit) => matchesFilters(unit.card, filters, locale));
@@ -825,8 +833,7 @@ export default function FlashcardApp({
         return;
       }
       if (
-        chatOpen ||
-        listenOpen ||
+        panelOpen ||
         filterSheetOpen ||
         helpOpen ||
         loginOpen ||
@@ -867,7 +874,6 @@ export default function FlashcardApp({
   }, [
     accountOpen,
     activeView,
-    chatOpen,
     chooseMissed,
     choosePrimary,
     chooseSecondary,
@@ -876,13 +882,13 @@ export default function FlashcardApp({
     current,
     filterSheetOpen,
     helpOpen,
-    listenOpen,
     loaded,
     loginOpen,
     accountSettingsOpen,
     openSearch,
     packToConfirm,
     packsOpen,
+    panelOpen,
     revealed,
     resetConfirmOpen,
     searchOpen,
@@ -916,15 +922,15 @@ export default function FlashcardApp({
 
   const startNewSession = () => setSessionNonce((value) => value + 1);
 
-  const openListening = () => {
-    if (listenOpen) return;
+  const openPanel = (next: "listen" | "stats", ready: Promise<unknown>) => {
+    if (panel === next) return;
     if (window.location.hash === "#conversation") {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
     }
     void morphMainCard(() => {
-      setPanel("listen");
+      setPanel(next);
       setAccountOpen(false);
-    }, loadListening());
+    }, ready);
   };
 
   const requestOpenPack = (pack: CardPack) => {
@@ -1039,7 +1045,7 @@ export default function FlashcardApp({
               className={loaded && listenOpen ? "is-active" : ""}
               aria-current={loaded && listenOpen ? "page" : undefined}
               onPointerDown={() => void loadListening()}
-              onClick={openListening}
+              onClick={() => openPanel("listen", loadListening())}
             >
               <AppIcon name="listen" />
               <span>{locale === "es" ? "Escucha" : "Listen"}</span>
@@ -1084,6 +1090,21 @@ export default function FlashcardApp({
                     <div className="account-menu" role="menu" aria-label={m.account.yourAccount}>
                       <strong>{user?.displayName || m.account.yourAccount}</strong>
                       <span>{user ? user.email : m.sync.guest}</span>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="account-menu-toggle"
+                        onPointerDown={() => void loadStats()}
+                        onClick={() => {
+                          setAccountOpen(false);
+                          openPanel("stats", loadStats());
+                        }}
+                      >
+                        {m.account.stats}
+                        {masteredInMenu > 0
+                          ? <span>{m.account.statsMastered(masteredInMenu)}</span>
+                          : null}
+                      </button>
                       <button
                         type="button"
                         role="menuitem"
@@ -1260,6 +1281,20 @@ export default function FlashcardApp({
             hasChineseVoice={voiceOptions.length > 0}
             onUnmute={() => changeSpeechMuted(false)}
             onOpenVoiceSettings={() => setVoiceOpen(true)}
+          />
+        </Suspense>}
+        {loaded && statsOpen && <Suspense fallback={<p role="status">{locale === "es" ? "Cargando…" : "Loading…"}</p>}>
+          <Stats
+            key={ownerKey}
+            units={units}
+            packs={packs}
+            packIdByCardId={packIdByCardId}
+            openPackIds={openPackIdSet}
+            cards={cards}
+            progress={progress}
+            studyDays={studyDays}
+            locale={locale}
+            onBack={() => changeView("study")}
           />
         </Suspense>}
         <div className="study-workspace" hidden={loaded && panelOpen}>

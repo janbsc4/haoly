@@ -25,6 +25,8 @@ vi.mock("../src/lib/firebaseLoader", () => ({
     observeCloudCardPackState: () => () => undefined,
     writeCloudProgressBatch: () => Promise.resolve(),
     writeCloudFavoritesBatch: () => Promise.resolve(),
+    observeCloudStudyDays: () => () => undefined,
+    writeCloudStudyDaysBatch: () => Promise.resolve(),
     mergeCloudCardPackState: (_uid: string, local: unknown) => Promise.resolve(local),
   }),
 }));

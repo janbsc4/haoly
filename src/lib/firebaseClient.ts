@@ -26,8 +26,11 @@ import type {
   ProgressEntry,
   ProgressMap,
   PackIdByCardId,
+  StudyDay,
+  StudyDayMap,
   StudyDirection,
 } from "../types";
+import { parseStudyDays } from "./localStudyDays";
 import { firebaseApp, firebaseEmulatorsEnabled } from "./firebaseAuth";
 import {
   mergePackStatesWithGuest,
@@ -69,6 +72,10 @@ function favoritesCollection(db: Firestore, uid: string) {
 
 function favoriteDoc(db: Firestore, uid: string, entry: FavoriteEntry) {
   return doc(db, "users", uid, "favorites", entry.cardId);
+}
+
+function studyDaysCollection(db: Firestore, uid: string) {
+  return collection(db, "users", uid, "studyDays");
 }
 
 function cardPackStateDoc(db: Firestore, uid: string) {
@@ -129,6 +136,15 @@ function cardPackStateFirestoreData(state: CardPackState) {
     serverUpdatedAt: serverTimestamp(),
     resetAt: Timestamp.fromMillis(state.resetAt),
     schemaVersion: 1,
+  };
+}
+
+function studyDayFirestoreData(entry: StudyDay) {
+  return {
+    ...entry,
+    clientUpdatedAt: Timestamp.fromMillis(entry.clientUpdatedAt),
+    serverUpdatedAt: serverTimestamp(),
+    resetAt: Timestamp.fromMillis(entry.resetAt),
   };
 }
 
@@ -214,6 +230,25 @@ export function snapshotFavorites(snapshot: QuerySnapshot): FavoriteMap {
   return favorites;
 }
 
+export function snapshotStudyDays(snapshot: QuerySnapshot): StudyDayMap {
+  return parseStudyDays(
+    Object.fromEntries(
+      snapshot.docs.map((document) => {
+        const data: Record<string, unknown> = document.data();
+        return [
+          document.id,
+          {
+            ...data,
+            clientUpdatedAt: timestampMillis(data.clientUpdatedAt),
+            serverUpdatedAt: timestampMillis(data.serverUpdatedAt),
+            resetAt: timestampMillis(data.resetAt),
+          },
+        ];
+      }),
+    ),
+  );
+}
+
 export function snapshotCardPackState(
   snapshot: DocumentSnapshot,
 ): CardPackState | null {
@@ -282,6 +317,26 @@ export function observeCloudFavorites(
     (snapshot) =>
       onFavorites(
         snapshotFavorites(snapshot),
+        !snapshot.metadata.fromCache,
+        snapshot.metadata.hasPendingWrites,
+      ),
+    onError,
+  );
+}
+
+export function observeCloudStudyDays(
+  uid: string,
+  onDays: (days: StudyDayMap, serverConfirmed: boolean, pending: boolean) => void,
+  onError: (error: Error) => void,
+): Unsubscribe {
+  const db = firestore();
+  if (!db) return () => undefined;
+  return onSnapshot(
+    studyDaysCollection(db, uid),
+    { includeMetadataChanges: true },
+    (snapshot) =>
+      onDays(
+        snapshotStudyDays(snapshot),
         !snapshot.metadata.fromCache,
         snapshot.metadata.hasPendingWrites,
       ),
@@ -358,6 +413,36 @@ export async function mergeCloudCardPackState(
   return merged;
 }
 
+/**
+ * The database rules are deployed by hand, so the site can be ahead of them.
+ * Nothing can have been written to a collection they do not know yet, and
+ * starting over or deleting an account must work meanwhile.
+ */
+export async function documentsIfKnown(read: Promise<QuerySnapshot>): Promise<QuerySnapshot["docs"]> {
+  try {
+    return (await read).docs;
+  } catch (error) {
+    if ((error as { code?: unknown }).code === "permission-denied") return [];
+    throw error;
+  }
+}
+
+async function deleteStudyEntries(db: Firestore, uid: string): Promise<void> {
+  const [progress, favorites, studyDays] = await Promise.all([
+    getDocs(progressCollection(db, uid)),
+    getDocs(favoritesCollection(db, uid)),
+    documentsIfKnown(getDocs(studyDaysCollection(db, uid))),
+  ]);
+  const documents = [...progress.docs, ...favorites.docs, ...studyDays];
+  for (let index = 0; index < documents.length; index += 500) {
+    const batch = writeBatch(db);
+    for (const document of documents.slice(index, index + 500)) {
+      batch.delete(document.ref);
+    }
+    await batch.commit();
+  }
+}
+
 export async function resetCloudStudyState(
   uid: string,
   defaultPackId: string,
@@ -377,18 +462,7 @@ export async function resetCloudStudyState(
   const state = snapshotCardPackState(await getDoc(reference));
   if (!state) throw new Error("El servidor no confirmó el restablecimiento.");
 
-  const [progress, favorites] = await Promise.all([
-    getDocs(progressCollection(db, uid)),
-    getDocs(favoritesCollection(db, uid)),
-  ]);
-  const documents = [...progress.docs, ...favorites.docs];
-  for (let index = 0; index < documents.length; index += 500) {
-    const batch = writeBatch(db);
-    for (const document of documents.slice(index, index + 500)) {
-      batch.delete(document.ref);
-    }
-    await batch.commit();
-  }
+  await deleteStudyEntries(db, uid);
   await waitForPendingWrites(db);
   return state;
 }
@@ -406,18 +480,7 @@ export async function deleteCloudStudyData(uid: string): Promise<void> {
   first.delete(cardPackStateDoc(db, uid));
   await first.commit();
 
-  const [progress, favorites] = await Promise.all([
-    getDocs(progressCollection(db, uid)),
-    getDocs(favoritesCollection(db, uid)),
-  ]);
-  const documents = [...progress.docs, ...favorites.docs];
-  for (let index = 0; index < documents.length; index += 500) {
-    const batch = writeBatch(db);
-    for (const document of documents.slice(index, index + 500)) {
-      batch.delete(document.ref);
-    }
-    await batch.commit();
-  }
+  await deleteStudyEntries(db, uid);
   await waitForPendingWrites(db);
 }
 
@@ -454,5 +517,19 @@ export async function writeCloudFavoritesBatch(
     batch.set(favoriteDoc(db, uid, entry), favoriteFirestoreData(entry));
   }
   await batch.commit();
+  await waitForPendingWrites(db);
+}
+
+export async function writeCloudStudyDaysBatch(uid: string, days: StudyDayMap): Promise<void> {
+  const db = firestore();
+  if (!db) throw new Error("Firebase no está configurado.");
+  const entries = Object.entries(days);
+  for (let index = 0; index < entries.length; index += 500) {
+    const batch = writeBatch(db);
+    for (const [key, entry] of entries.slice(index, index + 500)) {
+      batch.set(doc(studyDaysCollection(db, uid), key), studyDayFirestoreData(entry));
+    }
+    await batch.commit();
+  }
   await waitForPendingWrites(db);
 }
