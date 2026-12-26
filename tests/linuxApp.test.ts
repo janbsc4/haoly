@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LINUX_DOWNLOAD_URL } from "../src/lib/linuxMessages";
 
 const folder = "linux/app";
 const sources = readdirSync(folder)
@@ -48,5 +49,19 @@ describe("the Linux app", () => {
   it("leaves its look to the desktop: no style sheets", () => {
     const styled = sources.filter(({ code }) => /setStyleSheet|\.qss\b/.test(code)).map(({ name }) => name);
     expect(styled).toEqual([]);
+  });
+
+  it("is never released as the latest, which Mac downloads and updates read", () => {
+    const workflow = readFileSync(".github/workflows/linux-release.yml", "utf8");
+    expect(workflow.match(/gh release create/g)).toHaveLength(1);
+    expect(workflow).toMatch(/gh release create (?:.*\\\n)*.*--latest=false --prerelease/);
+    expect(LINUX_DOWNLOAD_URL).not.toContain("/latest/");
+  });
+
+  it("comes with every license that it names", () => {
+    const named = [...readFileSync("linux/package/licenses.txt", "utf8").matchAll(/licenses\/([\w.*-]*[\w*])/g)].map((match) => match[1]);
+    const packed = readFileSync("linux/package/appimage.sh", "utf8");
+    expect(named.length).toBeGreaterThan(8);
+    expect(named.filter((name) => !packed.includes(name.replace("*", "")))).toEqual([]);
   });
 });

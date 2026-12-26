@@ -25,7 +25,7 @@ The app gives it pinyin instead of characters.
 
 ## Consequences
 
-- The AppImage grows from 49 to 123 MB, and the app takes about 150 MB more memory.
+- The AppImage grows from 49 to 123 MB, and the app takes about 130 MB more memory.
 - The web and the Mac app keep using the voices of the system.
 
 ## Verification

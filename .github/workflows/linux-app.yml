@@ -4,6 +4,12 @@ name: Linux app
 # tests/linuxApp.test.ts checks the app's copy on every change, without building it.
 on:
   workflow_dispatch:
+  # From linux-release.yml.
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
   push:
     branches: [main]
     paths: &paths
@@ -28,6 +34,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
+      LINUX_VERSION: ${{ inputs.version }}
       PUBLIC_CHAT_ENABLED: ${{ vars.PUBLIC_CHAT_ENABLED }}
       PUBLIC_CHAT_API_URL: ${{ vars.PUBLIC_CHAT_API_URL }}
       PUBLIC_FIREBASE_API_KEY: ${{ vars.PUBLIC_FIREBASE_API_KEY }}

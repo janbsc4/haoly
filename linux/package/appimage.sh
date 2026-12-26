@@ -38,8 +38,6 @@ if [[ ! -f build/voice/voice.onnx || package/voice.py -nt build/voice/voice.onnx
 fi
 cp -R build/voice package/licenses.txt "$app/usr/share/haoly/"
 cp -L "$ONNX_ROOT/lib/libonnxruntime.so.1" "$app/usr/lib/"
-cp "$ONNX_ROOT/LICENSE" "$app/usr/share/haoly/onnxruntime-license.txt"
-cp "$ONNX_ROOT/ThirdPartyNotices.txt" "$app/usr/share/haoly/onnxruntime-notices.txt"
 
 # MARK: Qt, for systems whose own is too old or missing
 
@@ -60,6 +58,19 @@ awk '$3 ~ /^\// { print $3 }' <<<"$needed" | sort -u \
   | grep -E '/libQt6|/libicu|/libxcb-(cursor|icccm|image|keysyms|render-util|util|xinerama|xkb)|/libxkbcommon' \
   | xargs -I{} cp -L {} "$app/usr/qt/lib/"
 find "$app/usr/qt" -name '*.so*' -exec strip --strip-unneeded {} +
+
+# MARK: The licenses that licenses.txt names
+
+licenses="$app/usr/share/haoly/licenses"
+mkdir "$licenses"
+cp -L /usr/share/common-licenses/{Apache-2.0,GPL-3,LGPL-3} "$licenses/"
+cp /usr/share/swift/LICENSE.txt "$licenses/Swift"
+cp "$ONNX_ROOT/LICENSE" "$licenses/onnxruntime"
+cp "$ONNX_ROOT/ThirdPartyNotices.txt" "$licenses/onnxruntime-notices"
+cp /usr/share/doc/libicu70/copyright "$licenses/ICU"
+for package in libxcb-{cursor0,icccm4,image0,keysyms1,render-util0,util1,xkb1} libxkbcommon0 libxkbcommon-x11-0 fonts-noto-cjk; do
+  cp "/usr/share/doc/$package/copyright" "$licenses/$package"
+done
 
 # MARK: What the desktop shows
 

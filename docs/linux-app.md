@@ -46,8 +46,15 @@ It needs Podman or Docker, and leaves `linux/build/Haoly-x86_64.AppImage`. The c
 
 `Haoly-x86_64.AppImage --tour <folder>` saves a picture of each screen in both languages, without touching the learner's data. The "Linux app" workflow does all of this and keeps the AppImage as an artifact.
 
+## Releasing
+
+Run the **Release the Linux app** workflow from `main` with a version number higher than the last. It builds and checks the app as above, and publishes the AppImage as `linux-v<version>`. Then set `LINUX_VERSION` in `src/lib/linuxMessages.ts`, which is the version that the landing page offers.
+
+Mac downloads and installed Mac apps read the repository's latest release, so a Linux one is always a pre-release, which GitHub never takes for the latest. `tests/linuxApp.test.ts` enforces it. Versions below 1.0 are called beta.
+
+`linux/package/licenses.txt` lists what the AppImage contains of others. When you add something to it, add its license there and in `linux/package/appimage.sh`.
+
 ## What the Mac app has and this one does not
 
 * Reminders, dragging cards, swiping them, and several windows.
-* Updates of the app itself. Only the cards update.
-* A release. The Mac download page and installed Mac apps read the repository's latest release, so a Linux release must not be marked latest.
+* Updates of the app itself. Only the cards update; a new version has to be downloaded.

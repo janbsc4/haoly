@@ -1,6 +1,24 @@
+Haoly for Linux contains the software and fonts of others. The folder licenses/ has their texts.
+
+Qt 6.8.3, copyright The Qt Company Ltd. and others, under the GNU Lesser General Public License
+version 3 (licenses/LGPL-3 and licenses/GPL-3). It is unchanged, and its source is at
+https://download.qt.io/archive/qt/6.8/6.8.3/. The app only links to it: it uses the system's Qt
+from 6.8 on, and otherwise the libraries in usr/qt, which you may replace with your own.
+Qt's parts by others: https://doc.qt.io/qt-6.8/licenses-used-in-qt.html
+
+ICU, copyright Unicode, Inc. and others, under the Unicode License (licenses/ICU).
+
+The libraries of XCB and libxkbcommon, under the MIT License (licenses/libxcb-*, licenses/libxkbcommon*).
+
+The Swift runtime and Foundation, copyright Apple Inc. and the Swift project authors, under the
+Apache License 2.0 with a runtime library exception (licenses/Swift).
+
+Noto Sans CJK, copyright Adobe, reduced to the characters of GB 2312 (hanzi.otf), under the SIL Open
+Font License 1.1 (licenses/fonts-noto-cjk).
+
 The Chinese voice (voice/voice.onnx) joins two models by dengcunqin, under the Apache License 2.0
-(https://www.apache.org/licenses/LICENSE-2.0), changed as linux/package/voice.py describes:
+(licenses/Apache-2.0), changed as linux/package/voice.py describes:
 https://modelscope.cn/models/dengcunqin/matcha_tts_zh_en_20251010
 
-ONNX Runtime runs it. Copyright (c) Microsoft Corporation, under the MIT License in
-onnxruntime-license.txt. https://github.com/microsoft/onnxruntime
+ONNX Runtime runs it. Copyright (c) Microsoft Corporation, under the MIT License
+(licenses/onnxruntime, and its parts by others in licenses/onnxruntime-notices). https://github.com/microsoft/onnxruntime
