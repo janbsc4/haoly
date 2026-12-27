@@ -3,7 +3,7 @@ import type { Locale } from "../types";
 // The Linux app's section on the landing page.
 
 /** The published release (.github/workflows/linux-release.yml). GitHub's "latest" one is the Mac app's. */
-export const LINUX_VERSION = "0.1.2";
+export const LINUX_VERSION = "0.1.3";
 export const LINUX_DOWNLOAD_URL = `https://github.com/janbsc4/haoly/releases/download/linux-v${LINUX_VERSION}/Haoly-x86_64.AppImage`;
 export const LINUX_SOURCE_URL = "https://github.com/janbsc4/haoly/tree/main/linux";
 
@@ -28,7 +28,7 @@ export const linuxMessages = {
         "En sus propiedades, permite que se ejecute como programa.",
         "Ábrelo con doble clic.",
       ],
-      note: "Las cartas nuevas llegan solas. Para tener una versión nueva de la app, descárgala otra vez aquí.",
+      note: "Las cartas y las versiones nuevas de la app llegan solas. Si tienes la 0.1.2 o una anterior, descárgala una última vez aquí.",
     },
   },
   en: {
@@ -51,7 +51,7 @@ export const linuxMessages = {
         "In its properties, allow it to run as a program.",
         "Double-click it.",
       ],
-      note: "New cards arrive on their own. For a new version of the app, download it here again.",
+      note: "New cards and new versions of the app arrive on their own. If you have 0.1.2 or older, download it here one last time.",
     },
   },
 } satisfies Record<Locale, unknown>;
