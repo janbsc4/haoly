@@ -124,13 +124,14 @@ private slots:
     }
 
     void aCardIsAnsweredWithTheSpaceBar() {
-        const QString first = m_core.session()["card"].toString();
+        // Not the card itself: its other direction may come next.
+        const int first = m_core.session()["presentation"].toInt();
         const auto counts = [this] { return m_core.state()["counts"]["study"].toInt(); };
         QTest::keyClick(m_window.get(), Qt::Key_Space);
         QVERIFY(m_core.session()["isRevealed"].toBool());
         QTest::keyClick(m_window.get(), Qt::Key_Space);
         QVERIFY(!m_core.session()["isRevealed"].toBool());
-        QVERIFY(m_core.session()["card"].toString() != first);
+        QVERIFY(m_core.session()["presentation"].toInt() != first);
 
         const int before = counts();
         QTest::keyClick(m_window.get(), Qt::Key_Space);
@@ -296,8 +297,10 @@ private slots:
         };
         point(QRectF(row).center());
         const QRect pointed = marked();
-        QVERIFY2(pointed.height() > row.height() / 2, "What the pointer is on is not marked");
-        QVERIFY2(pointed.height() < row.height(), "The marks of two rows touch");
+        // In the pixels of the screen, like the picture of three rows.
+        const int height = plain.height() / 3;
+        QVERIFY2(pointed.height() > height / 2, "What the pointer is on is not marked");
+        QVERIFY2(pointed.height() < height, "The marks of two rows touch");
         save(sidebar, "pointed");
         sidebar->setCurrentItem(other);
         QCOMPARE(marked(), pointed);
