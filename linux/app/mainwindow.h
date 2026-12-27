@@ -18,6 +18,8 @@ public:
     void open(const QString &screen) override;
     void signIn() override;
     bool openPack(const QString &id) override;
+    // Says that a newer version opens next time.
+    void showUpdate(const QString &version);
     // Saves a picture of every screen, to look at after a change.
     void tour(const QString &folder);
 

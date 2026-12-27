@@ -23,6 +23,8 @@ jobs:
       VERSION: ${{ inputs.version }}
       PUBLIC_FIREBASE_API_KEY: ${{ vars.PUBLIC_FIREBASE_API_KEY }}
       PUBLIC_CHAT_API_URL: ${{ vars.PUBLIC_CHAT_API_URL }}
+      MAC_UPDATE_PUBLIC_KEY: ${{ vars.MAC_UPDATE_PUBLIC_KEY }}
+      MAC_UPDATE_PRIVATE_KEY: ${{ secrets.MAC_UPDATE_PRIVATE_KEY }}
     steps:
       - name: Check the settings a release needs
         run: |
@@ -30,6 +32,9 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || { echo "::error::Not a version number: $VERSION"; exit 1; }
           for name in PUBLIC_FIREBASE_API_KEY PUBLIC_CHAT_API_URL; do
             [[ -n "${!name}" ]] || { echo "::error::$name is not set. The app would have no accounts or no Léi."; exit 1; }
+          done
+          for name in MAC_UPDATE_PUBLIC_KEY MAC_UPDATE_PRIVATE_KEY; do
+            [[ -n "${!name}" ]] || { echo "::error::$name is not set. Installed apps would refuse this version."; exit 1; }
           done
 
   build:
@@ -49,16 +54,25 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
       - name: Get the app that was checked
         uses: actions/download-artifact@v4
         with:
           name: haoly-linux
+
+      - name: Sign it for the apps already installed
+        env:
+          MAC_UPDATE_PUBLIC_KEY: ${{ vars.MAC_UPDATE_PUBLIC_KEY }}
+          MAC_UPDATE_PRIVATE_KEY: ${{ secrets.MAC_UPDATE_PRIVATE_KEY }}
+        run: node linux/package/sign.mjs Haoly-x86_64.AppImage
 
       - name: Publish the release
         run: |
           name="Haoly for Linux $VERSION"
           if [[ "$VERSION" == 0.* ]]; then name+=" beta"; fi
           # Never the latest release: Mac downloads and updates read that one.
-          gh release create "linux-v$VERSION" Haoly-x86_64.AppImage \
+          gh release create "linux-v$VERSION" Haoly-x86_64.AppImage Haoly-x86_64.AppImage.sig \
             --target "$GITHUB_SHA" --title "$name" --latest=false --prerelease \
             --notes "Download **Haoly-x86_64.AppImage**, allow it to run as a program in its properties (or \`chmod +x\`), and open it. It needs a 64-bit PC (x86-64) with glibc 2.35 or later, such as Ubuntu 22.04 or Fedora 36. More: https://haoly.app/en/#linux · https://haoly.app/es/#linux"

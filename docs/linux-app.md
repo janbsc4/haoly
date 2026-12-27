@@ -37,6 +37,12 @@ It reads pinyin, not characters: `linux/app/voice.cpp` turns the pinyin of a car
 
 `linux/package/voice.py` makes it from two published models: it joins them, halves their size and adds the slow speed that the drills use.
 
+## Updates
+
+From 0.1.3 on, a released app updates itself (ADR 0011). Five seconds after it opens, it reads `https://haoly.app/linux-app/version.json`, which the website publishes from `LINUX_VERSION`. `AppUpdate.swift` downloads a newer AppImage in pieces to a hidden file next to the one in use, and goes on from there if the app is closed. `linux/app/updater.cpp` then checks its signature, starts it once with `--version`, and puts it in the place of the old file. The app that is open stays as it is and its status bar says that the new version opens next time.
+
+Nothing happens when the app cannot write to its file, when the disk is nearly full, or in a build without `LINUX_UPDATE_KEY`, which only releases have. A version that is refused is not downloaded again; delete `refusedUpdate` from `~/.config/haoly/haoly.conf` to retry it.
+
 ## Building and checking
 
 ```sh
@@ -50,7 +56,7 @@ It needs Podman or Docker, and leaves `linux/build/Haoly-x86_64.AppImage`. The c
 
 ## Releasing
 
-Run the **Release the Linux app** workflow from `main` with a version number higher than the last. It builds and checks the app as above, and publishes the AppImage as `linux-v<version>`. Then set `LINUX_VERSION` in `src/lib/linuxMessages.ts`, which is the version that the landing page offers.
+Run the **Release the Linux app** workflow from `main` with a version number higher than the last. It builds and checks the app as above, signs the AppImage with the key of the Mac app's updates (`docs/mac-app.md`), and publishes both as `linux-v<version>`. Then set `LINUX_VERSION` in `src/lib/linuxMessages.ts`. Deploying that offers the version on the landing page and to every installed app, so try the release first.
 
 Mac downloads and installed Mac apps read the repository's latest release, so a Linux one is always a pre-release, which GitHub never takes for the latest. `tests/linuxApp.test.ts` enforces it. Versions below 1.0 are called beta.
 
@@ -59,4 +65,3 @@ Mac downloads and installed Mac apps read the repository's latest release, so a 
 ## What the Mac app has and this one does not
 
 * Reminders, dragging cards, swiping them, and several windows.
-* Updates of the app itself. Only the cards update; a new version has to be downloaded.

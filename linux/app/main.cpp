@@ -11,12 +11,14 @@
 #include <QStandardPaths>
 #include <QStyleHints>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QTranslator>
 #include <QtVersionChecks>
 
 #include "google.h"
 #include "look.h"
 #include "mainwindow.h"
+#include "updater.h"
 
 static const QString socketName = "app.haoly.Haoly";
 
@@ -73,6 +75,8 @@ int main(int argc, char *argv[]) {
     if (!core.start(share + "/content", data, locale)) return 1;
     Speech speech(isTour ? QString() : share + "/voice");
 
+    Updater updater(core, HAOLY_VERSION, HAOLY_UPDATE_KEY);
+
     QTranslator translator;
     QPointer<MainWindow> window;
     const std::function<void(const QString &)> show = [&](const QString &language) {
@@ -92,6 +96,7 @@ int main(int argc, char *argv[]) {
             show(chosen);
             QApplication::setQuitOnLastWindowClosed(true);
         }, Qt::QueuedConnection);
+        if (!updater.installed().isEmpty()) window->showUpdate(updater.installed());
         window->show();
     };
     show(locale);
@@ -106,6 +111,12 @@ int main(int argc, char *argv[]) {
         }
         return 0;
     }
+
+    QObject::connect(&updater, &Updater::done, &app, [&] {
+        if (window) window->showUpdate(updater.installed());
+    });
+    // Once the launch is over.
+    QTimer::singleShot(5000, &updater, &Updater::start);
 
     QLocalServer server;
     server.setSocketOptions(QLocalServer::UserAccessOption);

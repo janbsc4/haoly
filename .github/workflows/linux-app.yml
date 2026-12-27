@@ -35,6 +35,8 @@ jobs:
     timeout-minutes: 30
     env:
       LINUX_VERSION: ${{ inputs.version }}
+      # Only releases update themselves.
+      LINUX_UPDATE_KEY: ${{ inputs.version && vars.MAC_UPDATE_PUBLIC_KEY }}
       PUBLIC_CHAT_ENABLED: ${{ vars.PUBLIC_CHAT_ENABLED }}
       PUBLIC_CHAT_API_URL: ${{ vars.PUBLIC_CHAT_API_URL }}
       PUBLIC_FIREBASE_API_KEY: ${{ vars.PUBLIC_FIREBASE_API_KEY }}

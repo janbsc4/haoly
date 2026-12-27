@@ -1,8 +1,10 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { generateKeyPairSync, verify } from "node:crypto";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LINUX_DOWNLOAD_URL } from "../src/lib/linuxMessages";
+import { LINUX_DOWNLOAD_URL, LINUX_VERSION } from "../src/lib/linuxMessages";
+import { GET as publishedVersion } from "../src/pages/linux-app/version.json";
 
 const folder = "linux/app";
 const sources = readdirSync(folder)
@@ -56,6 +58,43 @@ describe("the Linux app", () => {
     expect(workflow.match(/gh release create/g)).toHaveLength(1);
     expect(workflow).toMatch(/gh release create (?:.*\\\n)*.*--latest=false --prerelease/);
     expect(LINUX_DOWNLOAD_URL).not.toContain("/latest/");
+  });
+
+  it("reads its updates from where the website publishes the version it offers", async () => {
+    expect(readFileSync("linux/Sources/HaolyBridge/AppUpdate.swift", "utf8")).toContain('"https://haoly.app/linux-app/version.json"');
+    expect(await publishedVersion().json()).toEqual({ version: LINUX_VERSION, url: LINUX_DOWNLOAD_URL });
+  });
+
+  it("is released with the signature that installed apps ask for", () => {
+    const workflow = readFileSync(".github/workflows/linux-release.yml", "utf8");
+    const file = LINUX_DOWNLOAD_URL.split("/").at(-1)!;
+    expect(workflow).toContain(`run: node linux/package/sign.mjs ${file}\n`);
+    expect(workflow).toMatch(new RegExp(`gh release create .* ${file} ${file}\\.sig `));
+  });
+
+  it("is only signed with the key that installed apps know", () => {
+    const directory = mkdtempSync(join(tmpdir(), "haoly-sign-"));
+    try {
+      const file = join(directory, "app");
+      writeFileSync(file, "app");
+      const raw = (key: { x?: string; d?: string }, part: "x" | "d") => Buffer.from(key[part]!, "base64url").toString("base64");
+      const [own, other] = [generateKeyPairSync("ed25519"), generateKeyPairSync("ed25519")];
+      const sign = (publicKey: typeof own.publicKey) =>
+        spawnSync("node", ["linux/package/sign.mjs", file], {
+          env: {
+            ...process.env,
+            MAC_UPDATE_PRIVATE_KEY: raw(own.privateKey.export({ format: "jwk" }), "d"),
+            MAC_UPDATE_PUBLIC_KEY: raw(publicKey.export({ format: "jwk" }), "x"),
+          },
+        }).status;
+      expect(sign(other.publicKey)).toBe(1);
+      expect(readdirSync(directory)).toEqual(["app"]);
+      expect(sign(own.publicKey)).toBe(0);
+      const signature = Buffer.from(readFileSync(`${file}.sig`, "utf8"), "base64");
+      expect(verify(null, Buffer.from("app"), own.publicKey, signature)).toBe(true);
+    } finally {
+      rmSync(directory, { recursive: true });
+    }
   });
 
   it("comes with every license that it names", () => {

@@ -12,6 +12,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -25,6 +26,7 @@
 #include "google.h"
 #include "look.h"
 #include "mainwindow.h"
+#include "updater.h"
 #include "voice.h"
 
 // The real window with the real core and cards, used from the keyboard and the mouse.
@@ -416,6 +418,65 @@ private slots:
         QVERIFY2(slow > normal * 1.4 && slow < normal * 1.8, qPrintable(QString::number(slow / normal)));
         // ONNX Runtime leaves an ID there for its reports to Microsoft.
         QCOMPARE(QDir(qEnvironmentVariable("XDG_CACHE_HOME")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
+    }
+
+    // Signed with a key made for this test. It refuses to start with what our own AppImage sets.
+    void onlyASignedNewerVersionThatStartsReplacesTheApp() {
+        const QByteArray key = "eBQfz5WWVMPOiB0/v+XPGLcBavl7hfvod1OotsjS/I8=";
+        const QByteArray signature = "4OZIagCchL6SHC/zclGICXRoDu/7K6qVB0OpclPHvWTj3zfIciJGgkabR4s3LILqe4wP2RkfQmU0zmIkLmXxAw==";
+        const QByteArray newer = "#!/bin/sh\n[ -z \"$LD_LIBRARY_PATH$APPDIR\" ] && echo \"Haoly 9.9, Qt 6.8.3\"\n";
+        const auto restore = qScopeGuard([path = qgetenv("LD_LIBRARY_PATH")] {
+            qunsetenv("APPDIR");
+            path.isEmpty() ? qunsetenv("LD_LIBRARY_PATH") : qputenv("LD_LIBRARY_PATH", path);
+        });
+        qputenv("APPDIR", "/tmp/.mount_haoly");
+        qputenv("LD_LIBRARY_PATH", "/tmp/.mount_haoly/usr/qt/lib");
+        QTemporaryDir folder;
+        const QString own = folder.filePath("haoly.AppImage"), file = folder.filePath(".new");
+        const auto write = [](const QString &path, const QByteArray &content) {
+            QFile written(path);
+            return written.open(QFile::WriteOnly) && written.write(content) == content.size();
+        };
+        const auto read = [](const QString &path) {
+            QFile saved(path);
+            return saved.open(QFile::ReadOnly) ? saved.readAll() : QByteArray();
+        };
+        QVERIFY(write(own, "old") && write(file, newer + "#"));
+        QVERIFY(!Updater::install(file, signature, "9.9", key, own));
+        QVERIFY(write(file, newer));
+        QVERIFY(!Updater::install(file, "", "9.9", key, own));
+        QVERIFY(!Updater::install(file, signature, "9.9", "", own));
+        // An older release than was promised.
+        QVERIFY(!Updater::install(file, signature, "9.10", key, own));
+        QCOMPARE(read(own), QByteArray("old"));
+
+        QVERIFY(Updater::install(file, signature, "9.9", key, own));
+        QCOMPARE(read(own), newer);
+        QVERIFY(QFileInfo(own).isExecutable() && !QFile::exists(file));
+    }
+
+    void onlyItsOwnAppImageIsReplaced() {
+        const auto restore = qScopeGuard([] { qunsetenv("APPDIR"); qunsetenv("APPIMAGE"); });
+        QVERIFY(Updater::ownFile().isEmpty());
+        QTemporaryDir folder;
+        const QString path = QFileInfo(folder.path()).canonicalFilePath() + "/some.AppImage";
+        QFile file(path);
+        QVERIFY(file.open(QFile::WriteOnly));
+        qputenv("APPIMAGE", path.toUtf8());
+        // Opened from another app's AppImage.
+        qputenv("APPDIR", folder.path().toUtf8());
+        QVERIFY(Updater::ownFile().isEmpty());
+        qputenv("APPDIR", QCoreApplication::applicationDirPath().toUtf8());
+        QCOMPARE(Updater::ownFile(), path);
+        // Moved or deleted since.
+        QVERIFY(file.remove());
+        QVERIFY(Updater::ownFile().isEmpty());
+    }
+
+    void theStatusBarSaysThatAnUpdateIsReady() {
+        m_window->showUpdate("9.9");
+        QVERIFY(written<QLabel>(m_window->statusBar()).contains("Haoly 9.9 opens next time"));
+        save(m_window.get(), "update");
     }
 
     void googleOnlyGetsToAnswerWhatWasAsked() {

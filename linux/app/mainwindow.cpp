@@ -13,6 +13,7 @@
 #include <QSettings>
 #include <QSplitter>
 #include <QStackedWidget>
+#include <QLabel>
 #include <QStatusBar>
 #include <QTextBrowser>
 #include <QToolBar>
@@ -320,6 +321,13 @@ void MainWindow::refresh() {
     } else {
         statusBar()->showMessage(m_core.text("account.sync.guest"));
     }
+}
+
+void MainWindow::showUpdate(const QString &version) {
+    // Apart from what refresh() writes there.
+    statusBar()->addPermanentWidget(new QLabel(
+        m_core.both("La próxima vez se abrirá Haoly %1", "Haoly %1 opens next time").arg(version)
+    ));
 }
 
 void MainWindow::changeEvent(QEvent *event) {

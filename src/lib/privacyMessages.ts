@@ -62,6 +62,12 @@ const en: PrivacyMessages = {
       ],
     },
     {
+      heading: "The Linux app",
+      paragraphs: [
+        "The same applies to the app and your PC: a guest's progress and all conversations stay in the app's own folder, and your sign-in is kept in your desktop's keyring or, without one, in a file only you can read. The app looks for new cards and new versions on haoly.app and downloads the versions from GitHub, which see your IP address when it does.",
+      ],
+    },
+    {
       heading: "Deleting your account",
       paragraphs: ["Open the account menu, choose Account settings, then Delete account. Haoly will:"],
       items: [
@@ -130,6 +136,12 @@ const es: PrivacyMessages = {
       heading: "La app para Mac",
       paragraphs: [
         "Lo que esta página dice de tu navegador vale para la app y tu Mac: el progreso de un invitado y todas las conversaciones se quedan en la carpeta de la app, y tu inicio de sesión se guarda en un archivo que solo tu Mac puede leer. Sus recordatorios se programan en tu Mac y nunca pasan por nuestros servidores. La app busca tarjetas nuevas en haoly.app y versiones nuevas en GitHub, que ven tu dirección IP al hacerlo.",
+      ],
+    },
+    {
+      heading: "La app para Linux",
+      paragraphs: [
+        "Lo mismo vale para la app y tu PC: el progreso de un invitado y todas las conversaciones se quedan en la carpeta de la app, y tu inicio de sesión se guarda en el llavero de tu escritorio o, si no hay, en un archivo que solo tú puedes leer. La app busca tarjetas y versiones nuevas en haoly.app y descarga las versiones de GitHub, que ven tu dirección IP al hacerlo.",
       ],
     },
     {

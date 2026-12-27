@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 version="${LINUX_VERSION:-0.1}"
 
 cmake -S app -B build/app -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_ROOT" \
-  -DHAOLY_VERSION="$version" >/dev/null
+  -DHAOLY_VERSION="$version" -DHAOLY_UPDATE_KEY="${LINUX_UPDATE_KEY:-}" >/dev/null
 ninja -C build/app
 
 app=build/AppDir

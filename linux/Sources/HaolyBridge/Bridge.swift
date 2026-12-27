@@ -84,6 +84,7 @@ final class Bridge {
         var email, password, new, message: String?
         var code, verifier, redirect, guest: String?
         var discarding: Bool?
+        var version, refused, folder: String?
 
         fileprivate func value<Value: RawRepresentable>(_ text: String?) throws -> Value where Value.RawValue == String {
             guard let text, let value = Value(rawValue: text) else { throw Failure.badArguments(text ?? "nothing") }
@@ -172,6 +173,8 @@ final class Bridge {
         var problem, failure: String?
         /// How to read aloud what Léi has just said.
         var pinyin: String?
+        /// The newer version that was downloaded, if there is one.
+        var update: AppUpdate.Download?
 
         init(done: Bool = true) { self.done = done }
 
@@ -208,9 +211,16 @@ final class Bridge {
         case "startOver": try await account.startOver()
         case "deleteAccount": try await account.deleteAccount()
         case "chat.start": return Reply(await chat.start())
-        case "chat.send": 
+        case "chat.send":
             chat.draft = try arguments.text(\.message)
             return Reply(await chat.sendDraft())
+        case "update":
+            var reply = Reply()
+            reply.update = try await AppUpdate().download(
+                newerThan: arguments.text(\.version), refused: arguments.refused,
+                to: URL(filePath: arguments.text(\.folder))
+            )
+            return reply
         default: throw Failure.unknownCommand(command)
         }
         return Reply()
