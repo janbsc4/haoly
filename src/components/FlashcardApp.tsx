@@ -617,7 +617,9 @@ export default function FlashcardApp({
       element,
       key: `${session.index}:${card.unit.key}:${revealed}`,
       revealed,
-      labels: { right: primaryLabel, left: card.offersMissed ? m.decisions.missed : undefined },
+      labels: revealed
+        ? { right: primaryLabel, left: card.offersMissed ? m.decisions.missed : undefined }
+        : { right: m.session.reveal, left: m.session.reveal },
     };
   });
 

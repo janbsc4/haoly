@@ -2391,7 +2391,7 @@ html:has(dialog[open]) {
 }
 
 /* Swiping (src/lib/cardSwipeGestures.ts). The mark says what letting go of the card
-   answers; the leaving copy flies off over the page while the next card shows. */
+   does; the leaving copy flies off over the page while the next card shows. */
 .swipe-mark {
   position: absolute;
   left: 50%;
@@ -2401,24 +2401,25 @@ html:has(dialog[open]) {
   border-radius: 999px;
   translate: -50%;
   background: var(--surface);
-  color: var(--ink);
+  color: var(--primary);
   font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.4;
   white-space: nowrap;
   pointer-events: none;
 }
-.swipe-mark.is-right {
-  color: var(--primary);
-}
 .swipe-mark.is-armed {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--surface);
+}
+.swipe-mark.is-missed {
+  color: var(--ink);
+}
+.swipe-mark.is-missed.is-armed {
   border-color: var(--ink);
   background: var(--ink);
   color: var(--surface);
-}
-.swipe-mark.is-right.is-armed {
-  border-color: var(--primary);
-  background: var(--primary);
 }
 .study-card.is-leaving {
   position: fixed;
