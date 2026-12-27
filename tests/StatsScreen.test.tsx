@@ -139,6 +139,17 @@ describe("stats screen", () => {
     expect(screen.getByRole("region", { name: "Cards you answered" })).toHaveTextContent("1 answer this week.");
   });
 
+  it("opens from the icon in the study toolbar and returns to the cards", async () => {
+    const user = userEvent.setup();
+    render(<FlashcardApp cards={cards} packs={packs} packIdByCardId={{ FC001: "CP001", FC002: "CP001", FC003: "CP002" }} initialLocale="en" />);
+    await screen.findByRole("button", { name: /Show answer/ });
+    await user.click(screen.getByRole("button", { name: "Your progress" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Your progress" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Your progress" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back to Study" }));
+    expect(await screen.findByRole("button", { name: /Show answer/ })).toBeVisible();
+  });
+
   it("invites a new learner to study", async () => {
     const user = await openStats();
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();

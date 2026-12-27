@@ -117,7 +117,7 @@ describe("FlashcardApp", () => {
 
     const controls = page.querySelector(".study-controls");
     expect(controls).toHaveAttribute("inert");
-    for (const name of ["Packs", "Buscar", "Filtros"]) {
+    for (const name of ["Packs", "Buscar", "Filtros", "Tu progreso"]) {
       expect(within(controls as HTMLElement).getByRole("button", { name: new RegExp(name) })).toBeInTheDocument();
     }
     expect(view.getByText("Preparando tus cartas…")).toBeInTheDocument();
@@ -211,7 +211,8 @@ describe("FlashcardApp", () => {
 
     expect(trigger).toHaveFocus();
     expect(trigger).toHaveAttribute("aria-expanded", "false");
-    expect(trigger).toHaveTextContent("Buscar · 1");
+    expect(trigger).toHaveAccessibleName("Buscar · 1");
+    expect(trigger).toHaveClass("is-active");
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "2");
     expect(container.querySelector(".card-answer")).not.toBeInTheDocument();
@@ -220,7 +221,7 @@ describe("FlashcardApp", () => {
     expect(search).toHaveValue("adiós");
     expect(search).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "Borrar búsqueda" }));
-    expect(trigger).toHaveTextContent(/^Buscar$/);
+    expect(trigger).toHaveAccessibleName("Buscar");
     expect(search).toHaveFocus();
   });
 
@@ -887,7 +888,8 @@ describe("FlashcardApp", () => {
 
     expect(screen.queryByRole("dialog", { name: "Filtrar cartas" })).not.toBeInTheDocument();
     expect(await screen.findByText("Concepto · Español")).toBeInTheDocument();
-    expect(filterButton).toHaveTextContent("Filtros · 1");
+    expect(filterButton).toHaveAccessibleName("Filtros · 1");
+    expect(filterButton).toHaveTextContent(/^1$/);
     await waitFor(() => expect(filterButton).toHaveFocus());
   });
 
@@ -904,7 +906,7 @@ describe("FlashcardApp", () => {
     expect(filterButton).toHaveFocus();
   });
 
-  it("keeps Packs left of grouped Search and Filters below the heading, and Skip on the card", async () => {
+  it("keeps Packs left of the grouped Search, Filters and progress icons below the heading, and Skip on the card", async () => {
     const user = userEvent.setup();
     const { container } = renderApp([card, secondCard]);
     await screen.findByRole("button", { name: /Mostrar respuesta/ });
@@ -915,12 +917,15 @@ describe("FlashcardApp", () => {
     expect(within(heading as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
     const toolbar = container.querySelector<HTMLElement>(".study-toolbar")!;
     expect(within(toolbar).getAllByRole("button").map((button) => button.textContent)).toEqual([
-      "Packs", "Buscar", "Filtros",
+      "Packs", "", "", "",
     ]);
     const actions = container.querySelector<HTMLElement>(".study-toolbar-actions")!;
-    expect(within(actions).getAllByRole("button").map((button) => button.textContent)).toEqual([
-      "Buscar", "Filtros",
-    ]);
+    for (const [index, name] of ["Buscar", "Filtros", "Tu progreso"].entries()) {
+      const button = within(actions).getAllByRole("button")[index];
+      expect(button).toHaveAccessibleName(name);
+      // The icon has no visible text, so a mouse gets its name as a tooltip.
+      expect(button).toHaveAttribute("title", name);
+    }
     const skip = within(studyCard as HTMLElement).getByRole("button", { name: /Saltar/ });
     expect(within(decisions as HTMLElement).queryByRole("button", { name: /Saltar/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Mostrar respuesta/ }));
@@ -974,8 +979,7 @@ describe("FlashcardApp", () => {
 
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(prompt);
     expect(screen.getByRole("region", { name: "Respuesta" })).toBeInTheDocument();
-    expect(filterButton).toHaveTextContent("Filtros");
-    expect(filterButton).not.toHaveTextContent("· 1");
+    expect(filterButton).toHaveAccessibleName("Filtros");
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "4");
 
     await user.click(filterButton);
