@@ -19,6 +19,10 @@ struct Voice::Model {
 };
 
 Voice::Voice(const QString &folder) : m_folder(folder) {
+    // ONNX Runtime reports to Microsoft otherwise, with an ID of this computer that it keeps in ~/.cache.
+    // Its own function to turn that off comes too late for the first report. Set here and not when the
+    // model opens, which happens on a thread of its own.
+    qputenv("ORT_DISABLE_TELEMETRY", "1");
     QFile file(folder + "/tokens.txt");
     if (!file.open(QFile::ReadOnly)) return;
     for (const QString &line : QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts)) {

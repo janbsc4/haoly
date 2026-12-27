@@ -31,6 +31,8 @@ Settings are in `~/.config/haoly/`, progress in `~/.local/share/haoly/`.
 
 Linux desktops only bring eSpeak, whose Mandarin is robotic and gets tones wrong, so the app has a neural voice of its own (ADR 0009). It needs no connection and takes about 50 ms for a word.
 
+ONNX Runtime, which runs it, reports its use to Microsoft unless told not to. `voice.cpp` turns that off before it starts, and a window test fails when it leaves its device ID behind.
+
 It reads pinyin, not characters: `linux/app/voice.cpp` turns the pinyin of a card or of Léi's reply into syllables with tones, so the reading heard is always the one shown. Third tones in a row change as they do in speech. 谁 is always said *shuí*, and Latin names are only approximated, because the voice has no better.
 
 `linux/package/voice.py` makes it from two published models: it joins them, halves their size and adds the slow speed that the drills use.

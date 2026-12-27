@@ -1,6 +1,7 @@
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QDialog>
+#include <QDir>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
@@ -28,7 +29,7 @@
 class WindowTests : public QObject {
     Q_OBJECT
 
-    QTemporaryDir m_folder;
+    QTemporaryDir m_folder, m_cache;
     Core m_core;
     std::unique_ptr<Speech> m_speech;
     std::unique_ptr<MainWindow> m_window;
@@ -76,6 +77,7 @@ private slots:
 
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
+        QVERIFY(m_cache.isValid() && qputenv("XDG_CACHE_HOME", m_cache.path().toUtf8()));
         QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, m_folder.path());
         QCoreApplication::setOrganizationName("haoly");
         // A conversation from an earlier day, which the app started with a message that it hides.
@@ -326,7 +328,7 @@ private slots:
         QVERIFY2(compared > 1200, qPrintable(QString::number(compared)));
     }
 
-    void theVoiceSpeaks() {
+    void theVoiceSpeaksAndReportsToNobody() {
         Voice voice(HAOLY_VOICE);
         const auto seconds = [&voice](float slowness) {
             const std::vector<float> samples = voice.say({"ni2", "hao3", "."}, slowness);
@@ -338,6 +340,8 @@ private slots:
         const double normal = seconds(1), slow = seconds(1.6f);
         QVERIFY2(normal > 0.4 && normal < 1.5, qPrintable(QString::number(normal)));
         QVERIFY2(slow > normal * 1.4 && slow < normal * 1.8, qPrintable(QString::number(slow / normal)));
+        // ONNX Runtime leaves an ID there for its reports to Microsoft.
+        QCOMPARE(QDir(qEnvironmentVariable("XDG_CACHE_HOME")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList());
     }
 
     void googleOnlyGetsToAnswerWhatWasAsked() {
