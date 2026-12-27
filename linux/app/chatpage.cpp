@@ -29,7 +29,7 @@ ChatPage::ChatPage(Core &core, Speech &speech, Navigator &navigator)
     header->addLayout(names, 1);
     m_remaining->setWordWrap(false);
     header->addWidget(m_remaining);
-    m_menu->setIcon(Look::icon("application-menu", "open-menu-symbolic"));
+    m_menu->setIcon(Look::icon("overflow-menu", "view-more-symbolic"));
     m_menu->setPopupMode(QToolButton::InstantPopup);
     m_menu->setAutoRaise(true);
     // Shown only where the desktop has no icon for it.

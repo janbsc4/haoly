@@ -6,17 +6,18 @@
 #include <QComboBox>
 #include <QDir>
 #include <QHeaderView>
+#include <QLabel>
 #include <QLineEdit>
-#include <QMenuBar>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
 #include <QSplitter>
 #include <QStackedWidget>
-#include <QLabel>
 #include <QStatusBar>
 #include <QTextBrowser>
 #include <QToolBar>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -80,7 +81,6 @@ MainWindow::MainWindow(Core &core, Speech &speech)
 
     makeActions();
     makeToolBar();
-    makeMenus();
 
     connect(m_study, &StudyPage::revealed, m_reveal, &QAction::trigger);
     connect(m_study, &StudyPage::skipped, m_skip, &QAction::trigger);
@@ -91,7 +91,6 @@ MainWindow::MainWindow(Core &core, Speech &speech)
     resize(1080, 760);
     const QSettings settings;
     restoreGeometry(settings.value("geometry").toByteArray());
-    restoreState(settings.value("window").toByteArray());
     // Back to the last study view, unless it has nothing to show.
     const QString last = settings.value("view", "study").toString();
     open(core.state()["counts"][last].toInt() > 0 ? last : "study");
@@ -159,39 +158,62 @@ void MainWindow::makeActions() {
     }
 }
 
-void MainWindow::makeMenus() {
+void MainWindow::makeMenu(QToolBar *bar) {
     const auto text = [this](const char *es, const char *en) { return m_core.both(es, en); };
-    QMenu *file = menuBar()->addMenu(text("&Archivo", "&File"));
-    QAction *settings = file->addAction(Look::icon("configure", "preferences-system"), text("Preferencias…", "Settings…"),
-                                        this, &MainWindow::showSettings);
-    settings->setShortcuts(QKeySequence::Preferences);
-    settings->setMenuRole(QAction::PreferencesRole);
-    file->addSeparator();
-    file->addAction(Look::icon("application-exit"), text("Salir", "Quit"), QKeySequence(Qt::CTRL | Qt::Key_Q), this, &QWidget::close);
+    auto *button = new QToolButton;
+    button->setIcon(Look::icon("application-menu", "open-menu-symbolic"));
+    button->setText(text("Menú", "Menu"));
+    button->setToolTip(button->text() + " (F10)");
+    button->setPopupMode(QToolButton::InstantPopup);
+    button->setFocusPolicy(Qt::TabFocus);
+    auto *menu = new QMenu(button);
+    button->setMenu(menu);
+    bar->addWidget(button);
+    auto *open = new QAction(this);
+    open->setShortcut(Qt::Key_F10);
+    connect(open, &QAction::triggered, button, &QToolButton::showMenu);
+    addAction(open);
 
-    menuBar()->addMenu(text("&Editar", "&Edit"))->addActions({m_undo, m_redo, m_copy, m_find});
+    QMenu *edit = menu->addMenu(text("&Editar", "&Edit"));
+    edit->addActions({m_undo, m_redo, m_copy, m_find});
 
-    QMenu *card = menuBar()->addMenu(text("&Tarjeta", "&Card"));
+    QMenu *card = menu->addMenu(text("&Tarjeta", "&Card"));
     card->addActions({m_reveal, m_primary, m_missed, m_secondary, m_skip});
     card->addSeparator();
     card->addActions({m_speak, m_favorite, m_ask});
     card->addSeparator();
     card->addAction(m_restart);
 
-    QMenu *view = menuBar()->addMenu(text("&Ver", "&View"));
+    QMenu *view = menu->addMenu(text("&Ver", "&View"));
     view->addActions(m_go);
     view->addSeparator();
     view->addActions({m_pinyin, m_mute});
 
-    QMenu *help = menuBar()->addMenu(text("A&yuda", "&Help"));
-    help->addAction(Look::icon("help-contents"), m_core.text("help.title"), QKeySequence::HelpContents, this, &MainWindow::showHelp);
-    help->addAction(QApplication::windowIcon(), text("Acerca de Haoly", "About Haoly"), this, &MainWindow::showAbout);
+    menu->addSeparator();
+    QAction *settings = menu->addAction(Look::icon("configure", "preferences-system"), text("&Preferencias…", "&Settings…"),
+                                        this, &MainWindow::showSettings);
+    settings->setShortcuts(QKeySequence::Preferences);
+    settings->setMenuRole(QAction::PreferencesRole);
+    menu->addAction(Look::icon("help-contents"), m_core.text("help.title"), QKeySequence::HelpContents, this, &MainWindow::showHelp);
+    menu->addAction(QApplication::windowIcon(), text("&Acerca de Haoly", "&About Haoly"), this, &MainWindow::showAbout);
+    menu->addSeparator();
+    menu->addAction(Look::icon("application-exit"), text("&Salir", "&Quit"), QKeySequence(Qt::CTRL | Qt::Key_Q), this, &QWidget::close);
+
+    // Shortcuts only work from a menu bar or from the window itself.
+    for (const QMenu *each : {menu, edit, card, view}) {
+        for (QAction *action : each->actions()) {
+            if (!action->shortcut().isEmpty()) addAction(action);
+        }
+    }
 }
 
 void MainWindow::makeToolBar() {
     QToolBar *bar = addToolBar(m_core.both("Barra de herramientas", "Toolbar"));
-    bar->setObjectName("main");
     bar->setMovable(false);
+    // A right click would offer to hide it, and the only menu with it.
+    setContextMenuPolicy(Qt::PreventContextMenu);
+    // First, because a narrow window leaves out the last ones.
+    makeMenu(bar);
     bar->addActions({m_undo, m_speak, m_favorite, m_mute});
     auto *space = new QWidget;
     space->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
@@ -341,7 +363,6 @@ void MainWindow::changeEvent(QEvent *event) {
 void MainWindow::closeEvent(QCloseEvent *event) {
     QSettings settings;
     settings.setValue("geometry", saveGeometry());
-    settings.setValue("window", saveState());
     settings.setValue("view", m_core.session()["view"].toString());
     m_core.ask("quit");
     event->accept();

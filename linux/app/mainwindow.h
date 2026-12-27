@@ -7,6 +7,7 @@
 
 class QComboBox;
 class QStackedWidget;
+class QToolBar;
 class QTreeWidget;
 
 class MainWindow : public QMainWindow, public Navigator {
@@ -33,8 +34,8 @@ protected:
 
 private:
     void makeActions();
-    void makeMenus();
     void makeToolBar();
+    void makeMenu(QToolBar *bar);
     void refresh();
     void applyFilter();
     void choose(const QString &choice);

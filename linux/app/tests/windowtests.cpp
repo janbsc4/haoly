@@ -7,6 +7,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSettings>
@@ -334,6 +335,53 @@ private slots:
         QApplication::setPalette(before);
         QVERIFY2(quietInTheDark > 150 && wrongInTheDark > 150, "The text is as dark as what is behind it");
         QCOMPARE(mark, expected);
+    }
+
+    void theMenuIsBehindAButtonThatIsAlwaysThere() {
+        // From when there was a menu bar and the toolbar could be hidden.
+        QSettings().setValue("window", QByteArray::fromHex("000000ff00000000fd00000000"));
+        for (const char *locale : {"es", "en"}) {
+            m_core.setLocale(locale);
+            m_window = std::make_unique<MainWindow>(m_core, *m_speech);
+            m_window->setAttribute(Qt::WA_DeleteOnClose, false);
+            m_window->resize(m_window->minimumSize());
+            m_window->show();
+            QVERIFY(QTest::qWaitForWindowActive(m_window.get()));
+            // Some styles add an empty one, which takes no space.
+            QVERIFY(!m_window->menuWidget() || m_window->menuWidget()->height() == 0);
+            QToolButton *button = nullptr;
+            for (auto *each : m_window->findChildren<QToolButton *>()) {
+                if (each->text() == m_core.both("Menú", "Menu")) button = each;
+            }
+            QVERIFY(button && button->isVisible());
+            save(m_window.get(), "narrow");
+
+            QMenu *shown = nullptr;
+            QTimer::singleShot(50, this, [&] {
+                shown = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+                if (!shown) return;
+                save(shown, "menu");
+                shown->close();
+            });
+            QTest::keyClick(m_window.get(), Qt::Key_F10);
+            QTRY_COMPARE(shown, button->menu());
+        }
+    }
+
+    void everyShortcutInTheMenuWorksWhileItIsClosed() {
+        int checked = 0;
+        for (const QMenu *menu : m_window->findChildren<QMenu *>()) {
+            for (const QAction *action : menu->actions()) {
+                if (action->shortcut().isEmpty()) continue;
+                ++checked;
+                QVERIFY2(m_window->actions().contains(action), qPrintable(action->text()));
+            }
+        }
+        QVERIFY2(checked > 20, qPrintable(QString::number(checked)));
+        QTest::keyClick(m_window.get(), Qt::Key_4, Qt::ControlModifier);
+        QVERIFY(m_window->findChild<PacksPage *>()->isVisible());
+        QTest::keyClick(m_window.get(), Qt::Key_1, Qt::ControlModifier);
+        QVERIFY(m_window->findChild<StudyPage *>()->isVisible());
     }
 
     void theLanguageIsChosenInTheSettings() {
