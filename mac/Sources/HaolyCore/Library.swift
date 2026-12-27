@@ -223,7 +223,6 @@ public struct Strings: Decodable, Sendable {
         public let gained, gainedAbout: PluralLabel
         let gainedAllRestTemplate, gainedRestTemplate, gainedInRangeTemplate: String
         public let mastered, stillLearning, curveAria: String
-        let estimatedTemplate: String
         public let answeredTitle, answeredEmpty, thisWeek: String
         public let answered: PluralLabel
         let weekToTemplate, rememberedUpTemplate, rememberedTemplate: String
@@ -239,7 +238,6 @@ public struct Strings: Decodable, Sendable {
         public func gainedAllRest(_ range: HaolyCore.Stats.Range) -> String { fill(gainedAllRestTemplate, range) }
         public func gainedRest(_ range: HaolyCore.Stats.Range) -> String { fill(gainedRestTemplate, range) }
         public func gainedInRange(_ range: HaolyCore.Stats.Range) -> String { fill(gainedInRangeTemplate, range) }
-        public func estimated(before day: String) -> String { estimatedTemplate.replacing("{day}", with: day) }
         public func week(to day: String) -> String { weekToTemplate.replacing("{day}", with: day) }
         public func remembered(_ share: Int) -> String { rememberedTemplate.replacing("{share}", with: String(share)) }
         public func rememberedUp(from: Int, to: Int) -> String {

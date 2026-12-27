@@ -106,7 +106,6 @@ export default function Stats({
               </p>
             </div>
             <CurveChart key={range} curve={curve} t={t} day={day} locale={locale} />
-            {estimatedBefore ? <p className="stats-note">{t.estimated(day(estimatedBefore))}</p> : null}
           </section>
 
           <div className="stats-pair">

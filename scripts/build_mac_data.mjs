@@ -259,7 +259,8 @@ function statsStrings(m, t) {
     mastered: t.mastered,
     stillLearning: t.stillLearning,
     curveAria: t.curveAria,
-    estimatedTemplate: t.estimated("{day}"),
+    // No longer shown. Mac 0.1.3 and Linux up to 0.1.4 refuse all new content without it.
+    estimatedTemplate: "",
     answeredTitle: t.answeredTitle,
     answered: counted(t.answered),
     answeredEmpty: t.answeredEmpty,

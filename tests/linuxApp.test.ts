@@ -37,6 +37,12 @@ function namedPaths(code: string, sections: string[]) {
 }
 
 describe("the Linux app", () => {
+  it("still exports copy that installed apps need before they accept new content", { timeout: 30_000 }, () => {
+    const strings = exportedCopy();
+    // Mac 0.1.3 and Linux up to 0.1.4 show it; empty, it takes the sentence off their progress screen too.
+    expect([strings.es, strings.en].map((copy) => find(copy, "stats.estimatedTemplate"))).toEqual(["", ""]);
+  });
+
   it("only names copy that the web app exports, in both languages", { timeout: 30_000 }, () => {
     const strings = exportedCopy();
     const named = sources.flatMap(({ name, code }) =>
