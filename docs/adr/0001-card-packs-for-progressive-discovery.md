@@ -25,7 +25,7 @@ Users must remain free to choose any pack. The application may recommend a pack,
 - New users start with only the first pack open.
 - Users may open any unopened pack from an always-available Packs panel.
 - Open packs form an unordered set and cannot be closed individually.
-- Guest and account open-pack sets merge by union on sign-in.
+- Guest and account open-pack sets merge by union on sign-in, unless the learner keeps only the account's (ADR 0010).
 - Pack membership gates only unseen units in Descubrir. Existing learning, mastered, and favorite state remains available when membership changes.
 - New or reassigned unseen units automatically become available to users who already have the destination pack open.
 

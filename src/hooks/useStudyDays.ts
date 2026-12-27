@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Flashcard, ProgressMap, RecallOutcome, StudyDay, StudyDayMap } from "../types";
 import type { ProgressSyncFirebaseClient } from "../lib/firebaseLoader";
+import { guestDiscardedAt } from "../lib/guestStudy";
 import { localStudyDays, renewStudyDaysSource, studyDaysSource } from "../lib/localStudyDays";
 import {
   canonicalProgressForCards,
@@ -94,6 +95,20 @@ export function useStudyDays({
     }, SEND_DELAY_MS);
   }, [send]);
 
+  /** Moves a guest's records into the account, unless they may still be discarded. */
+  const joinGuest = useCallback((owner: string) => {
+    if (guestDiscardedAt() !== null) return;
+    const boundary = latest.current.resetAt ?? 0;
+    const joined = entriesWithResetBoundary(entriesSinceReset(localStudyDays.readGuest().value, boundary), boundary);
+    joinedRef.current = new Set(Object.keys(joined));
+    if (joinedRef.current.size === 0) return;
+    const unsent = mergeLocalEntries(localStudyDays.readOutbox(owner).value, joined);
+    const own = mergeLocalEntries(daysRef.current, unsent);
+    replace(own);
+    localStudyDays.writeUser(owner, own);
+    if (localStudyDays.writeOutbox(owner, unsent)) localStudyDays.clearGuest();
+  }, [replace]);
+
   useEffect(() => {
     if (synced) sendSoon();
   }, [synced, sendSoon]);
@@ -104,14 +119,10 @@ export function useStudyDays({
       replace(localStudyDays.readGuest().value);
       return undefined;
     }
-    const boundary = latest.current.resetAt ?? 0;
-    const joined = entriesWithResetBoundary(entriesSinceReset(localStudyDays.readGuest().value, boundary), boundary);
-    joinedRef.current = new Set(Object.keys(joined));
-    const unsent = mergeLocalEntries(localStudyDays.readOutbox(uid).value, joined);
-    const own = mergeLocalEntries(localStudyDays.readUser(uid).value, unsent);
+    const own = mergeLocalEntries(localStudyDays.readUser(uid).value, localStudyDays.readOutbox(uid).value);
     replace(own);
     localStudyDays.writeUser(uid, own);
-    if (Object.keys(unsent).length > 0 && localStudyDays.writeOutbox(uid, unsent)) localStudyDays.clearGuest();
+    joinGuest(uid);
 
     let unsubscribe: (() => void) | undefined;
     let left = false;
@@ -146,7 +157,7 @@ export function useStudyDays({
     };
     stopRef.current = stop;
     return stop;
-  }, [uid, restarts, replace, sendSoon]);
+  }, [uid, restarts, joinGuest, replace, sendSoon]);
 
   // Runs after the effect above, so a new owner's records are already loaded.
   useEffect(() => {
@@ -174,8 +185,11 @@ export function useStudyDays({
 
   // Runs last, so a boundary that arrives together with the first sync still counts.
   useEffect(() => {
-    if (synced) joinedRef.current = new Set();
-  }, [synced]);
+    if (!synced) return;
+    // The account turned out to have nothing to keep instead of the guest's.
+    if (uid) joinGuest(uid);
+    joinedRef.current = new Set();
+  }, [synced, uid, joinGuest]);
 
   const recordStudyDay = useCallback(
     (before: ProgressMap, after: ProgressMap, outcome: RecallOutcome | undefined) => {

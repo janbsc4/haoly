@@ -60,6 +60,20 @@ export interface Catalog {
 /** A learner as saved on this device; the packs are missing from before there were any. */
 export type SavedLearner = Omit<LearnerState, "packs"> & { readonly packs: CardPackState | null };
 
+/** In place of a guest whose study does not join the account. */
+export const NO_GUEST: SavedLearner = {
+  progress: { entries: {}, unsent: {} },
+  favorites: { entries: {}, unsent: {} },
+  packs: null,
+  unsentPacks: null,
+};
+
+/** Whether there is anything to lose, or was at `before`. */
+export function hasStudied({ progress, favorites }: Pick<LearnerState, "progress" | "favorites">, before = Infinity): boolean {
+  return Object.values(progress.entries).some((entry) => entry.clientUpdatedAt < before) ||
+    Object.values(favorites.entries).some((entry) => entry.favorite && entry.clientUpdatedAt < before);
+}
+
 /** A guest with nothing studied, or one who just started over at `resetAt`. */
 export function freshLearner(firstPackId: string, resetAt?: number): LearnerState {
   return resetLearner({

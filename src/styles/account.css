@@ -12,6 +12,51 @@
   font-size: 1.05rem;
 }
 
+.guest-study {
+  display: grid;
+  gap: 10px;
+  margin: 4px 0 20px;
+  padding: 0;
+  border: 0;
+  text-align: left;
+}
+
+.guest-study legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.guest-study label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border: 1px solid var(--border-dark);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.guest-study label:has(:checked) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.guest-study input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--primary);
+}
+
+.guest-study small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
 .auth-divider {
   margin: 20px 0 0;
   color: var(--muted);

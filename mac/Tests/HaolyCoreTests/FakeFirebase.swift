@@ -7,16 +7,19 @@ import FoundationNetworking
 #endif
 
 /// Firebase as an app sees it: every address signs in with any password, "alice@…" as alice,
-/// and nobody has studied anything yet.
+/// and nobody has studied anything yet, unless told so.
 actor FakeFirebase {
     static let backend = Backend(apiKey: "key", projectId: "project", googleClientId: "client.apps")
 
     /// Whether it answers for study data. Signing in works either way.
     private(set) var hasStudyData = true
+    /// The card that the account has mastered on another device.
+    private var studied: String?
     /// The bodies of everything sent to an address, by the end of its path.
     private(set) var received: [String: [String]] = [:]
 
     func setStudyData(_ isThere: Bool) { hasStudyData = isThere }
+    func setStudied(_ cardId: String) { studied = cardId }
 
     nonisolated var transport: Transport { Transport { try await self.answer($0) } }
 
@@ -38,7 +41,19 @@ actor FakeFirebase {
             guard hasStudyData else { throw URLError(.notConnectedToInternet) }
             return switch action {
             case "cardPacks": Answer(status: 404, body: Data())
-            case "runQuery": success("[{}]")
+            case "runQuery":
+                if let studied, body.contains(#""progress""#) {
+                    success(#"""
+                    [{"document":{"name":"progress/\#(studied)_hanzi-meaning","fields":{
+                      "cardId":{"stringValue":"\#(studied)"},"direction":{"stringValue":"hanzi-meaning"},
+                      "status":{"stringValue":"known"},"schemaVersion":{"integerValue":"2"},
+                      "clientUpdatedAt":{"timestampValue":"2026-01-02T03:04:05Z"},
+                      "serverUpdatedAt":{"timestampValue":"2026-01-02T03:04:05Z"},
+                      "resetAt":{"timestampValue":"1970-01-01T00:00:00Z"}}}}]
+                    """#)
+                } else {
+                    success("[{}]")
+                }
             default: success("{}")
             }
         }

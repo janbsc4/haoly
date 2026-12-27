@@ -18,11 +18,14 @@ import {
 } from "../lib/firebaseLoader";
 import type { NoticeKey } from "../lib/messages";
 import { clearConversations } from "../lib/conversationStorage";
+import { forgetGuestDiscarded, guestDiscardedAt, signInWithGuest, type GuestStudy } from "../lib/guestStudy";
 import {
   entriesSent,
   freshLearner,
+  hasStudied,
   hasUnsent,
   joinAccount,
+  NO_GUEST,
   openGuest,
   openPack as openPackIn,
   packsSent,
@@ -34,8 +37,10 @@ import {
   resetLearner,
   starCard,
   type LearnerState,
+  type SavedLearner,
 } from "../lib/learnerState";
 import { localLearnerState } from "../lib/localLearnerState";
+import { localStudyDays } from "../lib/localStudyDays";
 import { nextClientTimestamp } from "../lib/study";
 import { useStudyDays } from "./useStudyDays";
 
@@ -97,7 +102,7 @@ interface UseProgressSyncResult {
   setFavorite: (cardId: string, favorite: boolean) => void;
   openPack: (packId: string) => void;
   resetStudy: () => Promise<boolean>;
-  signIn: () => Promise<void>;
+  signIn: (guest: GuestStudy) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<DeleteAccountResult>;
   retry: () => Promise<void>;
@@ -198,6 +203,8 @@ export function useProgressSync(
   const flushingRef = useRef(false);
   const guestPackMergeRef = useRef({ active: false, openPackIds: [] as string[] });
   const confirmedRef = useRef({ progress: false, favorites: false, cardPacks: false });
+  // What the server itself has told of the account since signing in.
+  const heardRef = useRef(new Set<StudyKind>());
   // Set while this device resets the account: nothing studied on it may stay,
   // not even answers that a fast clock dates after the reset.
   const startingOverRef = useRef(false);
@@ -275,27 +282,49 @@ export function useProgressSync(
     [],
   );
 
-  const settleSyncState = useCallback((uid: string) => {
-    const { progress, favorites, cardPacks } = confirmedRef.current;
-    if (progress && favorites && cardPacks && !stillUnsent(uid)) {
-      localLearnerState.clearGuest();
-      setSyncState("synced");
-    } else {
-      setSyncState("syncing");
-    }
-  }, [stillUnsent]);
-
-  const unsubscribeCloud = useCallback(() => {
-    for (const unsubscribe of unsubscribeCloudRef.current) unsubscribe();
-    unsubscribeCloudRef.current = [];
-  }, []);
-
   // flushOutboxes re-enqueues itself after a successful flush while entries
   // remain pending. The self call goes through a ref because a callback
   // cannot memoize a reference to itself.
   const flushOutboxesRef = useRef<(uid: string, generation: number) => Promise<void>>(
     async () => {},
   );
+
+  const join = useCallback((uid: string, guest: SavedLearner) => {
+    const { state, guestPackIds } = joinAccount(guest, localLearnerState.readAccount(uid), catalog);
+    guestPackMergeRef.current = { active: true, openPackIds: guestPackIds };
+    show(state);
+    localLearnerState.writeAccount(uid, state);
+    setSyncState("syncing");
+  }, [catalog, show]);
+
+  const settleSyncState = useCallback((uid: string) => {
+    const { progress, favorites, cardPacks } = confirmedRef.current;
+    const discardedAt = guestDiscardedAt();
+    if (
+      !progress || !favorites || !cardPacks || stillUnsent(uid) ||
+      (discardedAt !== null && heardRef.current.size < 3)
+    ) {
+      setSyncState("syncing");
+      return;
+    }
+    if (discardedAt !== null) {
+      if (learnerRef.current && !hasStudied(learnerRef.current, discardedAt)) {
+        // The account had nothing to keep instead.
+        forgetGuestDiscarded();
+        join(uid, localLearnerState.readGuest());
+        void flushOutboxesRef.current(uid, generationRef.current);
+        return;
+      }
+      localStudyDays.clearGuest();
+    }
+    localLearnerState.clearGuest();
+    setSyncState("synced");
+  }, [join, stillUnsent]);
+
+  const unsubscribeCloud = useCallback(() => {
+    for (const unsubscribe of unsubscribeCloudRef.current) unsubscribe();
+    unsubscribeCloudRef.current = [];
+  }, []);
 
   const flushOutboxes = useCallback(
     async (uid: string, generation: number) => {
@@ -398,6 +427,7 @@ export function useProgressSync(
             const generation = generationRef.current + 1;
             generationRef.current = generation;
             confirmedRef.current = { progress: false, favorites: false, cardPacks: false };
+            heardRef.current.clear();
             guestPackMergeRef.current.active = false;
             unsubscribeCloud();
             userRef.current = nextUser;
@@ -415,15 +445,7 @@ export function useProgressSync(
             }
 
             const { uid } = nextUser;
-            const { state: joined, guestPackIds } = joinAccount(
-              localLearnerState.readGuest(),
-              localLearnerState.readAccount(uid),
-              catalog,
-            );
-            guestPackMergeRef.current = { active: true, openPackIds: guestPackIds };
-            show(joined);
-            localLearnerState.writeAccount(uid, joined);
-            setSyncState("syncing");
+            join(uid, guestDiscardedAt() === null ? localLearnerState.readGuest() : NO_GUEST);
 
             const isCurrent = () =>
               generation === generationRef.current && userRef.current?.uid === uid;
@@ -433,6 +455,7 @@ export function useProgressSync(
             /** The server has said what it holds of one kind; `unsent` is what it lacks. */
             const confirm = (kind: StudyKind, unsent: object | null | undefined) => {
               confirmedRef.current[kind] = true;
+              heardRef.current.add(kind);
               if (unsent && Object.keys(unsent).length > 0) void flushOutboxes(uid, generation);
               else settleSyncState(uid);
             };
@@ -512,8 +535,8 @@ export function useProgressSync(
     catalog,
     change,
     flushOutboxes,
+    join,
     settleSyncState,
-    show,
     showGuest,
     unsubscribeCloud,
     firebaseConfigured,
@@ -622,7 +645,7 @@ export function useProgressSync(
     }
   }, [forgetStudyDays, orderedPackIds, show, startFreshGuest]);
 
-  const signIn = useCallback(async () => {
+  const signIn = useCallback(async (guest: GuestStudy) => {
     setNotice(null);
     const firebase = firebaseClientRef.current;
     if (!firebase) {
@@ -630,7 +653,7 @@ export function useProgressSync(
       return;
     }
     try {
-      await firebase.signInWithGoogle();
+      await signInWithGuest(guest, () => firebase.signInWithGoogle());
     } catch (error) {
       // Closing the Google window is a choice, not a failure.
       if (!SILENT_SIGN_IN_CODES.has(errorCode(error))) setNotice("signInFailed");

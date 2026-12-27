@@ -1,4 +1,5 @@
 import type { CardPackState } from "../types";
+import { forgetGuestDiscarded } from "./guestStudy";
 import type { LearnerState, SavedLearner, Synced } from "./learnerState";
 import { localCardPacks } from "./localCardPacks";
 import { localFavorites } from "./localFavorites";
@@ -66,6 +67,7 @@ export const localLearnerState = {
   },
 
   clearGuest(): void {
+    forgetGuestDiscarded();
     for (const store of [localProgress, localFavorites, localCardPacks]) store.clearGuest();
   },
 

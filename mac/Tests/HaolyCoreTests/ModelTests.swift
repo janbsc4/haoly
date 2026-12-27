@@ -102,7 +102,7 @@ private func newDirectory() -> URL {
         let learner = try makeLearner(in: directory)
         study(learner)
         let model = makeModel(learner)
-        try await model.signIn(email: "alice@example.com", password: "secret1")
+        try await model.signIn(email: "alice@example.com", password: "secret1", guest: .join)
         await model.engine?.sync()
         #expect(learner.uid == "alice" && learner.state.totals.mastered == 1 && learner.state.isSynced)
         #expect(await firebase.received["commit"]?.contains { $0.contains(learner.units[0].card.id) } == true)
@@ -120,23 +120,55 @@ private func newDirectory() -> URL {
         study(learner)
         let (model, before) = (makeModel(learner), learner.state)
         await firebase.setStudyData(false)
-        await #expect(throws: AccountError.offline) { try await model.signIn(email: "alice@example.com", password: "secret1") }
+        await #expect(throws: AccountError.offline) { try await model.signIn(email: "alice@example.com", password: "secret1", guest: .join) }
         #expect(learner.uid == nil && learner.state == before && model.account == nil && !model.mustSignInAgain)
+    }
+
+    @Test func theGuestsStudyIsOnlyDiscardedWhenTheAccountHasItsOwn() async throws {
+        let learner = try makeLearner(in: directory)
+        let model = makeModel(learner)
+        #expect(!model.hasGuestStudy)
+        study(learner)
+        learner.open(learner.library.packs[1])
+        #expect(model.hasGuestStudy)
+        let own = learner.units[0].card.id, accounts = learner.library.cards[5].id
+        #expect(own != accounts)
+
+        // Nobody loses what they studied to an empty account.
+        try await model.signIn(email: "alice@example.com", password: "secret1", guest: .discard)
+        #expect(learner.state.progress.values.map(\.cardId) == [own] && !model.hasGuestStudy)
+
+        #expect(await model.signOut(discarding: true))
+        study(learner)
+        learner.open(learner.library.packs[1])
+        await firebase.setStudied(accounts)
+        try await model.signIn(email: "bob@example.com", password: "secret1", guest: .discard)
+        #expect(learner.state.progress.values.map(\.cardId) == [accounts])
+        #expect(learner.state.studyDays.isEmpty && !learner.state.openPackIds.contains(learner.library.packs[1].id))
+    }
+
+    @Test func theGuestsStudyJoinsTheAccounts() async throws {
+        let learner = try makeLearner(in: directory)
+        study(learner)
+        let accounts = learner.library.cards[5].id
+        await firebase.setStudied(accounts)
+        try await makeModel(learner).signIn(googleIdToken: "alice", guest: .join)
+        #expect(Set(learner.state.progress.values.map(\.cardId)) == [learner.units[0].card.id, accounts])
     }
 
     @Test func oneAccountsStudyNeverReachesAnother() async throws {
         let learner = try makeLearner(in: directory)
         let model = makeModel(learner)
-        try await model.signIn(email: "alice@example.com", password: "secret1")
+        try await model.signIn(email: "alice@example.com", password: "secret1", guest: .join)
         study(learner)
-        try await model.signIn(email: "bob@example.com", password: "secret1")
+        try await model.signIn(email: "bob@example.com", password: "secret1", guest: .join)
         #expect(learner.uid == "bob" && learner.state.progress.isEmpty)
     }
 
     @Test func signingOutWaitsForAnswersThatWereNotSent() async throws {
         let learner = try makeLearner(in: directory)
         let model = makeModel(learner)
-        try await model.signIn(email: "alice@example.com", password: "secret1")
+        try await model.signIn(email: "alice@example.com", password: "secret1", guest: .join)
         await model.engine?.sync()
         let conversation = ChatSession.file(of: "alice", locale: .en, in: directory)
         try Data().write(to: conversation)
@@ -153,7 +185,7 @@ private func newDirectory() -> URL {
 
     @Test func nobodyElseCanConfirmWhoIsDeletingTheAccount() async throws {
         let model = makeModel(try makeLearner(in: directory))
-        try await model.signIn(email: "alice@example.com", password: "secret1")
+        try await model.signIn(email: "alice@example.com", password: "secret1", guest: .join)
         try await model.confirmIdentity(password: "secret1")
         #expect(!model.mustSignInAgain)
         await #expect(throws: AccountError.wrongCredentials) { try await model.confirmIdentity(googleIdToken: "bob") }

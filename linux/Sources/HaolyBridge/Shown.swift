@@ -21,7 +21,7 @@ struct StateShown: Encodable {
         let isAvailable: Bool
         let googleClientId: String?
         let email: String?
-        let isVerified, hasPassword, hasGoogle, mustSignInAgain: Bool
+        let isVerified, hasPassword, hasGoogle, mustSignInAgain, hasGuestStudy: Bool
         let sync: String?
     }
 
@@ -61,6 +61,7 @@ struct StateShown: Encodable {
             isAvailable: account.isAvailable, googleClientId: account.googleClientId, email: account.account?.email,
             isVerified: account.account?.isEmailVerified ?? false, hasPassword: account.account?.hasPassword ?? false,
             hasGoogle: account.account?.hasGoogle ?? false, mustSignInAgain: account.mustSignInAgain,
+            hasGuestStudy: account.hasGuestStudy,
             sync: account.engine.map { $0.status == .failed ? "error" : "\($0.status)" }
         )
     }

@@ -4,9 +4,9 @@ import HaolyCore
 /// The steps that take the learner to Google's page.
 extension AccountModel {
     /// Returns false when the learner changed their mind, as the next one does.
-    func signInWithGoogle() async throws -> Bool {
+    func signInWithGoogle(guest: GuestStudy) async throws -> Bool {
         guard let token = try await askGoogle() else { return false }
-        try await signIn(googleIdToken: token)
+        try await signIn(googleIdToken: token, guest: guest)
         return true
     }
 

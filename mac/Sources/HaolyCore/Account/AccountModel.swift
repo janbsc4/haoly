@@ -18,6 +18,10 @@ import FoundationNetworking
         }
     }
 
+    /// What signing in does with what a guest studied here, when the account has something of its
+    /// own. An account without any always receives it.
+    public enum GuestStudy: String, Sendable { case join, discard }
+
     public private(set) var account: Account?
     public private(set) var engine: SyncEngine?
     /// The session ended somewhere else, such as by changing the password on another device.
@@ -115,28 +119,33 @@ import FoundationNetworking
 
     // MARK: Signing in
 
-    public func signIn(email: String, password: String) async throws {
-        try await join { try await $0.signIn(email: email, password: password) }
+    /// Whether signing in has anything to ask about: a guest studied here.
+    public var hasGuestStudy: Bool { learner.uid == nil && learner.state.hasStudied }
+
+    public func signIn(email: String, password: String, guest: GuestStudy) async throws {
+        try await join(guest) { try await $0.signIn(email: email, password: password) }
     }
 
     public func createAccount(email: String, password: String) async throws {
         let locale = learner.locale
-        try await join { try await $0.createAccount(email: email, password: password, locale: locale) }
+        try await join(.join) { try await $0.createAccount(email: email, password: password, locale: locale) }
     }
 
-    public func signIn(googleIdToken token: String) async throws {
-        try await join { try await $0.signIn(googleIdToken: token) }
+    public func signIn(googleIdToken token: String, guest: GuestStudy) async throws {
+        try await join(guest) { try await $0.signIn(googleIdToken: token) }
     }
 
     /// Joins the account with what was studied on this computer. A failure leaves everything as it was.
-    private func join(_ signIn: (AccountClient) async throws -> Account) async throws {
+    private func join(_ guest: GuestStudy, _ signIn: (AccountClient) async throws -> Account) async throws {
         guard let client else { throw AccountError.generic }
         let account = try await signIn(client)
         // What belongs to one account must not end up in another.
         let own = learner.uid == nil || learner.uid == account.uid ? learner.state : learner.freshState
         guard let engine = makeEngine(account) else { return }
         do {
-            let joined = try await engine.join(guest: own)
+            // Only a guest's: what is left here of the same account always belongs to it.
+            let discards = guest == .discard && learner.uid == nil
+            let joined = try await engine.join(guest: own, orOnly: discards ? learner.freshState : nil)
             remember(account)
             learner.adopt(joined, uid: account.uid)
         } catch {

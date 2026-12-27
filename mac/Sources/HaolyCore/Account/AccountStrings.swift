@@ -39,11 +39,15 @@ public struct AccountStrings: Decodable, Sendable {
         public struct Modes: Decodable, Sendable { public let signIn, create, reset: Mode }
         public struct Mode: Decodable, Sendable { public let title, submit, pending: String }
         public struct Privacy: Decodable, Sendable { public let before, link, after: String }
+        public struct Guest: Decodable, Sendable {
+            public let joins, nothingHere, question, join, joinDetail, discard, discardDetail: String
+        }
         public struct Created: Decodable, Sendable { public let title, body, verifyBody, done: String }
 
         public let googleReady, notNow, or, email, password, newPassword, passwordHint: String
         public let modes: Modes
         public let forgotPassword, createAccount, haveAccount, backToSignIn, resetIntro, resetSent: String
+        public let guest: Guest
         public let privacy: Privacy
         public let created: Created
     }

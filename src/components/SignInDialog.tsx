@@ -8,6 +8,9 @@ import {
   signUpWithEmail,
 } from "../lib/accountAuth";
 import { accountMessages } from "../lib/accountMessages";
+import { signInWithGuest, type GuestStudy } from "../lib/guestStudy";
+import { hasStudied } from "../lib/learnerState";
+import { localLearnerState } from "../lib/localLearnerState";
 import { privacyUrl } from "../lib/locale";
 import { messages } from "../lib/messages";
 import type { Locale } from "../types";
@@ -20,7 +23,7 @@ interface Props {
   locale: Locale;
   firebaseConfigured: boolean;
   firebaseReady: boolean;
-  onGoogle: () => void;
+  onGoogle: (guest: GuestStudy) => void;
   onClose: () => void;
   returnFocus: RefObject<HTMLButtonElement | null>;
 }
@@ -36,6 +39,10 @@ export default function SignInDialog({
   const copy = accountMessages[locale];
   const m = copy.signIn;
   const [mode, setMode] = useState<Mode>("signIn");
+  const [guestStudied] = useState(() => hasStudied(localLearnerState.readGuest()));
+  const [chosen, setChosen] = useState<GuestStudy>("join");
+  // A new account has nothing that could be kept instead.
+  const guest = mode === "signIn" ? chosen : "join";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [resetSent, setResetSent] = useState(false);
@@ -68,12 +75,12 @@ export default function SignInDialog({
       if (sent) setResetSent(true);
     } else if (mode === "create") {
       const created = await submit.run(async () => {
-        await signUpWithEmail(address, password, locale);
+        await signInWithGuest(guest, () => signUpWithEmail(address, password, locale));
       });
       if (created) setCreatedFor(address);
     } else {
       const signedIn = await submit.run(async () => {
-        await signInWithEmail(address, password);
+        await signInWithGuest(guest, () => signInWithEmail(address, password));
       });
       if (signedIn) onClose();
     }
@@ -124,15 +131,39 @@ export default function SignInDialog({
       ) : (
         <>
           <h2 id="login-title">{messages[locale].login.title}</h2>
-          <p>{messages[locale].guestNote.body}</p>
           <p>{messages[locale].login.body}</p>
           {firebaseConfigured ? (
             <>
+              {guestStudied && mode !== "reset" ? <p>{m.guest.joins}</p> : null}
+              {!guestStudied && mode === "signIn" ? <p>{m.guest.nothingHere}</p> : null}
+              {guestStudied && mode === "signIn" ? (
+                <fieldset className="guest-study" disabled={submit.pending}>
+                  <legend>{m.guest.question}</legend>
+                  {([
+                    ["join", m.guest.join, m.guest.joinDetail],
+                    ["discard", m.guest.discard, m.guest.discardDetail],
+                  ] as const).map(([value, label, detail]) => (
+                    <label key={value}>
+                      <input
+                        type="radio"
+                        name="guest-study"
+                        checked={chosen === value}
+                        aria-describedby={`guest-study-${value}`}
+                        onChange={() => setChosen(value)}
+                      />
+                      <span>
+                        {label}
+                        <small id={`guest-study-${value}`}>{detail}</small>
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              ) : null}
               <button
                 type="button"
                 className="button button-primary google-button"
                 disabled={!firebaseReady}
-                onClick={onGoogle}
+                onClick={() => onGoogle(guest)}
               >
                 <span aria-hidden="true">G</span>{" "}
                 {firebaseReady ? m.googleReady : m.googlePreparing}

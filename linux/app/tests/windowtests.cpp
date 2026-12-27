@@ -8,6 +8,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -200,6 +201,35 @@ private slots:
         QVERIFY(press(&signIn, m_core.text("account.signIn.forgotPassword")));
         QVERIFY(press(&signIn, m_core.text("account.signIn.backToSignIn")));
         QCOMPARE(styled(), QStringList());
+    }
+
+    void signingInAsksWhatToKeepOnlyWhenSomethingWasStudied() {
+        const QString joins = m_core.text("account.signIn.guest.joins"), nothing = m_core.text("account.signIn.guest.nothingHere");
+        bool isFresh = false;
+        m_core.request("startOver", {}, this, [&](const QJsonObject &) { isFresh = true; });
+        QTRY_VERIFY(isFresh);
+        {
+            SignInDialog dialog(m_core, m_window.get());
+            dialog.show();
+            QCOMPARE(written<QRadioButton>(&dialog), QStringList());
+            QVERIFY(written<QLabel>(&dialog).contains(nothing));
+        }
+        m_core.act("reveal");
+        m_core.act("choose", {{"choice", "secondary"}});
+        SignInDialog dialog(m_core, m_window.get());
+        dialog.show();
+        const QStringList choices{m_core.text("account.signIn.guest.join"), m_core.text("account.signIn.guest.discard")};
+        QCOMPARE(written<QRadioButton>(&dialog), choices);
+        QVERIFY(dialog.findChildren<QRadioButton *>().first()->isChecked());
+        for (const QLabel *label : dialog.findChildren<QLabel *>()) {
+            if (label->isVisible()) QVERIFY2(label->height() >= label->heightForWidth(label->width()), qPrintable("Cut off: " + label->text()));
+        }
+        save(&dialog, "sign-in-after-studying");
+        dialog.findChildren<QRadioButton *>().last()->click();
+        QVERIFY(dialog.findChildren<QRadioButton *>().last()->isChecked());
+        QVERIFY(press(&dialog, m_core.text("account.signIn.createAccount")));
+        QCOMPARE(written<QRadioButton>(&dialog), QStringList());
+        QVERIFY(written<QLabel>(&dialog).contains(joins));
     }
 
     void lettersThatLookLikeMarkupAreShownAsTheyAre() {

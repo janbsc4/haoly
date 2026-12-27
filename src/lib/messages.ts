@@ -87,9 +87,6 @@ export interface Messages {
   nav: {
     goToStudy: string;
   };
-  guestNote: {
-    body: string;
-  };
   storageWarning: string;
   toastCloseAria: string;
   search: {
@@ -331,10 +328,6 @@ const es: Messages = {
   },
   nav: {
     goToStudy: "Ir a Estudiar",
-  },
-  guestNote: {
-    body:
-      "Estás estudiando como invitado. Tu progreso, favoritas y packs se guardan en este dispositivo.",
   },
   storageWarning:
     "Tu progreso, favoritas y packs no se guardarán en este dispositivo.",
@@ -674,10 +667,6 @@ const en: Messages = {
   },
   nav: {
     goToStudy: "Go to Study",
-  },
-  guestNote: {
-    body:
-      "You're studying as a guest. Your progress, favorites, and packs are saved on this device.",
   },
   storageWarning:
     "Your progress, favorites, and packs won't be saved on this device.",

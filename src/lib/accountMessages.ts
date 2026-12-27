@@ -30,6 +30,16 @@ export interface AccountMessages {
     backToSignIn: string;
     resetIntro: string;
     resetSent: string;
+    /** What happens to what was studied on this device before signing in. */
+    guest: {
+      joins: string;
+      nothingHere: string;
+      question: string;
+      join: string;
+      joinDetail: string;
+      discard: string;
+      discardDetail: string;
+    };
     privacy: { before: string; link: string; after: string };
     created: { title: string; body: string; verifyBody: string; done: string };
   };
@@ -100,6 +110,15 @@ const en: AccountMessages = {
     backToSignIn: "Back to sign in",
     resetIntro: "Enter your email and we'll send you a link to choose a new password.",
     resetSent: "If there's an account for that address, we've sent a link to reset the password.",
+    guest: {
+      joins: "Your progress, favorites and packs on this device will be saved to your account.",
+      nothingHere: "The progress, favorites and packs in your account will appear on this device.",
+      question: "If your account already has progress:",
+      join: "Combine both",
+      joinDetail: "For a card you studied in both, the latest answer counts.",
+      discard: "Keep only the account's",
+      discardDetail: "The progress, favorites and packs on this device are deleted.",
+    },
     privacy: {
       before: "By creating an account you agree to how we handle your data, explained in our ",
       link: "privacy policy",
@@ -203,6 +222,15 @@ const es: AccountMessages = {
     backToSignIn: "Volver a iniciar sesión",
     resetIntro: "Escribe tu correo y te enviaremos un enlace para elegir una contraseña nueva.",
     resetSent: "Si hay una cuenta con ese correo, te hemos enviado un enlace para restablecer la contraseña.",
+    guest: {
+      joins: "Tu progreso, favoritas y packs de este dispositivo se guardarán en tu cuenta.",
+      nothingHere: "El progreso, las favoritas y los packs de tu cuenta aparecerán en este dispositivo.",
+      question: "Si tu cuenta ya tiene progreso:",
+      join: "Combinar los dos",
+      joinDetail: "Si estudiaste una carta en ambos, cuenta la última respuesta.",
+      discard: "Quedarme solo con el de la cuenta",
+      discardDetail: "El progreso, las favoritas y los packs de este dispositivo se borran.",
+    },
     privacy: {
       before: "Al crear una cuenta aceptas cómo tratamos tus datos, que explicamos en nuestra ",
       link: "política de privacidad",

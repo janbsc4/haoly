@@ -6,9 +6,11 @@ import {
   type ProgressSyncFirebaseClient,
 } from "../src/hooks/useProgressSync";
 import { loadFlashcards } from "../src/data/loadFlashcards";
+import { guestDiscardedAt, signInWithGuest } from "../src/lib/guestStudy";
 import { localCardPacks } from "../src/lib/localCardPacks";
 import { localFavorites } from "../src/lib/localFavorites";
 import { localProgress } from "../src/lib/localProgress";
+import { localStudyDays } from "../src/lib/localStudyDays";
 import { createStudyUnits, unitKey, visibleUnits } from "../src/lib/study";
 import type { CardPackState, FavoriteEntry, ProgressEntry } from "../src/types";
 
@@ -526,6 +528,97 @@ describe("joining an account that was reset before", () => {
     expect(result.current.progress).toEqual(cloud);
     expect(localProgress.readOutbox("alice").value).toEqual({});
     expect(client.writeCloudProgressBatch).toHaveBeenCalledWith("alice", {});
+  });
+});
+
+describe("signing in to keep only what the account has", () => {
+  const GUESTS = "FC001::hanzi-meaning";
+  const ACCOUNTS = "FC002::hanzi-meaning";
+  const DAY = "2026-12-20_guestbrowser";
+  const studied = (cardId: string): ProgressEntry => ({
+    ...progressEntry(), cardId, direction: "hanzi-meaning", resetAt: 0, schemaVersion: 2,
+  });
+
+  beforeEach(async () => {
+    localProgress.writeGuest({ [GUESTS]: studied("FC001") });
+    localCardPacks.writeGuest(packState(["CP001", "CP002"]));
+    localStudyDays.writeGuest({
+      [DAY]: {
+        day: "2026-12-20", source: "guestbrowser", answered: 1, missed: 0, recalled: 1, mastered: 1, learning: 0,
+        clientUpdatedAt: 10, serverUpdatedAt: null, resetAt: 0, schemaVersion: 2,
+      },
+    });
+    await signInWithGuest("discard", async () => undefined);
+  });
+
+  it("deletes the guest's study once the account has shown its own, and never sends it", async () => {
+    const { client, publishPackState, publishFavorites, publishProgress } = firebaseAdapter();
+    const { result } = renderAuthenticatedSync(client);
+    await waitFor(() => expect(client.writeCloudProgressBatch).toHaveBeenCalled());
+    // Answered before the account has said anything.
+    act(() => result.current.setStatus("FC003", "hanzi-meaning", "known"));
+    act(() => {
+      publishPackState(packState());
+      publishFavorites({});
+    });
+    await waitFor(() => expect(localProgress.readOutbox("alice").value).toEqual({}));
+    expect(result.current.syncState).toBe("syncing");
+    expect(localProgress.readGuest().value).toHaveProperty([GUESTS]);
+
+    act(() => publishProgress({ [ACCOUNTS]: studied("FC002") }));
+    await waitFor(() => expect(result.current.syncState).toBe("synced"));
+    expect(Object.keys(result.current.progress).sort()).toEqual([ACCOUNTS, "FC003::hanzi-meaning"]);
+    expect(result.current.openPackIds).toEqual(["CP001"]);
+    expect(result.current.studyDays).not.toHaveProperty(DAY);
+    expect(JSON.stringify(vi.mocked(client.writeCloudProgressBatch).mock.calls)).not.toContain("FC001");
+    expect(localProgress.readGuest().value).toEqual({});
+    expect(localStudyDays.readGuest().value).toEqual({});
+    expect(guestDiscardedAt()).toBeNull();
+  });
+
+  it("keeps the guest's study when the account turns out to have none", async () => {
+    const { client, publishPackState, publishFavorites, publishProgress } = firebaseAdapter();
+    const { result } = renderAuthenticatedSync(client);
+    await waitFor(() => expect(client.writeCloudProgressBatch).toHaveBeenCalled());
+    expect(result.current.progress).toEqual({});
+    act(() => {
+      publishPackState(packState());
+      publishFavorites({});
+      publishProgress({});
+    });
+    await waitFor(() => expect(result.current.syncState).toBe("synced"));
+    expect(client.writeCloudProgressBatch).toHaveBeenCalledWith("alice", { [GUESTS]: studied("FC001") });
+    expect(Object.keys(result.current.progress)).toEqual([GUESTS]);
+    expect(result.current.openPackIds).toEqual(["CP001", "CP002"]);
+    expect(result.current.studyDays).toHaveProperty([DAY]);
+    expect(localStudyDays.readOutbox("alice").value).toHaveProperty([DAY]);
+    expect(localProgress.readGuest().value).toEqual({});
+    expect(guestDiscardedAt()).toBeNull();
+  });
+
+  it("remembers the choice until the next visit when the account could not be read", async () => {
+    const first = renderAuthenticatedSync(firebaseAdapter().client);
+    await waitFor(() => expect(first.result.current.user?.uid).toBe("alice"));
+    first.unmount();
+    const { client, publishPackState, publishFavorites, publishProgress } = firebaseAdapter();
+    const { result } = renderAuthenticatedSync(client);
+    await waitFor(() => expect(client.writeCloudProgressBatch).toHaveBeenCalled());
+    act(() => {
+      publishPackState(packState());
+      publishFavorites({});
+      publishProgress({ [ACCOUNTS]: studied("FC002") });
+    });
+    await waitFor(() => expect(result.current.syncState).toBe("synced"));
+    expect(Object.keys(result.current.progress)).toEqual([ACCOUNTS]);
+  });
+
+  it("forgets the choice when signing in fails, or joins the next time", async () => {
+    await expect(signInWithGuest("discard", () => Promise.reject(new Error("closed")))).rejects.toThrow("closed");
+    expect(guestDiscardedAt()).toBeNull();
+    await signInWithGuest("discard", async () => undefined);
+    expect(guestDiscardedAt()).not.toBeNull();
+    await signInWithGuest("join", async () => undefined);
+    expect(guestDiscardedAt()).toBeNull();
   });
 });
 

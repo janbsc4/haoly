@@ -1461,8 +1461,8 @@ export default function FlashcardApp({
               locale={locale}
               firebaseConfigured={firebaseConfigured}
               firebaseReady={firebaseReady}
-              onGoogle={() => {
-                void signIn();
+              onGoogle={(guest) => {
+                void signIn(guest);
                 setLoginOpen(false);
               }}
               onClose={closeLogin}

@@ -9,6 +9,7 @@ struct SignInView: View {
     let model: AccountModel
 
     @ViewState private var mode = Mode.signIn
+    @ViewState private var chosen = AccountModel.GuestStudy.join
     @ViewState private var email = ""
     @ViewState private var password = ""
     @ViewState private var problem: String?
@@ -16,6 +17,8 @@ struct SignInView: View {
     @ViewState private var isWorking = false
 
     private var copy: AccountStrings { study.strings.account }
+    /// A new account has nothing that could be kept instead.
+    private var guest: AccountModel.GuestStudy { mode == .signIn ? chosen : .join }
 
     var body: some View {
         VStack(spacing: 18) {
@@ -43,9 +46,11 @@ struct SignInView: View {
                 .foregroundStyle(Color.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        // Someone who only has to sign in again keeps everything.
+        if model.account == nil, mode != .reset { guestStudy }
         if model.googleClientId != nil, mode != .reset {
             Button {
-                run { if try await model.signInWithGoogle() { model.isSigningIn = false } }
+                run { if try await model.signInWithGoogle(guest: guest) { model.isSigningIn = false } }
             } label: {
                 Text(copy.signIn.googleReady).frame(maxWidth: .infinity)
             }
@@ -107,6 +112,34 @@ struct SignInView: View {
         .buttonStyle(TextButtonStyle())
     }
 
+    /// What happens to what was studied on this Mac, before anyone signs in.
+    @ViewBuilder private var guestStudy: some View {
+        let words = copy.signIn.guest
+        if model.hasGuestStudy {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(words.joins)
+                if mode == .signIn {
+                    Text(words.question).fontWeight(.semibold)
+                    Picker(words.question, selection: $chosen) {
+                        Text(words.join).tag(AccountModel.GuestStudy.join)
+                        Text(words.discard).tag(AccountModel.GuestStudy.discard)
+                    }
+                    .pickerStyle(.radioGroup)
+                    .labelsHidden()
+                    .disabled(isWorking)
+                    Text(chosen == .join ? words.joinDetail : words.discardDetail)
+                        .font(.callout)
+                        .foregroundStyle(Color.muted)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else if mode == .signIn {
+            Text(words.nothingHere).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private func change(to mode: Mode) {
         self.mode = mode
         problem = nil
@@ -120,7 +153,7 @@ struct SignInView: View {
         run {
             switch mode {
             case .signIn:
-                try await model.signIn(email: address, password: password)
+                try await model.signIn(email: address, password: password, guest: guest)
                 model.isSigningIn = false
             case .create:
                 try await model.createAccount(email: address, password: password)

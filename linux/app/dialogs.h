@@ -8,6 +8,7 @@ class QBoxLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QRadioButton;
 
 // Signing in, creating an account and resetting a password.
 class SignInDialog : public QDialog {
@@ -19,6 +20,9 @@ public:
 private:
     enum Mode { SignIn, Create, Reset };
     void change(Mode mode);
+    void addGuestStudy();
+    void fit();
+    QString guest() const;
     void showCreated();
     void submit();
     void finish(const QJsonObject &reply);
@@ -33,6 +37,9 @@ private:
     QLabel *m_problem = nullptr;
     QPushButton *m_submit = nullptr;
     QPushButton *m_google = nullptr;
+    // What is chosen for the progress on this computer, if the account has some already.
+    bool m_discards = false;
+    QList<QRadioButton *> m_choices;
 };
 
 class SettingsDialog : public QDialog {

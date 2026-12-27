@@ -53,6 +53,9 @@ public struct LearnerState: Codable, Equatable, Sendable {
         favorites[card.id]?.favorite ?? false
     }
 
+    /// Whether there is anything to lose.
+    public var hasStudied: Bool { !progress.isEmpty || favorites.values.contains(where: \.favorite) }
+
     /// Forgets everything studied. Entries older than `resetAt` must not come back.
     public mutating func reset(firstPackId: String, now: Int) {
         let resetAt = max(now, self.resetAt + 1)

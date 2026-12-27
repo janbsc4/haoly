@@ -82,7 +82,7 @@ final class Bridge {
         var id, locale, view, query, topic, kind, choice, range: String?
         var number: Int?
         var email, password, new, message: String?
-        var code, verifier, redirect: String?
+        var code, verifier, redirect, guest: String?
         var discarding: Bool?
 
         fileprivate func value<Value: RawRepresentable>(_ text: String?) throws -> Value where Value.RawValue == String {
@@ -189,7 +189,7 @@ final class Bridge {
         switch command {
         case "signIn":
             let (email, password) = try (arguments.text(\.email), arguments.text(\.password))
-            try await account.signIn(email: email, password: password)
+            try await account.signIn(email: email, password: password, guest: arguments.value(arguments.guest))
         case "createAccount":
             let (email, password) = try (arguments.text(\.email), arguments.text(\.password))
             try await account.createAccount(email: email, password: password)
@@ -199,7 +199,9 @@ final class Bridge {
         case "changePassword":
             try await account.changePassword(current: arguments.text(\.password), new: arguments.text(\.new))
         case "addPassword": try await account.addPassword(arguments.text(\.new))
-        case "google.signIn": try await account.signIn(googleIdToken: googleToken(arguments))
+        case "google.signIn": try await account.signIn(
+            googleIdToken: googleToken(arguments), guest: arguments.value(arguments.guest)
+        )
         case "google.connect": try await account.connectGoogle(idToken: googleToken(arguments))
         case "google.confirm": try await account.confirmIdentity(googleIdToken: googleToken(arguments))
         case "confirm": try await account.confirmIdentity(password: arguments.text(\.password))

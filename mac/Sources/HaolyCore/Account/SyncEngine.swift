@@ -41,10 +41,16 @@ import Observation
         self.owner = owner
     }
 
-    /// Right after signing in: the account's state, joined by the guest's. Nothing
-    /// here changes if it fails.
-    public func join(guest: LearnerState) async throws -> LearnerState {
-        LearnerState(account: try await cloud.changes(since: 0), joinedBy: guest, cards: cards)
+    /// Right after signing in: the account's state, joined by the guest's. With `fresh`, a guest
+    /// with nothing studied, that one joins instead when the account has something of its own.
+    /// Nothing here changes if it fails.
+    func join(guest: LearnerState, orOnly fresh: LearnerState? = nil) async throws -> LearnerState {
+        let changes = try await cloud.changes(since: 0)
+        if let fresh {
+            let account = LearnerState(account: changes, joinedBy: fresh, cards: cards)
+            if account.hasStudied { return account }
+        }
+        return LearnerState(account: changes, joinedBy: guest, cards: cards)
     }
 
     /// Calls that come while one runs share a single extra run.

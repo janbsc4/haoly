@@ -4,6 +4,7 @@ import {
   freshLearner,
   hasUnsent,
   joinAccount,
+  NO_GUEST as nobody,
   openGuest,
   openPack,
   packsSent,
@@ -15,7 +16,6 @@ import {
   resetLearner,
   starCard,
   type LearnerState,
-  type SavedLearner,
 } from "../src/lib/learnerState";
 import { mergePackStates, unitKey } from "../src/lib/study";
 import type { CardPackState, FavoriteMap, ProgressEntry, ProgressMap } from "../src/types";
@@ -24,9 +24,6 @@ const catalog = {
   cards: loadFlashcards(),
   orderedPackIds: ["CP001", "CP002", "CP003"],
   packIdByCardId: { FC001: "CP001", FC002: "CP002", FC003: "CP003" },
-};
-const nobody: SavedLearner = {
-  progress: { entries: {}, unsent: {} }, favorites: { entries: {}, unsent: {} }, packs: null, unsentPacks: null,
 };
 
 const packs = (openPackIds: string[], resetAt = 0, clientUpdatedAt = resetAt): CardPackState => ({

@@ -286,7 +286,7 @@ describe("FlashcardApp", () => {
     await user.click(profile);
     await user.click(screen.getByRole("menuitem", { name: "Guardar progreso" }));
     expect(await screen.findByRole("dialog", { name: "Guarda tu progreso" })).toBeVisible();
-    expect(screen.getByText(/Estás estudiando como invitado/)).toBeVisible();
+    expect(screen.getByText(/Inicia sesión para continuar/)).toBeVisible();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(profile).toHaveFocus();

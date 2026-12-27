@@ -8,6 +8,8 @@ import {
   signInWithEmail,
   signUpWithEmail,
 } from "../src/lib/accountAuth";
+import { guestDiscardedAt } from "../src/lib/guestStudy";
+import { localProgress } from "../src/lib/localProgress";
 
 vi.mock("../src/lib/accountAuth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/accountAuth")>()),
@@ -16,6 +18,16 @@ vi.mock("../src/lib/accountAuth", async (importOriginal) => ({
   sendPasswordReset: vi.fn(),
   resendVerification: vi.fn(),
 }));
+
+/** Someone who has studied a card here before signing in. */
+function studyAsGuest() {
+  localProgress.writeGuest({
+    "FC001::hanzi-meaning": {
+      cardId: "FC001", direction: "hanzi-meaning", status: "known", clientUpdatedAt: 10, serverUpdatedAt: null,
+      resetAt: 0, schemaVersion: 2,
+    },
+  });
+}
 
 const firebaseError = (code: string) => Object.assign(new Error(code), { code });
 
@@ -61,6 +73,57 @@ it("shows only the offline note when Firebase isn't configured", () => {
   renderDialog({ firebaseConfigured: false });
   expect(screen.getByText(/Sync isn't configured/)).toBeInTheDocument();
   expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
+});
+
+describe("what happens to the progress on this device", () => {
+  const choices = () => screen.queryAllByRole("radio").map((radio) => (radio as HTMLInputElement).checked);
+
+  it("is explained before anything else, and combined unless the learner chooses otherwise", async () => {
+    studyAsGuest();
+    const { onGoogle } = renderDialog();
+    const google = screen.getByRole("button", { name: /Continue with Google/ });
+    const [combine] = screen.getAllByRole("radio");
+    expect(screen.getByText(/on this device will be saved to your account/)).toBeInTheDocument();
+    expect(combine.compareDocumentPosition(google)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(choices()).toEqual([true, false]);
+    await userEvent.click(google);
+    expect(onGoogle).toHaveBeenCalledWith("join");
+  });
+
+  it("is discarded with Google or an email only when chosen", async () => {
+    studyAsGuest();
+    let discardedDuringSignIn: number | null = null;
+    vi.mocked(signInWithEmail).mockImplementation(async () => {
+      discardedDuringSignIn = guestDiscardedAt();
+      return {} as never;
+    });
+    const { onGoogle } = renderDialog();
+    const discard = screen.getByRole("radio", { name: /Keep only the account's/ });
+    expect(discard).toHaveAccessibleDescription(/on this device are deleted/);
+    await userEvent.click(discard);
+    await userEvent.click(screen.getByRole("button", { name: /Continue with Google/ }));
+    expect(onGoogle).toHaveBeenCalledWith("discard");
+    await fillAndSubmit("Sign in");
+    expect(discardedDuringSignIn).not.toBeNull();
+  });
+
+  it("always goes to a new account", async () => {
+    studyAsGuest();
+    renderDialog();
+    await userEvent.click(screen.getByRole("radio", { name: /Keep only the account's/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Create an account" }));
+    expect(choices()).toEqual([]);
+    expect(screen.getByText(/on this device will be saved to your account/)).toBeInTheDocument();
+    await fillAndSubmit("Create account");
+    expect(signUpWithEmail).toHaveBeenCalled();
+    expect(guestDiscardedAt()).toBeNull();
+  });
+
+  it("asks nothing when there is none", () => {
+    renderDialog();
+    expect(choices()).toEqual([]);
+    expect(screen.getByText(/in your account will appear on this device/)).toBeInTheDocument();
+  });
 });
 
 describe("signing in with email", () => {

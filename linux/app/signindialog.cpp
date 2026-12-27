@@ -2,6 +2,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QRadioButton>
+#include <QStyle>
 
 #include "dialogs.h"
 #include "google.h"
@@ -34,6 +36,10 @@ void SignInDialog::change(Mode mode) {
         Look::label(m_core.text(mode == Reset ? "account.signIn.resetIntro" : "account.body"))
     ));
 
+    m_choices.clear();
+    // Someone who only has to sign in again keeps everything.
+    if (mode != Reset && m_core.account()["email"].toString().isEmpty()) addGuestStudy();
+
     m_google = nullptr;
     const QString clientId = m_core.account()["googleClientId"].toString();
     if (mode != Reset && !clientId.isEmpty()) {
@@ -41,7 +47,8 @@ void SignInDialog::change(Mode mode) {
         m_google->setAutoDefault(false);
         connect(m_google, &QPushButton::clicked, this, [this, clientId] {
             // The button stays: the learner may close the page and start again.
-            Google::get().ask(clientId, this, [this](const QJsonObject &answer) {
+            Google::get().ask(clientId, this, [this](QJsonObject answer) {
+                answer["guest"] = guest();
                 setWorking(true);
                 activateWindow();
                 m_core.request("google.signIn", answer, this, [this](const QJsonObject &reply) { finish(reply); });
@@ -97,13 +104,52 @@ void SignInDialog::change(Mode mode) {
     connect(later, &QPushButton::clicked, this, &QDialog::reject);
     m_layout->addWidget(later);
     (m_email.isEmpty() || !m_password ? m_emailField : m_password)->setFocus();
+    fit();
 }
+
+// A dialog does not make room for text that wraps by itself, and would cut it off.
+void SignInDialog::fit() {
+    m_layout->activate();
+    const int width = isVisible() ? this->width() : minimumWidth();
+    resize(width, m_layout->totalHeightForWidth(width));
+}
+
+// What happens to what was studied on this computer, before anyone signs in.
+void SignInDialog::addGuestStudy() {
+    if (!m_core.account()["hasGuestStudy"].toBool()) {
+        if (m_mode == SignIn) m_layout->addWidget(Look::centered(Look::label(m_core.text("account.signIn.guest.nothingHere"))));
+        return;
+    }
+    m_layout->addWidget(Look::label(m_core.text("account.signIn.guest.joins")));
+    // A new account has nothing that could be kept instead.
+    if (m_mode != SignIn) return;
+    m_layout->addWidget(Look::label(m_core.text("account.signIn.guest.question"), 1, QFont::DemiBold));
+    const auto addChoice = [this](const char *name, const char *detail, bool discards) {
+        auto *choice = new QRadioButton(m_core.text(name));
+        choice->setChecked(m_discards == discards);
+        choice->setAccessibleDescription(m_core.text(detail));
+        connect(choice, &QRadioButton::clicked, this, [this, discards] { m_discards = discards; });
+        m_layout->addWidget(choice);
+        m_choices += choice;
+        QLabel *words = Look::quiet(Look::label(m_core.text(detail)));
+        // Below the words of the button.
+        const int indent = style()->pixelMetric(QStyle::PM_ExclusiveIndicatorWidth) + style()->pixelMetric(QStyle::PM_RadioButtonLabelSpacing);
+        words->setContentsMargins(indent, 0, 0, 0);
+        m_layout->addWidget(words);
+    };
+    addChoice("account.signIn.guest.join", "account.signIn.guest.joinDetail", false);
+    addChoice("account.signIn.guest.discard", "account.signIn.guest.discardDetail", true);
+    m_layout->addSpacing(m_layout->spacing());
+}
+
+QString SignInDialog::guest() const { return m_mode == SignIn && m_discards ? "discard" : "join"; }
 
 void SignInDialog::setWorking(bool isWorking) {
     static const char *const names[] = {"signIn", "create", "reset"};
     m_submit->setText(m_core.text(QString("account.signIn.modes.") + names[m_mode] + (isWorking ? ".pending" : ".submit")));
     m_submit->setEnabled(!isWorking);
     if (m_google) m_google->setEnabled(!isWorking);
+    for (QRadioButton *choice : m_choices) choice->setEnabled(!isWorking);
 }
 
 void SignInDialog::submit() {
@@ -112,7 +158,7 @@ void SignInDialog::submit() {
     if (m_email.isEmpty() || (m_password && password.isEmpty())) return;
     setWorking(true);
     const char *command = m_mode == SignIn ? "signIn" : m_mode == Create ? "createAccount" : "resetPassword";
-    m_core.request(command, {{"email", m_email}, {"password", password}}, this,
+    m_core.request(command, {{"email", m_email}, {"password", password}, {"guest", guest()}}, this,
                    [this](const QJsonObject &reply) { finish(reply); });
 }
 
@@ -127,8 +173,9 @@ void SignInDialog::finish(const QJsonObject &reply) {
     } else if (m_mode == Create && !m_core.account()["isVerified"].toBool()) {
         showCreated();
     } else {
-        accept();
+        return accept();
     }
+    fit();
 }
 
 void SignInDialog::showCreated() {
@@ -144,4 +191,5 @@ void SignInDialog::showCreated() {
     QPushButton *done = Look::mainButton(m_core.text("account.signIn.created.done"));
     connect(done, &QPushButton::clicked, this, &QDialog::accept);
     m_layout->addWidget(done);
+    fit();
 }
