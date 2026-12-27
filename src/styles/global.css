@@ -431,12 +431,6 @@ a {
   height: 18px;
 }
 
-.search-trigger.is-active {
-  border-color: var(--primary);
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-
 .search-row {
   display: flex;
   margin-top: 12px;
@@ -569,11 +563,6 @@ a {
   border-color: var(--ink);
   background: var(--ink);
   color: var(--surface);
-}
-
-.filter-trigger {
-  display: inline-flex;
-  min-width: 110px;
 }
 
 .pack-trigger {
@@ -1835,10 +1824,6 @@ html:has(dialog[open]) {
 
 @media (max-width: 959px) {
 
-  .filter-trigger {
-    display: inline-flex;
-  }
-
   .pack-trigger {
     min-width: 86px;
   }
@@ -1887,11 +1872,6 @@ html:has(dialog[open]) {
     min-height: 42px;
     padding: 7px 10px;
     font-size: 0.76rem;
-  }
-
-  .filter-trigger {
-    min-width: 82px;
-    padding: 10px 12px;
   }
 
   .session-progress > div:first-child {
@@ -2003,11 +1983,6 @@ html:has(dialog[open]) {
   .search-field input {
     padding-left: 40px;
     font-size: 0.86rem;
-  }
-
-  .filter-trigger {
-    min-width: 72px;
-    font-size: 0.78rem;
   }
 
   .pack-trigger {

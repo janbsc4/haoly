@@ -343,6 +343,8 @@ export default function FlashcardApp({
 
   const hasFilters = filters.query.trim() !== "" || filters.topic !== "all" || filters.type !== "all";
   const filterCount = Number(filters.topic !== "all") + Number(filters.type !== "all");
+  const searchLabel = filters.query.trim() ? m.search.triggerWithQuery : m.search.trigger;
+  const filterLabel = filterCount > 0 ? m.filters.triggerWithCount(filterCount) : m.filters.trigger;
   const saved = useMemo(() => ({ progress: studyProgress, favorites }), [studyProgress, favorites]);
   const card = session ? currentCard(session, saved) : null;
   const current = card?.unit;
@@ -1146,15 +1148,18 @@ export default function FlashcardApp({
                 aria-expanded={searchOpen}
                 aria-controls="study-search"
                 aria-keyshortcuts="/"
+                aria-label={searchLabel}
+                title={searchLabel}
                 ref={searchButtonRef}
                 onClick={searchOpen ? closeSearch : openSearch}
               >
                 <AppIcon name={searchOpen ? "close" : "search"} />
-                {filters.query.trim() ? m.search.triggerWithQuery : m.search.trigger}
               </button>
               <button
                 type="button"
-                className="button filter-trigger"
+                className={`button filter-trigger${filterCount > 0 ? " is-active" : ""}`}
+                aria-label={filterLabel}
+                title={filterLabel}
                 onClick={() => {
                   setDraftFilters(filters);
                   setFilterSheetOpen(true);
@@ -1163,7 +1168,17 @@ export default function FlashcardApp({
                 aria-expanded={filterSheetOpen}
               >
                 <AppIcon name="filters" />
-                {filterCount > 0 ? m.filters.triggerWithCount(filterCount) : m.filters.trigger}
+                {filterCount > 0 ? <span className="filter-count" aria-hidden="true">{filterCount}</span> : null}
+              </button>
+              <button
+                type="button"
+                className="button stats-trigger"
+                aria-label={m.account.stats}
+                title={m.account.stats}
+                onPointerDown={() => void loadStats()}
+                onClick={() => openPanel("stats", loadStats())}
+              >
+                <AppIcon name="stats" />
               </button>
             </div>
           </div>

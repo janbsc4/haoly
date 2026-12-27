@@ -46,17 +46,17 @@
   .app-shell .study-card:not(.is-revealed) .card-prompt { min-height: clamp(280px, 52vh - 34px, 480px); }
 }
 
-/* Toolbar: text buttons, no outlines. */
+/* Toolbar: Packs keeps its name; the other controls are icons. No outlines. */
 .app-shell .study-toolbar { margin-bottom: 4px; }
 .app-shell .study-toolbar .button { min-height: 44px; padding-inline: 10px; border: 0; background: transparent; color: var(--muted); font-weight: 500; }
 .app-shell .study-toolbar .button:hover { background: var(--surface-warm); color: var(--ink); }
 .app-shell .study-toolbar .pack-trigger { color: var(--ink); font-weight: 600; }
-.app-shell .study-toolbar .sound-toggle { min-width: 44px; }
-/* Narrow phones: tighter spacing keeps Packs, sound, Search and Filters on one row. */
-@media (max-width: 400px) {
-  .app-shell .study-toolbar .button { padding-inline: 8px; }
-  .app-shell .study-toolbar-actions { gap: 0; }
-}
+.app-shell .study-toolbar-actions { gap: 0; }
+.app-shell .study-toolbar-actions .button { position: relative; min-width: 44px; }
+.app-shell .study-toolbar-actions .app-icon { width: 20px; height: 20px; }
+/* Without its text, a search or filter that hides cards still has to show. */
+.app-shell .study-toolbar-actions .is-active { background: var(--primary-soft); color: var(--primary); }
+.app-shell .filter-count { position: absolute; top: 6px; right: 6px; font-size: 0.625rem; font-weight: 600; line-height: 1; }
 
 /* Progress: a hairline, not a bar. */
 .app-shell .session-progress > div:first-child { color: var(--muted); font-weight: 500; }

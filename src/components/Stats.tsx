@@ -59,7 +59,7 @@ export default function Stats({
     [openPackIds, packIdByCardId, packs, progress, units],
   );
   const headingRef = useRef<HTMLHeadingElement>(null);
-  // The menu item that opened this screen is gone, so keyboards and screen readers start here.
+  // The control that opened this screen is hidden, so keyboards and screen readers start here.
   useEffect(() => headingRef.current?.focus(), []);
 
   const { mastered, learning } = curve[curve.length - 1];
