@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 swift build --configuration release --product haoly
-objects=.build/release
+# Not every object there: an earlier build leaves those of files that are gone since.
+mapfile -t built < .build/release/haoly.product/Objects.LinkFileList
 libraries=(
   Foundation FoundationNetworking CoreFoundation FoundationInternationalization FoundationEssentials
   _FoundationICU _FoundationCShims _FoundationCollections _CFURLSessionInterface
@@ -21,5 +22,5 @@ nm --undefined-only /usr/lib/swift_static/linux/lib{FoundationNetworking,_CFURLS
   | awk '$2 ~ /^curl_/ { print "void " $2 "(void) {}" }' | sort -u > build/curl/curl.c
 clang -shared -Wl,-soname,libcurl.so.4 -o build/curl/libcurl.so build/curl/curl.c
 swiftc -emit-library -static-stdlib -o build/libhaoly.so \
-  "$objects"/HaolyCore.build/*.o "$objects"/HaolyBridge.build/*.o $(printf -- "-Xlinker %s " "${link[@]}") \
+  "${built[@]}" $(printf -- "-Xlinker %s " "${link[@]}") \
   -Lbuild/curl -lcurl
