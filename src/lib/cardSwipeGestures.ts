@@ -5,21 +5,19 @@ export interface SwipeableCard {
   /** Changes with every card and reveal, so that a swipe never answers a later card. */
   key: string;
   revealed: boolean;
-  /** What a swipe over the answer says; a direction without a label has no answer. */
+  /** What letting go says or does; a direction without a label leads nowhere. */
   labels: Partial<Record<SwipeDirection, string>>;
 }
 
-const QUESTION_DISTANCE = 60;
-const ANSWER_DISTANCE = 110;
+const TOUCH_DISTANCE = 110;
 /** Longer than with a finger: a trackpad does not say when the fingers leave it, so the
- * answer counts on the way and cannot be taken back by moving back. */
-const TRACKPAD_ANSWER_DISTANCE = 160;
+ * swipe counts on the way and cannot be taken back by moving back. */
+const TRACKPAD_DISTANCE = 160;
 /** A pause this long between two trackpad events separates two swipes. What follows
  * sooner, such as momentum, still belongs to the last one. */
 const TRACKPAD_PAUSE_MS = 120;
 /** Swipes that start this close to the side of the screen belong to the phone's back gesture. */
 const SCREEN_EDGE = 24;
-const MAX_TILT_DEGREES = 23;
 const SETTLE_MS = 220;
 const LEAVE_MS = 200;
 
@@ -65,15 +63,9 @@ export function followSwipes(
 
   function begin(card: SwipeableCard, source: ActiveSwipe["source"]) {
     settle();
-    const answers = (["left", "right"] as const).filter((direction) => card.labels[direction]);
-    const answerDistance = source === TRACKPAD ? TRACKPAD_ANSWER_DISTANCE : ANSWER_DISTANCE;
-    active = {
-      card,
-      source,
-      swipe: card.revealed
-        ? new CardSwipe(answers, answerDistance)
-        : new CardSwipe(["left", "right"], QUESTION_DISTANCE),
-    };
+    const offered = (["left", "right"] as const).filter((direction) => card.labels[direction]);
+    const distance = source === TRACKPAD ? TRACKPAD_DISTANCE : TOUCH_DISTANCE;
+    active = { card, source, swipe: new CardSwipe(offered, distance) };
   }
 
   function follow({ card, source, swipe }: ActiveSwipe, x: number, y: number, time: number) {
@@ -87,28 +79,22 @@ export function followSwipes(
     if (!swipe.isSideways) return;
     place(card, swipe);
     if (swipe.armed === null) return;
-    if (!wasArmed && source !== TRACKPAD) navigator.vibrate?.(8);
-    // The question turns as soon as it can, not when the finger leaves.
-    if (!card.revealed || source === TRACKPAD) count(swipe.armed);
+    if (source === TRACKPAD) count(swipe.armed);
+    else if (!wasArmed) navigator.vibrate?.(8);
   }
 
-  function place({ element, revealed, labels }: SwipeableCard, swipe: CardSwipe) {
+  function place(card: SwipeableCard, swipe: CardSwipe) {
+    const { element } = card;
     settling?.cancel();
     // The card's entrance animation would override the transform.
     element.style.animation = "none";
     element.style.willChange = "transform";
-    const leans = animates(element);
-    if (!revealed) {
-      const tilt = MAX_TILT_DEGREES * Math.max(-1, Math.min(1, swipe.offset / swipe.distance));
-      if (leans) element.style.transform = `perspective(1400px) rotateY(${tilt}deg)`;
-      return;
-    }
-    const lean = leans ? (3 * swipe.offset) / Math.max(1, element.offsetWidth) : 0;
+    const lean = animates(element) ? (3 * swipe.offset) / Math.max(1, element.offsetWidth) : 0;
     element.style.transform = `translateX(${swipe.offset}px) rotate(${lean}deg)`;
-    showMark(element, labels[swipe.direction], swipe);
+    showMark(card, swipe);
   }
 
-  function showMark(element: HTMLElement, label: string | undefined, swipe: CardSwipe) {
+  function showMark({ element, revealed, labels }: SwipeableCard, swipe: CardSwipe) {
     if (!mark) {
       mark = document.createElement("div");
       mark.setAttribute("aria-hidden", "true");
@@ -116,7 +102,10 @@ export function followSwipes(
       mark.style.top = `${Math.max(0, -element.getBoundingClientRect().top) + 16}px`;
       element.append(mark);
     }
-    mark.className = `swipe-mark is-${swipe.direction}${swipe.armed ? " is-armed" : ""}`;
+    const label = labels[swipe.direction];
+    // Showing the answer is the same in both directions; only Missed it looks different.
+    const missed = revealed && swipe.direction === "left";
+    mark.className = `swipe-mark${missed ? " is-missed" : ""}${swipe.armed ? " is-armed" : ""}`;
     mark.textContent = label ?? "";
     mark.style.opacity = label ? String(Math.min(1, Math.abs(swipe.offset) / swipe.distance)) : "0";
   }

@@ -73,7 +73,7 @@ beforeEach(() => {
 describe("swiping the study card with a finger", () => {
   it("reveals with a swipe to either side, then answers Got it to the right and Missed it to the left", async () => {
     const study = await openStudy();
-    drag(study.card(), 80);
+    drag(study.card(), 150);
     expect(study.isRevealed()).toBe(true);
     expect(study.position()).toBe("1");
     drag(study.card(), 150);
@@ -81,23 +81,36 @@ describe("swiping the study card with a finger", () => {
     expect(study.isRevealed()).toBe(false);
     await waitFor(() => expect(study.saved()).toContain('"streak":1'));
 
-    drag(study.card(), -80);
+    drag(study.card(), -150);
     expect(study.isRevealed()).toBe(true);
     drag(study.card(), -150);
     expect(study.position()).toBe("3");
     await waitFor(() => expect(study.saved()).toContain('"lapses":1'));
   });
 
-  it("reveals without answering when one swipe goes on and on", async () => {
+  it("lets the learner play with the question, and reveals only when the finger leaves far enough out", async () => {
     const study = await openStudy();
+    drag(study.card(), 380, 0, { end: "" });
+    expect(study.isRevealed()).toBe(false);
+    expect(study.card().style.transform).toContain("translateX(");
+    expect(study.mark()).toHaveTextContent("Mostrar respuesta");
+    // Back to where it started.
+    const pointer = { pointerId: 1, pointerType: "touch", isPrimary: true, clientX: 400, clientY: 300 };
+    send("pointermove", study.card(), pointer);
+    time += 500;
+    send("pointerup", study.card(), pointer);
+    expect(study.isRevealed()).toBe(false);
+    expect(study.card().style.transform).toBe("");
+
     drag(study.card(), 380);
     expect(study.isRevealed()).toBe(true);
     expect(study.position()).toBe("1");
+    expect(study.mark()).toBeNull();
   });
 
   it("names the answer while the card moves, and puts everything back when it did not go far enough", async () => {
     const study = await openStudy();
-    drag(study.card(), 80);
+    drag(study.card(), 150);
     drag(study.card(), 100, 0, { end: "" });
     expect(study.mark()).toHaveTextContent("La sabía");
     expect(study.card().style.transform).toContain("translateX");
@@ -117,7 +130,7 @@ describe("swiping the study card with a finger", () => {
 
   it("does not answer when the browser takes the touch over", async () => {
     const study = await openStudy();
-    drag(study.card(), 80);
+    drag(study.card(), 150);
     drag(study.card(), 200, 0, { end: "pointercancel" });
     expect(study.position()).toBe("1");
     expect(study.card().style.transform).toBe("");
@@ -125,7 +138,7 @@ describe("swiping the study card with a finger", () => {
 
   it("does not answer the next card when a button answered during the swipe", async () => {
     const study = await openStudy();
-    drag(study.card(), 80);
+    drag(study.card(), 150);
     drag(study.card(), 200, 0, { end: "" });
     act(() => screen.getByRole("button", { name: /La sabía/ }).click());
     expect(study.position()).toBe("2");
@@ -147,7 +160,7 @@ describe("swiping the study card with a finger", () => {
     const study = await openStudy();
     act(() => screen.getByRole("button", { name: /^Dominadas/ }).click());
     await waitFor(() => expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "1"));
-    drag(study.card(), 80);
+    drag(study.card(), 150);
     drag(study.card(), -300);
     expect(study.isRevealed()).toBe(true);
     drag(study.card(), 150);
