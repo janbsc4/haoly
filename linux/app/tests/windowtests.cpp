@@ -2,6 +2,7 @@
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDir>
+#include <QHoverEvent>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
@@ -14,6 +15,7 @@
 #include <QTest>
 #include <QTimer>
 #include <QToolButton>
+#include <QTreeWidget>
 #include <QUrlQuery>
 #include <algorithm>
 #include <memory>
@@ -235,6 +237,45 @@ private slots:
         }
         QVERIFY2(dark >= 14, "The icon is not drawn as it is elsewhere");
         QVERIFY2(tinted > 0, "The selected row is not marked");
+    }
+
+    void whatIsSelectedAndWhatThePointerIsOnAreMarkedInTheSameShape() {
+        auto *sidebar = m_window->findChild<QTreeWidget *>();
+        QWidget *rows = sidebar->viewport();
+        // One without a count, whose bold digits would reach further.
+        QTreeWidgetItem *other = sidebar->topLevelItem(3);
+        const QRect row(0, sidebar->visualItemRect(other).top(), rows->width(), sidebar->visualItemRect(other).height());
+        // The row and the ones around it.
+        const auto picture = [&] { return rows->grab(row.adjusted(0, -row.height(), 0, row.height())).toImage(); };
+        m_window->open("stats");
+        const QImage plain = picture();
+        const auto marked = [&] {
+            const QImage now = picture();
+            QRect changed;
+            for (int y = 0; y < now.height(); ++y) {
+                for (int x = 0; x < now.width(); ++x) {
+                    // Smooth edges reach one pixel further, too faint to see.
+                    if (qAbs(qGray(now.pixel(x, y)) - qGray(plain.pixel(x, y))) > 3) changed |= QRect(x, y, 1, 1);
+                }
+            }
+            return changed;
+        };
+        const auto point = [&](QPointF at) {
+            QHoverEvent event(QEvent::HoverMove, at, rows->mapToGlobal(at), QPointF(-1, -1));
+            QApplication::sendEvent(rows, &event);
+        };
+        point(QRectF(row).center());
+        const QRect pointed = marked();
+        QVERIFY2(pointed.height() > row.height() / 2, "What the pointer is on is not marked");
+        QVERIFY2(pointed.height() < row.height(), "The marks of two rows touch");
+        save(sidebar, "pointed");
+        sidebar->setCurrentItem(other);
+        QCOMPARE(marked(), pointed);
+        sidebar->setFocus();
+        QCOMPARE(marked(), pointed);
+        save(sidebar, "pointed-and-selected");
+        point(QPointF(5, rows->height() - 1));
+        QCOMPARE(marked(), pointed);
     }
 
     void textCanStillBeReadWhenTheDesktopTurnsDark() {

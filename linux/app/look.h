@@ -52,8 +52,8 @@ private:
     Kind m_kind;
 };
 
-// Marks what is selected with a tint of the accent. Styles disagree on the color of a selected icon,
-// and some make it white on a pale background.
+// Marks what is selected, and fainter what the pointer is on, with a tint of the accent in one shape.
+// Styles disagree on the color of a selected icon, and some make it white on a pale background.
 class SelectionDelegate : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;

@@ -204,7 +204,8 @@ void Look::Sheet::paintEvent(QPaintEvent *) {
 
 void Look::SelectionDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const {
     QStyleOptionViewItem item = option;
-    if (option.state & QStyle::State_Selected) {
+    const bool isSelected = option.state & QStyle::State_Selected, isHovered = option.state & QStyle::State_MouseOver;
+    if (isSelected || isHovered) {
         const QColor accent = option.palette.color(QPalette::Highlight);
         // Each column of a row draws its part of the same shape.
         QRect shape = option.rect;
@@ -216,13 +217,22 @@ void Look::SelectionDelegate::paint(QPainter *painter, const QStyleOptionViewIte
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
         painter->setClipRect(option.rect);
-        painter->setBrush(mixed(accent, option.palette.color(QPalette::Base), isDark(option.palette) ? 0.35 : 0.14));
-        painter->setPen(view && view->hasFocus() ? QPen(accent, 1.5) : Qt::NoPen);
-        painter->drawRoundedRect(QRectF(shape).adjusted(4, 1, -4, -1), 8, 8);
+        const QRectF mark = QRectF(shape).adjusted(4, 1, -4, -1);
+        const qreal strength = !isSelected ? 0.5 : isHovered ? 1.4 : 1;
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(mixed(accent, option.palette.color(QPalette::Base), strength * (isDark(option.palette) ? 0.35 : 0.14)));
+        painter->drawRoundedRect(mark, 8, 8);
+        if (isSelected && view && view->hasFocus()) {
+            // Within the mark, which stays as large as the others.
+            painter->setPen(QPen(accent, 1.5));
+            painter->setBrush(Qt::NoBrush);
+            painter->drawRoundedRect(mark.adjusted(0.75, 0.75, -0.75, -0.75), 7.25, 7.25);
+        }
         painter->restore();
-        item.font.setWeight(QFont::DemiBold);
     }
-    item.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus);
+    if (isSelected) item.font.setWeight(QFont::DemiBold);
+    // The style would draw its own marks, in another shape.
+    item.state &= ~(QStyle::State_Selected | QStyle::State_HasFocus | QStyle::State_MouseOver);
     QStyledItemDelegate::paint(painter, item, index);
 }
 
