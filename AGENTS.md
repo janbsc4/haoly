@@ -84,8 +84,9 @@ The repository, not prose, is the authority on how things work. Documentation ex
 ## Engineering priorities
 
 1. User experience first: fast, responsive, lightweight. Optimize perceived performance; avoid unnecessary re-renders, bundle size, and network requests.
-2. Readability: clear names, small focused functions, explicit logic. Comments explain why, not what.
-3. Simplicity: the simplest correct solution; no speculative abstractions or dependencies. Follow YAGNI principles.
+2. A clean interface: Jan values it highly, and explanation texts keep sneaking in. Do not add text that explains the interface, how a feature works or where a number comes from. A text stays only if it does something important: learners need it to act, to know what happens to their data, or to understand an error or an empty screen. When in doubt, leave it out; if a screen needs explaining, make the screen clearer instead.
+3. Readability: clear names, small focused functions, explicit logic. Comments explain why, not what.
+4. Simplicity: the simplest correct solution; no speculative abstractions or dependencies. Follow YAGNI principles.
 
 If a feature requires significant architectural complexity, stop and explain why, what alternatives exist, and the trade-offs before building it. Prefer consistency with the existing codebase; keep changes small and single-purpose so mistakes are cheap to revert.
 
