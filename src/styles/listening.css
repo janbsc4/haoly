@@ -10,7 +10,7 @@
   display: flex;
   gap: 3px;
   width: fit-content;
-  margin: 0 auto;
+  margin: 0 auto 22px;
   padding: 4px;
   border-radius: 999px;
   background: var(--surface-warm);
@@ -35,15 +35,6 @@
   background: var(--surface);
   color: var(--ink);
   box-shadow: 0 1px 3px #23201b12;
-}
-
-.listening-description {
-  max-width: 52ch;
-  margin: 12px auto 22px;
-  color: var(--muted);
-  font-size: 0.875rem;
-  text-align: center;
-  text-wrap: balance;
 }
 
 .listening-notice {
@@ -400,11 +391,6 @@
 @media (max-width: 959px) {
   .listening {
     margin-top: 20px;
-  }
-
-  .listening-description {
-    margin: 8px auto 16px;
-    font-size: 0.8rem;
   }
 
   .listening-card {

@@ -1240,8 +1240,7 @@ html:has(dialog[open]) {
   letter-spacing: -0.03em;
 }
 
-.confirm-dialog > p:not(.eyebrow),
-.packs-intro {
+.confirm-dialog > p:not(.eyebrow) {
   color: var(--muted);
 }
 

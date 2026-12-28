@@ -10,7 +10,6 @@ struct PacksView: View {
         let open = Set(model.state.openPackIds)
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
-                Text(strings.intro).foregroundStyle(Color.muted)
                 section(strings.unopened, model.library.packs.filter { !open.contains($0.id) }, isOpen: false)
                 section(strings.opened, model.library.packs.filter { open.contains($0.id) }, isOpen: true)
             }

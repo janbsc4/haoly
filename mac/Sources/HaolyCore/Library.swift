@@ -166,7 +166,7 @@ public struct Strings: Decodable, Sendable {
     }
 
     public struct Packs: Decodable, Sendable {
-        public let button, title, intro, unopened, opened: String
+        public let button, title, unopened, opened: String
     }
 
     public struct Empty: Decodable, Sendable {
@@ -202,7 +202,7 @@ public struct Strings: Decodable, Sendable {
         let kinds, prompts: [String: String]
         let progressTemplate, sandhiTemplate, summaryTitleTemplate: String
         let toneNames: [String]
-        public let title, description, play, slow, neutralShort, undo, correct, wrong, next, finish: String
+        public let title, play, slow, neutralShort, undo, correct, wrong, next, finish: String
         public let summaryEyebrow, summaryPerfect, summaryReview, again: String
         public let muted, unmute, noVoice, voiceSettings, empty: String
 
