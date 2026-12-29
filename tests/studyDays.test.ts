@@ -68,12 +68,17 @@ describe("stored daily records", () => {
   const key = studyDayKey(today, source);
 
   it("round-trips records and leaves out malformed ones", () => {
-    localStudyDays.writeGuest({
-      [key]: saved,
-      wrong_key: saved,
-      [studyDayKey(today, "otherbrowser")]: { ...saved, source: "otherbrowser", answered: -1 },
-      [studyDayKey("2026-13-45", source)]: { ...saved, day: "2026-13-45" },
-    });
+    localStudyDays.writeGuest({ [key]: saved });
+    expect(localStudyDays.readGuest().value).toEqual({ [key]: saved });
+    window.localStorage.setItem("yuwenke:guest-study-days:v1", JSON.stringify({
+      schemaVersion: 1,
+      entries: {
+        [key]: saved,
+        wrong_key: saved,
+        [studyDayKey(today, "otherbrowser")]: { ...saved, source: "otherbrowser", answered: -1 },
+        [studyDayKey("2026-13-45", source)]: { ...saved, day: "2026-13-45" },
+      },
+    }));
     expect(localStudyDays.readGuest().value).toEqual({ [key]: saved });
   });
 

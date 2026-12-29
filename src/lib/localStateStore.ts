@@ -1,5 +1,6 @@
 export interface StorageResult<T> {
   value: T;
+  /** False when the browser refuses to read or save it, so that it ends with the page. */
   available: boolean;
 }
 
@@ -12,6 +13,7 @@ interface LocalStateStoreOptions<T> {
   serialize?: (value: T) => unknown;
 }
 
+/** Values are never changed in place, so reading the same one twice returns the same object. */
 export interface LocalStateStore<T> {
   readGuest: () => StorageResult<T>;
   writeGuest: (value: T) => boolean;
@@ -45,38 +47,52 @@ export function createLocalStateStore<T>({
   parse,
   serialize = (value) => value,
 }: LocalStateStoreOptions<T>): LocalStateStore<T> {
+  // The last value of each key, with the text it was saved as. The text is undefined
+  // when the browser refused to save it: until it does, the value is only here.
+  const held = new Map<string, { raw: string | null | undefined; value: T }>();
+
+  const parseRaw = (raw: string | null): T => {
+    if (!raw) return emptyValue();
+    try {
+      return parse(JSON.parse(raw)) ?? emptyValue();
+    } catch {
+      return emptyValue();
+    }
+  };
+
   const read = (key: string): StorageResult<T> => {
-    const storage = availableStorage();
-    if (!storage) return { value: emptyValue(), available: false };
+    const last = held.get(key);
+    if (last && last.raw === undefined) return { value: last.value, available: false };
     let raw: string | null;
     try {
+      const storage = availableStorage();
+      if (!storage) return { value: emptyValue(), available: false };
       raw = storage.getItem(key);
     } catch {
       return { value: emptyValue(), available: false };
     }
-    if (!raw) return { value: emptyValue(), available: true };
-    try {
-      return {
-        value: parse(JSON.parse(raw)) ?? emptyValue(),
-        available: true,
-      };
-    } catch {
-      return { value: emptyValue(), available: true };
-    }
+    if (last?.raw === raw) return { value: last.value, available: true };
+    const value = parseRaw(raw);
+    held.set(key, { raw, value });
+    return { value, available: true };
   };
 
   const write = (key: string, value: T): boolean => {
-    const storage = availableStorage();
-    if (!storage) return false;
+    const raw = JSON.stringify(serialize(value));
     try {
-      storage.setItem(key, JSON.stringify(serialize(value)));
+      const storage = availableStorage();
+      if (!storage) throw new Error("No storage.");
+      storage.setItem(key, raw);
+      held.set(key, { raw, value });
       return true;
     } catch {
+      held.set(key, { raw: undefined, value });
       return false;
     }
   };
 
   const remove = (key: string): boolean => {
+    held.delete(key);
     const storage = availableStorage();
     if (!storage) return false;
     try {

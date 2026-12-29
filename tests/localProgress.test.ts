@@ -139,3 +139,19 @@ it("reports unavailable storage when reading is blocked", () => {
     reads.mockRestore();
   }
 });
+
+it("keeps what the browser refuses to save until the page closes or it can be saved", () => {
+  localProgress.writeGuest({});
+  const newer = { ...saved, clientUpdatedAt: 456 };
+  const writes = vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
+    throw new DOMException("Storage full", "QuotaExceededError");
+  });
+  try {
+    expect(localProgress.writeGuest({ [savedKey]: saved })).toBe(false);
+    expect(localProgress.readGuest()).toEqual({ value: { [savedKey]: saved }, available: false });
+  } finally {
+    writes.mockRestore();
+  }
+  expect(localProgress.writeGuest({ [savedKey]: newer })).toBe(true);
+  expect(localProgress.readGuest()).toEqual({ value: { [savedKey]: newer }, available: true });
+});

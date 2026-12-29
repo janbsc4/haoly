@@ -737,3 +737,70 @@ describe("initial session readiness", () => {
     expect(result.current.user).toBeNull();
   });
 });
+
+describe("a guest with two tabs open", () => {
+  const renderGuest = () => renderHook(() => useProgressSync(options, {
+    firebaseConfigured: false, loadFirebaseClient: async () => firebaseAdapter().client,
+  }));
+
+  it("keeps what each tab studied", () => {
+    const [first, second] = [renderGuest(), renderGuest()];
+    act(() => first.result.current.setStatus("FC001", "hanzi-meaning", "known", "recalled"));
+    act(() => first.result.current.openPack("CP002"));
+    act(() => second.result.current.setStatus("FC002", "hanzi-meaning", "learning", "missed"));
+    act(() => second.result.current.setFavorite("FC002", true));
+
+    expect(Object.keys(localProgress.readGuest().value)).toEqual(["FC001::hanzi-meaning", "FC002::hanzi-meaning"]);
+    expect(localCardPacks.readGuest().value?.openPackIds).toEqual(["CP001", "CP002"]);
+    expect(Object.keys(localFavorites.readGuest().value)).toEqual(["FC002"]);
+    expect(Object.values(localStudyDays.readGuest().value).find(({ answered }) => answered > 0)?.answered).toBe(2);
+  });
+
+  it("shows in one tab what the other studied, and starts over in both", () => {
+    const [first, second] = [renderGuest(), renderGuest()];
+    const changedElsewhere = () => act(() => void window.dispatchEvent(new Event("storage")));
+    act(() => first.result.current.setStatus("FC001", "hanzi-meaning", "known", "recalled"));
+    changedElsewhere();
+    expect(second.result.current.progress["FC001::hanzi-meaning"]?.status).toBe("known");
+
+    act(() => void first.result.current.resetStudy());
+    changedElsewhere();
+    expect(second.result.current.progress).toEqual({});
+    expect(second.result.current.studyDays).toEqual({});
+    act(() => second.result.current.setStatus("FC002", "hanzi-meaning", "known", "recalled"));
+    expect(Object.keys(localProgress.readGuest().value)).toEqual(["FC002::hanzi-meaning"]);
+  });
+});
+
+it("sends an account's answers, favorites and packs when the browser has no room to save them", async () => {
+  const { client, publishProgress, publishPackState, publishFavorites } = firebaseAdapter();
+  const { result } = renderAuthenticatedSync(client);
+  await waitFor(() => expect(client.observeCloudCardPackState).toHaveBeenCalled());
+  act(() => {
+    publishPackState(packState());
+    publishProgress({});
+    publishFavorites({});
+  });
+  await waitFor(() => expect(result.current.syncState).toBe("synced"));
+
+  const full = vi.spyOn(window.localStorage, "setItem").mockImplementation(() => {
+    throw new DOMException("Storage full", "QuotaExceededError");
+  });
+  try {
+    act(() => {
+      result.current.setStatus("FC001", "hanzi-meaning", "known", "recalled");
+      result.current.setFavorite("FC002", true);
+      result.current.openPack("CP002");
+    });
+    await waitFor(() => expect(result.current.syncState).toBe("synced"));
+    const sentTo = (write: ProgressSyncFirebaseClient["writeCloudProgressBatch" | "writeCloudFavoritesBatch"]) =>
+      vi.mocked(write).mock.calls.flatMap(([, entries]) => Object.keys(entries));
+    expect(sentTo(client.writeCloudProgressBatch)).toEqual(["FC001::hanzi-meaning"]);
+    expect(sentTo(client.writeCloudFavoritesBatch)).toEqual(["FC002"]);
+    expect(vi.mocked(client.mergeCloudCardPackState).mock.lastCall?.[1].openPackIds).toEqual(["CP001", "CP002"]);
+    expect(result.current.storageAvailable).toBe(false);
+  } finally {
+    full.mockRestore();
+    act(() => void result.current.signOut());
+  }
+});
