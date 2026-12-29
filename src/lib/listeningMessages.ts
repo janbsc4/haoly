@@ -4,7 +4,6 @@ import type { DrillKind } from "./listening";
 // Lives apart from messages.ts so the copy loads with the lazy Listen panel.
 export interface ListeningMessages {
   title: string;
-  description: string;
   kindsAria: string;
   kinds: Record<DrillKind, string>;
   prompts: Record<DrillKind, string>;
@@ -38,8 +37,6 @@ export interface ListeningMessages {
 
 const es: ListeningMessages = {
   title: "Escucha",
-  description:
-    "Oye palabras de tus packs abiertos y di qué oyes. Los tonos son lo más difícil del chino; aquí los entrenas de oído.",
   kindsAria: "Tipo de ejercicio",
   kinds: { tones: "Tonos", pinyin: "Pinyin", meaning: "Significado" },
   prompts: {
@@ -78,8 +75,6 @@ const es: ListeningMessages = {
 
 const en: ListeningMessages = {
   title: "Listen",
-  description:
-    "Hear words from your open packs and say what you hear. Tones are the hardest part of Chinese; this trains them by ear.",
   kindsAria: "Drill type",
   kinds: { tones: "Tones", pinyin: "Pinyin", meaning: "Meaning" },
   prompts: {

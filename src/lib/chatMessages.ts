@@ -5,8 +5,6 @@ export const chatMessages = {
     welcome: "A little Chinese, every day.",
     title: "Practice with Léi",
     subtitle: "Chats using your study words",
-    intro:
-      "A short conversation with the words you’re learning. Reveal pinyin, a translation, or a hint whenever you need it.",
     topic: "Conversation topic",
     anyTopic: "Let Léi choose",
     start: "Start a conversation",
@@ -62,9 +60,6 @@ export const chatMessages = {
     confirmClear: "Delete this conversation from this browser?",
     cancel: "Keep conversation",
     recap: "Words you used",
-    recapNote: "Suggested by Léi. Open a card to review it.",
-    emptyProgress:
-      "Still getting started? Léi will begin with a simple greeting. Add cards to Learning for more personal practice.",
     remaining: "messages left today",
     savedError:
       "History could not be saved in this browser. You can still chat.",
@@ -89,8 +84,6 @@ export const chatMessages = {
     welcome: "Un poco de chino, cada día.",
     title: "Practica con Léi",
     subtitle: "Conversa con las palabras que estudias",
-    intro:
-      "Conversa con las palabras que estudias. Consulta el pinyin, el significado o una pista cuando lo necesites.",
     topic: "Tema de conversación",
     anyTopic: "Que elija Léi",
     start: "Empezar una conversación",
@@ -146,9 +139,6 @@ export const chatMessages = {
     confirmClear: "¿Borrar esta conversación de este navegador?",
     cancel: "Conservar conversación",
     recap: "Palabras que has usado",
-    recapNote: "Sugeridas por Léi. Abre una tarjeta para repasarla.",
-    emptyProgress:
-      "¿Estás empezando? Léi comenzará con un saludo sencillo. Añade tarjetas a Estudiar para personalizar la práctica.",
     remaining: "mensajes disponibles hoy",
     savedError:
       "No se pudo guardar el historial en este navegador. Puedes seguir conversando.",

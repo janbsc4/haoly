@@ -12,7 +12,6 @@ PacksPage::PacksPage(Core &core, Navigator &navigator)
     : m_core(core), m_navigator(navigator), m_list(new QListWidget), m_title(Look::label(QString(), 1.3, QFont::DemiBold)),
       m_description(Look::label(QString())), m_open(Look::mainButton({})) {
     auto *layout = new QVBoxLayout(this);
-    layout->addWidget(Look::label(core.text("packs.intro")));
 
     m_list->setViewMode(QListView::IconMode);
     m_list->setMovement(QListView::Static);

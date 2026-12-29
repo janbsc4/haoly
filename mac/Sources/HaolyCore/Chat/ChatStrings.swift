@@ -2,12 +2,12 @@
 public struct ChatStrings: Decodable, Sendable {
     public struct KeyboardHelp: Decodable, Sendable { public let title, intro, mac, official: String }
 
-    public let welcome, title, subtitle, intro, topic, anyTopic, start, signIn: String
+    public let welcome, title, subtitle, topic, anyTopic, start, signIn: String
     public let guestIntro, guestRemaining, guestExhausted, unavailable, privacyTitle: String
     public let input, placeholder, send, thinking, checkingNaturalness: String
     public let showPinyin, hidePinyin, listen, autoplay, speechMuted, meaning, hint, hintShort, correction: String
     let naturalnessLevels, naturalnessFallback: [String: String]
-    public let betterSentence, newChat, clear, cancel, recap, recapNote, emptyProgress, remaining: String
+    public let betterSentence, newChat, clear, cancel, recap, remaining: String
     public let emailUnverified, resendVerification, verificationSent, verificationFailed, startMessage: String
     public let keyboardHelp: KeyboardHelp
     let error, timeout, quota, offline, auth: String

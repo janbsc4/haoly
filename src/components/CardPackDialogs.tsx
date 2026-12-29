@@ -68,7 +68,6 @@ export function CardPackDialogs({
             </div>
             <button type="button" aria-label={m.packs.closeAria} onClick={onClosePanel}><AppIcon name="close" /></button>
           </div>
-          <p className="packs-intro">{m.packs.intro}</p>
           {openedOutsideStudy ? (
             <div className="pack-opened-notice" role="status">
               <p>{m.packs.openedNotice(localized(openedOutsideStudy.title, locale))}</p>

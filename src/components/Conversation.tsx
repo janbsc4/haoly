@@ -643,7 +643,6 @@ export default function Conversation({
                         />
                         {m.recap} · {practiced.length}
                       </summary>
-                      <p>{m.recapNote}</p>
                       <div>{cardButtons(practiced)}</div>
                     </details>
                   )}
@@ -766,7 +765,6 @@ export default function Conversation({
               <div className="chat-intro chat-welcome">
                 <span className="chat-welcome-character" lang="zh-CN" aria-hidden="true">聊</span>
                 <h2>{m.welcome}</h2>
-                <p>{m.intro}</p>
                 <label className="chat-topic">
                   {m.topic}
                   <select
@@ -794,7 +792,6 @@ export default function Conversation({
                   <AppIcon name="chat" />
                 </button>
                 {!owner && <p className="chat-welcome-note">{m.guestIntro}</p>}
-                {!snapshot.length && <p className="chat-welcome-note">{m.emptyProgress}</p>}
               </div>
             )}
             {session.turns.map(({ user, reply }, index) => (

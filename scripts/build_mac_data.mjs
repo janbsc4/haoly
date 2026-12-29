@@ -116,6 +116,9 @@ function topics(locale) {
 // Labels that include their own number, such as "3 cards", as templates.
 const counted = (label) => ({ one: label(1).replace("1", "{count}"), other: label(2).replace("2", "{count}") });
 
+/** For copy that is no longer shown. Installed apps up to Mac 0.1.3 and Linux 0.1.4 refuse all new content without it. */
+const RETIRED = "";
+
 function strings(locale) {
   const m = messages[locale];
   const plural = (label) => ({ one: label(1), other: label(2) });
@@ -166,7 +169,7 @@ function strings(locale) {
     packs: {
       button: m.packs.button,
       title: m.packs.panelTitle,
-      intro: m.packs.intro,
+      intro: RETIRED,
       unopened: m.packs.unopenedTitle,
       opened: m.packs.openedTitle,
     },
@@ -201,7 +204,7 @@ function strings(locale) {
     listening: listeningStrings(listeningMessages[locale]),
     stats: statsStrings(m, statsMessages[locale]),
     account: accountStrings(m, accountMessages[locale]),
-    chat: chatMessages[locale],
+    chat: { ...chatMessages[locale], intro: RETIRED, emptyProgress: RETIRED, recapNote: RETIRED },
     reminders: reminderStrings(studyPromptMessages[locale].reminders, reminderMessage(locale)),
     help: {
       trigger: m.help.trigger,
@@ -216,7 +219,7 @@ function strings(locale) {
 function listeningStrings(t) {
   return {
     title: t.title,
-    description: t.description,
+    description: RETIRED,
     kinds: t.kinds,
     prompts: t.prompts,
     progressTemplate: t.progress("{index}", "{total}"),
@@ -259,7 +262,7 @@ function statsStrings(m, t) {
     mastered: t.mastered,
     stillLearning: t.stillLearning,
     curveAria: t.curveAria,
-    estimatedTemplate: t.estimated("{day}"),
+    estimatedTemplate: RETIRED,
     answeredTitle: t.answeredTitle,
     answered: counted(t.answered),
     answeredEmpty: t.answeredEmpty,

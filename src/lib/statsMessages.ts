@@ -22,7 +22,6 @@ export interface StatsMessages {
   mastered: string;
   stillLearning: string;
   curveAria: string;
-  estimated: (day: string) => string;
   answeredTitle: string;
   answered: (count: number) => string;
   answeredEmpty: string;
@@ -56,8 +55,6 @@ const es: StatsMessages = {
   mastered: "Dominadas",
   stillLearning: "Aprendiendo",
   curveAria: "Cartas dominadas y cartas que estás aprendiendo, a lo largo del tiempo",
-  estimated: (day) =>
-    `Haoly guarda un registro diario desde el ${day}. Lo anterior es una estimación según tus cartas guardadas.`,
   answeredTitle: "Cartas que respondiste",
   answered: (count) => (count === 1 ? "1 respuesta" : `${count} respuestas`),
   answeredEmpty: "Tus respuestas se cuentan desde hoy. Aquí verás tu primera semana.",
@@ -91,8 +88,6 @@ const en: StatsMessages = {
   mastered: "Mastered",
   stillLearning: "Still learning",
   curveAria: "Cards mastered and cards still learning, over time",
-  estimated: (day) =>
-    `Haoly has kept a daily record since ${day}. Anything earlier is an estimate from your saved cards.`,
   answeredTitle: "Cards you answered",
   answered: (count) => (count === 1 ? "1 answer" : `${count} answers`),
   answeredEmpty: "Your answers count from today. Your first week will show here.",

@@ -202,7 +202,6 @@ export default function ListeningDrills({
           </button>
         ))}
       </div>
-      <p className="listening-description">{t.description}</p>
 
       {!hasChineseVoice ? (
         <p className="listening-notice" role="status">

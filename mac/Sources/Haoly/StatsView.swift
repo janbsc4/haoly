@@ -52,12 +52,6 @@ struct StatsView: View {
                     }
                 }
                 CurveChart(curve: stats.curve, names: names)
-                if let day = stats.estimatedBefore {
-                    Text(copy.estimated(before: names.day(day)))
-                        .font(.system(size: 13))
-                        .foregroundStyle(Color.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
             HStack(alignment: .top, spacing: 20) {
                 AnsweredPanel(weeks: stats.weeks, names: names)

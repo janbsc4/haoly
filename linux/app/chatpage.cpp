@@ -177,7 +177,6 @@ void ChatPage::refresh() {
 void ChatPage::showWelcome(QBoxLayout *column) {
     column->addStretch();
     column->addWidget(Look::centered(Look::label(m_core.text("chat.welcome"), 2, QFont::DemiBold)));
-    column->addWidget(Look::centered(Look::label(m_core.text("chat.intro"))));
 
     auto *topics = new QComboBox;
     topics->addItem(m_core.text("chat.anyTopic"), "");
@@ -205,9 +204,6 @@ void ChatPage::showWelcome(QBoxLayout *column) {
 
     QStringList notes;
     if (m_chat["isGuest"].toBool()) notes += m_core.text("chat.guestIntro");
-    if (m_core.state()["mastered"].toInt() + m_core.state()["learning"].toInt() == 0) {
-        notes += m_core.text("chat.emptyProgress");
-    }
     notes += m_core.both(
         "Tus mensajes y el material de aprendizaje seleccionado se envían a nuestro proveedor de IA. El historial se guarda en este equipo. La IA puede equivocarse; el chat no cambia el progreso de tus tarjetas.",
         "Your messages and selected learning material are sent to our AI provider. History stays on this computer. AI corrections can be wrong; chat does not change your card progress."
