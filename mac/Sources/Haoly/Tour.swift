@@ -1,5 +1,6 @@
 import AppKit
 import HaolyCore
+import SwiftUI
 
 /// Saves a picture of every screen, to look at after a change, then quits:
 ///
@@ -102,30 +103,36 @@ final class Tour {
 
         let panels = [
             ("settings", #selector(AppDelegate.showSettings)), ("help", #selector(AppDelegate.showHaolyHelp)),
-            ("stats", #selector(AppDelegate.showStats)),
         ]
-        learner.study.change { $0 = afterFourMonths() }
         for (name, action) in panels {
             NSApp.sendAction(action, to: nil, from: nil)
             try await Task.sleep(for: .milliseconds(600))
             // Not `keyWindow`: there is none while another app is in front.
             guard let panel = NSApp.orderedWindows.first(where: { $0 !== window && $0.isVisible }) else { continue }
-            let style = panel.styleMask
-            if name == "stats" {
-                // Tall enough to see all of it without scrolling. macOS keeps windows with a title bar as small as the screen.
-                panel.styleMask = .borderless
-                panel.setContentSize(NSSize(width: 900, height: 1240))
-            }
             try await save(panel, "\(prefix)-\(name)")
-            panel.styleMask = style
             panel.close()
+        }
+
+        model.show(.stats)
+        learner.study.startOver()
+        try await save(window, "\(prefix)-stats-new")
+        learner.study.change { $0 = afterFourMonths() }
+        try await save(window, "\(prefix)-stats")
+        // All of it without scrolling, as wide as beside the sidebar and in the smallest window.
+        let sizes: [(width: CGFloat, height: CGFloat, name: String)] = [
+            (820, 1240, "stats-whole"), (HaolyApp.minimumSize.width, 1560, "stats-narrow"),
+        ]
+        for (width, height, name) in sizes {
+            let whole = NSWindow(contentViewController: NSHostingController(rootView: StatsView(model: model)))
+            whole.isReleasedWhenClosed = false
+            // macOS keeps windows with a title bar as small as the screen.
+            whole.styleMask = .borderless
+            whole.setContentSize(NSSize(width: width, height: height))
+            whole.orderFront(nil)
+            try await save(whole, "\(prefix)-\(name)")
+            whole.close()
         }
         learner.study.startOver()
-        NSApp.sendAction(#selector(AppDelegate.showStats), to: nil, from: nil)
-        if let panel = NSApp.orderedWindows.first(where: { $0 !== window && $0.isVisible }) {
-            try await save(panel, "\(prefix)-stats-new")
-            panel.close()
-        }
         if let own = (NSApp.delegate as? AppDelegate)?.windows.open(.packs, from: window, showsSidebar: false).window {
             try await save(own, "\(prefix)-own-window")
             own.close()

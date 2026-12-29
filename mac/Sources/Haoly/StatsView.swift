@@ -3,10 +3,9 @@ import SwiftUI
 
 /// The learner's progress in graphs, like `Stats.tsx`.
 struct StatsView: View {
-    let model: Learner
-    let goToStudy: () -> Void
+    let model: StudyModel
 
-    /// Until the learner picks one: an account's days can arrive after the window opens.
+    /// Until the learner picks one: an account's days can arrive after the screen opens.
     @ViewState private var picked: Stats.Range?
     @ViewState private var now = LearnerModel.now
 
@@ -23,8 +22,7 @@ struct StatsView: View {
         .foregroundStyle(Color.ink)
         .tint(.raspberry)
         .background(Color.paper)
-        .frame(minWidth: 680, minHeight: 420)
-        // The window can stay around for days.
+        // The screen can stay open for days.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in now = LearnerModel.now }
     }
 
@@ -68,7 +66,7 @@ struct StatsView: View {
             .fixedSize(horizontal: false, vertical: true)
             packs(copy)
         }
-        .padding(EdgeInsets(top: 6, leading: 32, bottom: 32, trailing: 32))
+        .padding(EdgeInsets(top: 24, leading: 32, bottom: 32, trailing: 32))
         .frame(maxWidth: 1040)
         .frame(maxWidth: .infinity)
     }
@@ -94,13 +92,14 @@ struct StatsView: View {
     }
 
     private func packs(_ copy: Strings.Stats) -> some View {
-        let rows = model.state.packStats(model.units, packs: model.library.packs)
+        let rows = model.state.packStats(model.learner.units, packs: model.library.packs)
         let finished = rows.count(where: \.isFinished)
         let summary = [
             finished > 0 ? copy.packsFinished(finished) : nil,
             rows.count > finished ? copy.packsStarted(rows.count - finished) : nil,
         ].compactMap { $0 }.joined(separator: ", ")
-        let columns = [GridItem(.flexible(), spacing: 32), GridItem(.flexible())]
+        // Two columns, or one where the names would not fit.
+        let columns = [GridItem(.adaptive(minimum: 300), spacing: 32)]
         return Panel {
             PanelTitle(title: copy.packsTitle, detail: Text(summary + "."))
             LazyVGrid(columns: columns, spacing: 14) {
@@ -124,7 +123,7 @@ struct StatsView: View {
                 .accessibilityHidden(true)
             Text(copy.emptyTitle).font(.title2.weight(.bold))
             Text(copy.emptyBody).foregroundStyle(Color.muted)
-            Button(model.strings.goToStudy, action: goToStudy)
+            Button(model.strings.goToStudy) { model.show(.study(.study)) }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.extraLarge)
                 .padding(.top, 8)

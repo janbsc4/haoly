@@ -22,7 +22,7 @@ It includes:
 - lilac highlighting for proper names across Hanzi, pinyin, and Spanish;
 - an in-app guide explaining the study flow and visual conventions;
 - twenty-eight editable card packs for progressive discovery: sixteen for HSK 1–2 and one of extras;
-- a progress screen, opened from the study toolbar or the account menu, with graphs of mastered cards, weekly answers, cards remembered, and packs;
+- a progress screen, opened from the study toolbar or the account menu (in the Mac and Linux apps, from the sidebar), with graphs of mastered cards, weekly answers, cards remembered, and packs;
 - guest progress, daily records, favorites, and open packs in local storage;
 - optional Google or email sign-in, account settings, account deletion and Firestore synchronization for study state;
 - a privacy policy in Spanish and English at `/es/privacy/` and `/en/privacy/`.
