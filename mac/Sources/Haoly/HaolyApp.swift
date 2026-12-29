@@ -28,7 +28,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private(set) lazy var windows = makeWindows()
     private var settings: NSWindow?
     private var help: NSWindow?
-    private var stats: NSWindow?
     private let updater = Updater()
     private let connection = NWPathMonitor()
 
@@ -160,25 +159,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         window.makeKeyAndOrderFront(nil)
     }
 
-    @objc func showStats(_ sender: Any?) {
-        let window = stats ?? panel(
-            StatsView(model: learner) { [windows] in windows.show(.study(.study)) },
-            styleMask: [.titled, .closable, .miniaturizable, .resizable]
-        )
-        if stats == nil {
-            window.setContentSize(NSSize(width: 900, height: 780))
-            window.center()
-        }
-        stats = window
-        titlePanels()
-        window.makeKeyAndOrderFront(nil)
-    }
-
     /// Again when the language changes, which happens in one of these windows.
     func titlePanels() {
         settings?.title = MainMenu.settingsTitle(learner.locale)
         help?.title = learner.strings.help.title
-        stats?.title = learner.strings.stats.title
     }
 
     /// A measuring run resizes the window, which must not become the learner's size.

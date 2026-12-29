@@ -160,11 +160,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case .study:
             content.show(studyScreen)
             window?.makeFirstResponder(studyScreen.card)
-        case .packs, .listen, .chat:
+        case .packs, .listen, .chat, .stats:
             guard shownScreen != screen else { return }
             let view = switch screen {
             case .packs: hosting(PacksView(model: model))
             case .listen: hosting(ListenView(app: model))
+            case .stats: hosting(StatsView(model: model))
             default: hosting(ChatView(model: windows.chat, study: model, account: account))
             }
             content.show(view)
@@ -445,6 +446,7 @@ extension Screen {
         case .packs: strings.packs.button
         case .listen: strings.listening.title
         case .chat: "Léi"
+        case .stats: strings.stats.title
         }
     }
 
@@ -456,6 +458,7 @@ extension Screen {
         case .packs: "envelope"
         case .listen: "ear"
         case .chat: "bubble.left.and.bubble.right"
+        case .stats: "chart.line.uptrend.xyaxis"
         }
     }
 }

@@ -8,8 +8,9 @@ enum Screen: Hashable {
     case packs
     case listen
     case chat
+    case stats
 
-    static let all: [Screen] = StudyView.allCases.map(Screen.study) + [.packs, .listen, .chat]
+    static let all: [Screen] = StudyView.allCases.map(Screen.study) + [.packs, .listen, .chat, .stats]
 
     /// Its name in the saved state of a window.
     var id: String {
@@ -18,6 +19,7 @@ enum Screen: Hashable {
         case .packs: "packs"
         case .listen: "listen"
         case .chat: "chat"
+        case .stats: "stats"
         }
     }
 
