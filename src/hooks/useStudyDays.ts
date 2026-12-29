@@ -74,6 +74,14 @@ export function useStudyDays({
     setStudyDays(next);
   }, []);
 
+  /** What is known now, with what another tab saved: both add to the same record of today. */
+  const latestDays = useCallback(
+    (owner: string | null) => owner
+      ? mergeLocalEntries(daysRef.current, localStudyDays.readUser(owner).value)
+      : localStudyDays.readGuest().value,
+    [],
+  );
+
   const send = useCallback(async () => {
     const { uid: owner, resetAt: boundary, synced: ready, loadFirebaseClient: load } = latest.current;
     if (!owner || boundary === null || !ready) return;
@@ -163,7 +171,8 @@ export function useStudyDays({
   useEffect(() => {
     if (resetAt === null) return;
     const isCurrent = (entry: StudyDay) => entry.resetAt === resetAt;
-    if (Object.values(daysRef.current).every(isCurrent)) return;
+    const days = latestDays(uid);
+    if (Object.values(days).every(isCurrent)) return;
     // A day's counts cannot be split at the moment of a reset, so the account's own
     // days go; a guest never took part in what was reset.
     const keep = (days: StudyDayMap): StudyDayMap =>
@@ -173,7 +182,7 @@ export function useStudyDays({
         ),
         resetAt,
       );
-    const kept = keep(daysRef.current);
+    const kept = keep(days);
     replace(kept);
     if (uid) {
       localStudyDays.writeUser(uid, kept);
@@ -181,7 +190,7 @@ export function useStudyDays({
     } else {
       localStudyDays.writeGuest(kept);
     }
-  }, [resetAt, uid, replace]);
+  }, [resetAt, uid, latestDays, replace]);
 
   // Runs last, so a boundary that arrives together with the first sync still counts.
   useEffect(() => {
@@ -191,11 +200,20 @@ export function useStudyDays({
     joinedRef.current = new Set();
   }, [synced, uid, joinGuest]);
 
+  useEffect(() => {
+    const showOtherTab = () => {
+      if (!latest.current.uid) replace(localStudyDays.readGuest().value);
+    };
+    window.addEventListener("storage", showOtherTab);
+    return () => window.removeEventListener("storage", showOtherTab);
+  }, [replace]);
+
   const recordStudyDay = useCallback(
     (before: ProgressMap, after: ProgressMap, outcome: RecallOutcome | undefined) => {
       const { uid: owner, resetAt: boundary } = latest.current;
       const now = Date.now();
-      const changed = recordAnswer(daysRef.current, {
+      const days = latestDays(owner);
+      const changed = recordAnswer(days, {
         before: canonicalProgressForCards(cards, before),
         after: canonicalProgressForCards(cards, after),
         outcome,
@@ -204,7 +222,7 @@ export function useStudyDays({
         now,
         resetAt: boundary ?? 0,
       });
-      const next = { ...daysRef.current, ...changed };
+      const next = { ...days, ...changed };
       replace(next);
       if (!owner) {
         localStudyDays.writeGuest(next);
@@ -214,7 +232,7 @@ export function useStudyDays({
       writeOutbox(owner, { ...localStudyDays.readOutbox(owner).value, ...changed });
       sendSoon();
     },
-    [cards, replace, sendSoon],
+    [cards, latestDays, replace, sendSoon],
   );
 
   const forgetStudyDays = useCallback(

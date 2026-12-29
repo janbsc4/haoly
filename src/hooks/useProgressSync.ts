@@ -253,18 +253,20 @@ export function useProgressSync(
       if (!current) return;
       const uid = userRef.current?.uid;
       if (!uid) {
-        const next = step(current);
+        // From what is saved, because another tab may have added to it.
+        const before = openGuest(localLearnerState.readGuest(), catalog);
+        const next = step(before);
         show(next);
-        if (!localLearnerState.writeGuest(next, current)) setStorageAvailable(false);
+        if (!localLearnerState.writeGuest(next, before)) setStorageAvailable(false);
         return;
       }
       const before = localLearnerState.withUnsent(uid, current);
       const next = step(before);
       show(next);
-      localLearnerState.writeAccount(uid, next, before);
+      if (!localLearnerState.writeAccount(uid, next, before)) setStorageAvailable(false);
       if (next.packs.resetAt > before.packs.resetAt) replayCloudRef.current();
     },
-    [show],
+    [catalog, show],
   );
 
   const showGuest = useCallback(() => {
@@ -274,6 +276,15 @@ export function useProgressSync(
     // Packs inferred from earlier study are kept from now on.
     if (!saved.packs) localLearnerState.writeGuestPacks(guest.packs);
     setStorageAvailable(saved.available);
+  }, [catalog, show]);
+
+  // What a guest does in another tab shows here too. An account hears of it from the cloud.
+  useEffect(() => {
+    const showOtherTab = () => {
+      if (!userRef.current && learnerRef.current) show(openGuest(localLearnerState.readGuest(), catalog));
+    };
+    window.addEventListener("storage", showOtherTab);
+    return () => window.removeEventListener("storage", showOtherTab);
   }, [catalog, show]);
 
   const stillUnsent = useCallback(

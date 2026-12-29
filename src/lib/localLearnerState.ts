@@ -55,15 +55,15 @@ export const localLearnerState = {
     localCardPacks.writeGuest(packs);
   },
 
-  /** Writes what differs from `before`, or everything. */
-  writeAccount(uid: string, state: LearnerState, before?: LearnerState): void {
-    writeEntries(localProgress, uid, state.progress, before?.progress);
-    writeEntries(localFavorites, uid, state.favorites, before?.favorites);
-    if (state.packs !== before?.packs) localCardPacks.writeUser(uid, state.packs);
-    if (state.unsentPacks !== before?.unsentPacks) {
-      if (state.unsentPacks) localCardPacks.writeOutbox(uid, state.unsentPacks);
-      else localCardPacks.clearOutbox(uid);
-    }
+  /** Writes what differs from `before`, or everything. Returns false when the browser refuses. */
+  writeAccount(uid: string, { progress, favorites, packs, unsentPacks }: LearnerState, before?: LearnerState): boolean {
+    return [
+      writeEntries(localProgress, uid, progress, before?.progress),
+      writeEntries(localFavorites, uid, favorites, before?.favorites),
+      packs === before?.packs || localCardPacks.writeUser(uid, packs),
+      unsentPacks === before?.unsentPacks ||
+        (unsentPacks ? localCardPacks.writeOutbox(uid, unsentPacks) : localCardPacks.clearOutbox(uid)),
+    ].every(Boolean);
   },
 
   clearGuest(): void {
@@ -81,10 +81,10 @@ export const localLearnerState = {
 
 function writeEntries<T>(
   store: LocalStateStore<Record<string, T>>, uid: string, { entries, unsent }: Synced<T>, before?: Synced<T>,
-): void {
-  if (entries !== before?.entries) store.writeUser(uid, entries);
-  if (unsent !== before?.unsent) {
-    if (Object.keys(unsent).length > 0) store.writeOutbox(uid, unsent);
-    else store.clearOutbox(uid);
-  }
+): boolean {
+  return [
+    entries === before?.entries || store.writeUser(uid, entries),
+    unsent === before?.unsent ||
+      (Object.keys(unsent).length > 0 ? store.writeOutbox(uid, unsent) : store.clearOutbox(uid)),
+  ].every(Boolean);
 }

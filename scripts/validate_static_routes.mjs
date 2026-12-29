@@ -303,6 +303,21 @@ export async function assertAuditsNotDeployed(
   }
 }
 
+/** The study page holds one language; switching fetches the other from here, so a missing text would block it. */
+export async function assertCardTextsDeployed(distDirectory = resolve("dist")) {
+  for (const locale of Object.keys(expectedMetadata)) {
+    const route = `${APP_SEGMENT}/${locale}`;
+    const html = await readFile(resolve(distDirectory, route, "index.html"), "utf8");
+    const ids = new Set(html.match(/\bFC\d{3}\b/g));
+    const file = `${route}/cards.json`;
+    const texts = JSON.parse(await readFile(resolve(distDirectory, file), "utf8"));
+    const missing = [...ids].filter((id) => !texts[id]?.[0]);
+    if (ids.size === 0 || missing.length > 0) {
+      throw new Error(`${file} no tiene los textos de ${missing.join(", ") || "ninguna tarjeta"}.`);
+    }
+  }
+}
+
 /**
  * The install invitation depends on two deployed facts: the study page captures `beforeinstallprompt`
  * from a script that shares its module with the app (so the early event is not lost), and the
@@ -435,6 +450,7 @@ export async function validateStaticRoutes(distDirectory = resolve("dist")) {
 
   await assertSocialImagesDeployed(distDirectory);
   await assertAuditsNotDeployed(distDirectory);
+  await assertCardTextsDeployed();
   await assertInstallAndServiceWorkerDeployed(distDirectory);
   await assertBuildStampDeployed(distDirectory);
 }

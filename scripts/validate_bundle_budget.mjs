@@ -9,6 +9,9 @@ export const FLASHCARD_APP_MAX_GZIP_BYTES = 20 * 1024;
 // account dialogs) are excluded because they load on demand.
 export const STUDY_EAGER_MAX_GZIP_BYTES = 100 * 1024;
 export const STUDY_ROUTE = "study/es/index.html";
+// The page itself, which is mostly the cards. They grow with every pack, so
+// past this it is time to load the packs a learner has not opened separately.
+export const STUDY_PAGE_MAX_GZIP_BYTES = 96 * 1024;
 
 export async function assertFlashcardAppBundleBudget(
   distDirectory = resolve("dist"),
@@ -88,6 +91,26 @@ export async function assertStudyEagerBudget(
   return { route, chunkCount: chunks.size, gzipBytes, maximumBytes };
 }
 
+export async function assertStudyPageBudget(
+  distDirectory = resolve("dist"),
+  maximumBytes = STUDY_PAGE_MAX_GZIP_BYTES,
+  route = STUDY_ROUTE,
+) {
+  const html = await readFile(resolve(distDirectory, route), "utf8");
+  const gzipBytes = gzipSync(html).byteLength;
+  if (gzipBytes > maximumBytes) {
+    throw new Error(
+      `La página /${route} ocupa ${gzipBytes} bytes gzip; el máximo permitido es ${maximumBytes}.`,
+    );
+  }
+  const missing = [...(await eagerChunks(distDirectory, route)).keys()]
+    .filter((chunk) => !html.includes(`<link rel="modulepreload" href="/_astro/${chunk}">`));
+  if (missing.length > 0) {
+    throw new Error(`/${route} no precarga ${missing.join(", ")}.`);
+  }
+  return { route, gzipBytes, maximumBytes };
+}
+
 const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : "";
 if (import.meta.url === invokedPath) {
   const app = await assertFlashcardAppBundleBudget();
@@ -98,5 +121,9 @@ if (import.meta.url === invokedPath) {
   console.log(
     `Presupuesto del JavaScript eager de /${study.route} validado: ` +
       `${study.gzipBytes}/${study.maximumBytes} bytes gzip en ${study.chunkCount} chunks.`,
+  );
+  const page = await assertStudyPageBudget();
+  console.log(
+    `Presupuesto de la página /${page.route} validado: ${page.gzipBytes}/${page.maximumBytes} bytes gzip.`,
   );
 }

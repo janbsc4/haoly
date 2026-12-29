@@ -45,6 +45,16 @@ export function parseChatRequest(
   return parsed.data;
 }
 
+/** A number that differs for each conversation and card, to sort by (FNV-1a and MurmurHash3's last step). */
+function conversationRank(sessionId: string, cardId: string): number {
+  let hash = 0x811c9dc5;
+  for (const character of cardId + sessionId)
+    hash = Math.imul(hash ^ character.charCodeAt(0), 0x01000193);
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+  return (hash ^ (hash >>> 16)) >>> 0;
+}
+
 export function selectPracticeContext(request: ChatRequest, cards: ChatCard[]) {
   const progress = new Map(
     request.progress.map((entry) => [
@@ -54,10 +64,15 @@ export function selectPracticeContext(request: ChatRequest, cards: ChatCard[]) {
   );
   const state = (id: string, direction: string) =>
     progress.get(`${id}:${direction}`);
-  const relevant = [...cards].sort(
-    (a, b) =>
-      Number(b.tema === request.topic) - Number(a.tema === request.topic),
-  );
+  // Another conversation practises other words, but all of one keeps to the same.
+  const relevant = cards
+    .map((card) => ({
+      card,
+      offTopic: Number(card.tema !== request.topic),
+      rank: conversationRank(request.sessionId, card.id),
+    }))
+    .sort((a, b) => a.offTopic - b.offTopic || a.rank - b.rank)
+    .map(({ card }) => card);
   const vocabulary = relevant.filter((card) => card.tipo !== "concepto");
   const targets = vocabulary
     .filter(

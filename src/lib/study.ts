@@ -112,10 +112,15 @@ export function normalizeSearch(value: string, locale: Locale): string {
     .trim();
 }
 
+// Every keystroke looks at every card, and normalizing them all takes most of that time.
+const searchTexts = { es: new WeakMap<Flashcard, string>(), en: new WeakMap<Flashcard, string>() };
+
 /** Everything a search looks at on a card. */
 export function searchText(card: Flashcard, locale: Locale): string {
+  const known = searchTexts[locale].get(card);
+  if (known !== undefined) return known;
   const content = localizedCardContent(card, locale);
-  return normalizeSearch(
+  const text = normalizeSearch(
     [
       card.hanzi,
       card.pinyin,
@@ -130,6 +135,8 @@ export function searchText(card: Flashcard, locale: Locale): string {
     ].join(" "),
     locale,
   );
+  searchTexts[locale].set(card, text);
+  return text;
 }
 
 export function matchesFilters(
