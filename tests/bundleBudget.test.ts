@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,8 +7,10 @@ import { afterEach } from "vitest";
 import {
   assertFlashcardAppBundleBudget,
   assertStudyEagerBudget,
+  assertStudyPageBudget,
   staticImports,
 } from "../scripts/validate_bundle_budget.mjs";
+import { preloadStudyScripts } from "../scripts/preload_study_scripts.mjs";
 
 const tempDirs: string[] = [];
 
@@ -57,17 +59,17 @@ describe("FlashcardApp bundle budget", () => {
   });
 });
 
-describe("study route eager JavaScript budget", () => {
-  async function studyRoute(html: string, chunks: Record<string, string>) {
-    const { root, assets } = await tempDist();
-    await mkdir(join(root, "study", "es"), { recursive: true });
-    await writeFile(join(root, "study", "es", "index.html"), html);
-    await Promise.all(
-      Object.entries(chunks).map(([name, source]) => writeFile(join(assets, name), source)),
-    );
-    return root;
-  }
+async function studyRoute(html: string, chunks: Record<string, string>) {
+  const { root, assets } = await tempDist();
+  await mkdir(join(root, "study", "es"), { recursive: true });
+  await writeFile(join(root, "study", "es", "index.html"), html);
+  await Promise.all(
+    Object.entries(chunks).map(([name, source]) => writeFile(join(assets, name), source)),
+  );
+  return root;
+}
 
+describe("study route eager JavaScript budget", () => {
   it("follows static imports and exports but not lazy import() calls", () => {
     expect(
       staticImports(
@@ -110,5 +112,24 @@ describe("study route eager JavaScript budget", () => {
     const root = await studyRoute("<p>Sin scripts</p>", {});
 
     await expect(assertStudyEagerBudget(root)).rejects.toThrow(/no carga ningún script/);
+  });
+});
+
+describe("study page", () => {
+  const page = '<head></head><astro-island component-url="/_astro/App.js">';
+  const chunks = { "App.js": 'import"./shared.js";import("./Lazy.js");', "shared.js": "1", "Lazy.js": "2" };
+
+  it("preloads every script it needs at once, and no lazy one", async () => {
+    const root = await studyRoute(page, chunks);
+    await expect(assertStudyPageBudget(root)).rejects.toThrow(/no precarga App\.js, shared\.js/);
+
+    await preloadStudyScripts(root, ["study/es/index.html"]);
+    await expect(assertStudyPageBudget(root)).resolves.toMatchObject({ route: "study/es/index.html" });
+    expect(await readFile(join(root, "study/es/index.html"), "utf8")).not.toContain("Lazy.js");
+  });
+
+  it("rejects a page above its gzip ceiling", async () => {
+    const root = await studyRoute(page, chunks);
+    await expect(assertStudyPageBudget(root, 10)).rejects.toThrow(/bytes gzip; el máximo permitido es 10/);
   });
 });

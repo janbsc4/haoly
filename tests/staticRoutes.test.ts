@@ -12,6 +12,7 @@ import {
 } from "../src/lib/locale";
 import {
   assertAuditsNotDeployed,
+  assertCardTextsDeployed,
   assertBuildStampDeployed,
   assertInstallAndServiceWorkerDeployed,
   assertSocialImagesDeployed,
@@ -279,6 +280,24 @@ describe("legacy /app/ routes", () => {
       <a lang="en" href="${base}study/en/">Open</a>`;
     expect(() => validateAppEntryRouteHtml(html, "app")).not.toThrow();
     expect(resolveEntryFromHtml(html, "es", ["en-US"]).destination).toBe("/study/es/");
+  });
+});
+
+describe("the cards in the other language", () => {
+  it("must have a text for every card on the page", async () => {
+    const dist = await mkdtemp(join(tmpdir(), "yuwenke-card-texts-"));
+    try {
+      for (const locale of ["es", "en"]) {
+        await mkdir(join(dist, "study", locale), { recursive: true });
+        await writeFile(join(dist, "study", locale, "index.html"), "&quot;FC001&quot; &quot;FC002&quot;");
+        await writeFile(join(dist, "study", locale, "cards.json"), JSON.stringify({ FC001: ["a"], FC002: ["b"] }));
+      }
+      await expect(assertCardTextsDeployed(dist)).resolves.toBeUndefined();
+      await writeFile(join(dist, "study", "en", "cards.json"), JSON.stringify({ FC001: ["a"] }));
+      await expect(assertCardTextsDeployed(dist)).rejects.toThrow("study/en/cards.json no tiene los textos de FC002.");
+    } finally {
+      await rm(dist, { recursive: true, force: true });
+    }
   });
 });
 

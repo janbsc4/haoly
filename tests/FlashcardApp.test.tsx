@@ -4,6 +4,7 @@ import { renderToString } from "react-dom/server";
 
 import FlashcardApp from "../src/components/FlashcardApp";
 import { appLoaded, clickTab, tabLabels, touchTab } from "../scripts/phone_check.mjs";
+import { cardsInOnly, cardTexts } from "../src/lib/cardTexts";
 import { unitKey } from "../src/lib/study";
 import type {
   FavoriteEntry,
@@ -1513,6 +1514,28 @@ describe("FlashcardApp localization", () => {
       "aria-checked",
       "true",
     );
+  });
+
+  it("fetches the other language's cards to switch, and stays in this one while it cannot", async () => {
+    const user = userEvent.setup();
+    const answer = vi.fn<() => Promise<Response>>().mockRejectedValue(new TypeError("offline"));
+    vi.stubGlobal("fetch", answer);
+    try {
+      renderLocalizedApp(cardsInOnly("es", [bilingualCard]), "es");
+      await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
+      await user.click(screen.getByRole("button", { name: "Abrir menú de cuenta" }));
+      await user.click(screen.getByRole("menuitemradio", { name: "English" }));
+      expect(answer).toHaveBeenCalled();
+      expect(screen.getByText("Un saludo básico.")).toBeInTheDocument();
+      expect(window.localStorage.getItem("yuwenke:locale:v1")).toBeNull();
+
+      answer.mockImplementation(async () => Response.json(cardTexts([bilingualCard], "en")));
+      await user.click(screen.getByRole("menuitemradio", { name: "English" }));
+      expect(await screen.findByText("A basic greeting.")).toBeInTheDocument();
+      expect(window.location.pathname).toBe("/study/en/");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("follows browser history when navigating back to another locale", async () => {

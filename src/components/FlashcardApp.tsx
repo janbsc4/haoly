@@ -53,6 +53,7 @@ import {
 import { cardScrollDelta } from "../lib/cardScroll";
 import type { SwipeDirection } from "../lib/cardSwipe";
 import type { SwipeableCard } from "../lib/cardSwipeGestures";
+import { hasCardTexts, loadCardTexts } from "../lib/cardTexts";
 import { applyLocaleMetadata } from "../lib/documentMetadata";
 import { messages, topicDisplayLabel, type Messages } from "../lib/messages";
 import {
@@ -178,6 +179,8 @@ function initials(
     .join("");
 }
 
+/** Long enough for the first card, its fonts and the learner's progress to go first. */
+const OTHER_LANGUAGE_DELAY_MS = 3000;
 const PROMPT_PINYIN_STORAGE_KEY = "yuwenke:prompt-pinyin:v1";
 
 function readPreference(key: string): string | null {
@@ -411,21 +414,31 @@ export default function FlashcardApp({
     return () => window.removeEventListener("hashchange", syncConversationLink);
   }, []);
 
+  // Once the first card is up, so that switching language is instant and works offline.
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => {
+      for (const other of SUPPORTED_LOCALES) void loadCardTexts(cards, other);
+    }, OTHER_LANGUAGE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [cards, ready]);
+
+  /** Resolves to false when the cards' texts are not here and cannot be fetched. */
+  const showLocale = useCallback(async (next: Locale) => {
+    if (!hasCardTexts(cards, next) && !(await loadCardTexts(cards, next))) return false;
+    setLocale(next);
+    writePreference(LOCALE_STORAGE_KEY, next);
+    return true;
+  }, [cards]);
+
   useEffect(() => {
     const handlePopState = () => {
       const fromPath = parseLocaleFromPath(window.location.pathname);
-      if (
-        fromPath &&
-        fromPath !== locale &&
-        SUPPORTED_LOCALES.includes(fromPath)
-      ) {
-        setLocale(fromPath);
-        writePreference(LOCALE_STORAGE_KEY, fromPath);
-      }
+      if (fromPath && fromPath !== locale) void showLocale(fromPath);
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
-  }, [locale]);
+  }, [locale, showLocale]);
 
   useEffect(() => {
     if (!ready || viewInitialized) return;
@@ -545,13 +558,11 @@ export default function FlashcardApp({
   const closeHelp = useCallback(() => setHelpOpen(false), []);
 
   const changeLocale = useCallback(
-    (next: Locale) => {
-      if (next === locale) return;
-      setLocale(next);
-      writePreference(LOCALE_STORAGE_KEY, next);
+    async (next: Locale) => {
+      if (next === locale || !(await showLocale(next))) return;
       window.history.pushState(null, "", `${localeUrl(next)}${chatOpen ? "#conversation" : ""}`);
     },
-    [locale, chatOpen],
+    [locale, chatOpen, showLocale],
   );
 
   // Whether something lies over the card, so neither a prompt nor a shortcut may act on it.
@@ -984,7 +995,7 @@ export default function FlashcardApp({
                                 className={option === locale ? "is-active" : ""}
                                 aria-checked={option === locale}
                                 aria-label={m.localeSwitcher.name[option]}
-                                onClick={() => changeLocale(option)}
+                                onClick={() => void changeLocale(option)}
                               >
                                 {m.localeSwitcher.label[option]}
                               </button>
