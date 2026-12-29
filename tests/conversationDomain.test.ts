@@ -57,6 +57,32 @@ describe("conversation learning context", () => {
     expect(context.concepts.map((card) => card.id)).toEqual([concept.id]);
   });
 
+  it("practises other words in each conversation, and the same ones throughout it", () => {
+    const words = cards.filter((card) => card.tipo !== "concepto");
+    const practised = (sessionId: string, topic = "") => {
+      const { targets, familiar } = selectPracticeContext({
+        ...request, sessionId, topic,
+        progress: [
+          ...words.slice(0, 100).map(({ id }) => ({ cardId: id, direction: "hanzi-meaning" as const, status: "learning" as const })),
+          ...words.slice(100, 300).flatMap(({ id }) => (["hanzi-meaning", "meaning-hanzi"] as const).map(
+            (direction) => ({ cardId: id, direction, status: "known" as const }))),
+        ],
+      }, cards);
+      return { targets: targets.map(({ id }) => id), familiar: familiar.map(({ id }) => id) };
+    };
+    const sessions = Array.from({ length: 100 }, (_, index) => `8bc15f3a-879b-4cce-80ec-ec29c07c${String(index).padStart(4, "0")}`);
+
+    expect(practised(sessions[0])).toEqual(practised(sessions[0]));
+    // A hundred words, five at a time: chance alone would leave out fewer than one.
+    expect(new Set(sessions.flatMap((id) => practised(id).targets)).size).toBeGreaterThan(90);
+    expect(new Set(sessions.flatMap((id) => practised(id).familiar)).size).toBe(200);
+
+    const topic = words[0].tema;
+    const onTopic = words.slice(0, 100).filter((card) => card.tema === topic).map(({ id }) => id);
+    const { targets } = practised(sessions[0], topic);
+    expect(targets.filter((id) => onTopic.includes(id))).toHaveLength(Math.min(5, onTopic.length));
+  });
+
   it("does not treat the catalog as known when a learner has no progress", () => {
     expect(selectPracticeContext(request, cards)).toEqual({
       targets: [],
