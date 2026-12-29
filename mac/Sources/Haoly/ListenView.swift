@@ -22,8 +22,6 @@ struct ListenView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                // Narrow enough to break into two even lines.
-                Text(copy.description).font(.callout).foregroundStyle(Color.muted).frame(maxWidth: 400)
                 if !hasVoice { Text(copy.noVoice).font(.callout) }
 
                 if model.app.isMuted {

@@ -126,7 +126,6 @@ struct ChatView: View {
     private var welcome: some View {
         VStack(spacing: 14) {
             Text(copy.welcome).font(.largeTitle.weight(.semibold))
-            Text(copy.intro).foregroundStyle(Color.muted)
             Picker(copy.topic, selection: $model.topic) {
                 Text(copy.anyTopic).tag("")
                 ForEach(model.topics) { Text($0.label).tag($0.id) }
@@ -138,7 +137,6 @@ struct ChatView: View {
                 .disabled(model.isBusy || model.isOutOfMessages)
             VStack(spacing: 8) {
                 if model.isGuest { Text(copy.guestIntro) }
-                if learner.state.progress.isEmpty { Text(copy.emptyProgress) }
                 Text(learner.locale.text(
                     "Tus mensajes y el material de aprendizaje seleccionado se envían a nuestro proveedor de IA. El historial se guarda en este Mac. La IA puede equivocarse; el chat no cambia el progreso de tus tarjetas.",
                     "Your messages and selected learning material are sent to our AI provider. History stays on this Mac. AI corrections can be wrong; chat does not change your card progress."

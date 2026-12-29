@@ -200,7 +200,6 @@ export interface Messages {
     panelEyebrow: string;
     panelTitle: string;
     closeAria: string;
-    intro: string;
     openedNotice: (title: string) => string;
     goToStudy: string;
     unopenedTitle: string;
@@ -515,8 +514,6 @@ const es: Messages = {
     panelEyebrow: "Elige tu próximo pack",
     panelTitle: "Packs de cartas",
     closeAria: "Cerrar packs",
-    intro:
-      "Elige cualquier pack para añadir sus cartas a Estudiar. Una vez abierto, permanecerá en tu colección.",
     openedNotice: (title) => `«${title}» ya está abierto.`,
     goToStudy: "Ir a Estudiar",
     unopenedTitle: "Por abrir",
@@ -530,7 +527,7 @@ const es: Messages = {
     confirmEyebrowOpening: "Abriendo pack",
     confirmTitle: (title) => `Abrir ${title}`,
     confirmBody: (count) =>
-      `Sus ${plural(count, "carta")} nuevas estarán disponibles en Estudiar. Este pack no se podrá cerrar por separado.`,
+      `Sus ${plural(count, "carta")} nuevas estarán disponibles en Estudiar.`,
     confirmBusy: (title) => `Abriendo ${title}…`,
     confirmOpen: (title) => `Abrir «${title}»`,
     opening: "Abriendo…",
@@ -850,8 +847,6 @@ const en: Messages = {
     panelEyebrow: "Choose your next pack",
     panelTitle: "Card packs",
     closeAria: "Close packs",
-    intro:
-      "Choose any pack to add its cards to Study. Once opened, it stays in your collection.",
     openedNotice: (title) => `“${title}” is now open.`,
     goToStudy: "Go to Study",
     unopenedTitle: "To open",
@@ -865,7 +860,7 @@ const en: Messages = {
     confirmEyebrowOpening: "Opening pack",
     confirmTitle: (title) => `Open ${title}`,
     confirmBody: (count) =>
-      `Its ${plural(count, "new card", "new cards")} will be available in Study. This pack can't be closed separately.`,
+      `Its ${plural(count, "new card", "new cards")} will be available in Study.`,
     confirmBusy: (title) => `Opening ${title}…`,
     confirmOpen: (title) => `Open “${title}”`,
     opening: "Opening…",

@@ -8,7 +8,7 @@ The stats screen shows how a learner's cards, answers and memory change over up 
 
 In Firestore they are `users/{uid}/studyDays/{day}_{source}`. `source` is a random name each browser or Mac makes up. Because no two devices write the same record, sync stays "the newer version of a record wins", and counts from two devices simply add up. For the totals of a day, the record written last counts. The name is renewed after signing out, starting over or deleting the account, so a day that starts again from zero cannot overwrite counts already sent.
 
-The past is estimated once, right before the first answer that is recorded, from when each unit last changed and the review intervals it must have passed. Those points are saved with the source `estimate`; the screen says that they are an estimate, says "about" when it compares with one, and ignores them from the first recorded day on. Answers and the share remembered are never estimated: those graphs start empty.
+The past is estimated once, right before the first answer that is recorded, from when each unit last changed and the review intervals it must have passed. Those points are saved with the source `estimate`; the screen says "about" when it compares with one, and ignores them from the first recorded day on. Answers and the share remembered are never estimated: those graphs start empty.
 
 The screen encourages: it only says how much was gained, never that something went down, and there are no streaks or goals, as the landing page promises.
 

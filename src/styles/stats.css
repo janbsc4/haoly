@@ -246,11 +246,6 @@
   font-size: 0.95rem;
 }
 
-.stats-panel .stats-note {
-  margin-top: 14px;
-  font-size: 0.8rem;
-}
-
 .stats-pair {
   display: grid;
   gap: 20px;

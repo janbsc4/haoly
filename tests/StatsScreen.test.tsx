@@ -101,13 +101,13 @@ describe("stats screen", () => {
     expect(answered).toHaveTextContent("0 answers this week.");
   });
 
-  it("says that the past is an estimate, and what will appear, before any day was recorded", async () => {
+  it("says what will appear, without explaining the estimated past, before any day was recorded", async () => {
     save(["FC001::hanzi-meaning", "FC001::meaning-hanzi", "FC002::hanzi-meaning", "FC002::meaning-hanzi"], [], 40);
     await openStats();
     expect(screen.getByRole("button", { name: "3 months" })).toHaveAttribute("aria-pressed", "true");
     // An estimate cannot tell that all four are new, so the headline does not say it.
     expect(screen.getByRole("heading", { name: "You know 4 cards" })).toBeVisible();
-    expect(screen.getByText(/Anything earlier is an estimate from your saved cards/)).toBeVisible();
+    expect(screen.queryByText(/estimate/)).not.toBeInTheDocument();
     expect(screen.getByText("Your answers count from today. Your first week will show here.")).toBeVisible();
     expect(screen.getByText("Answer a few cards to see how many you remember.")).toBeVisible();
     expect(screen.getByRole("region", { name: "Your packs" })).toHaveTextContent("1 finished.");

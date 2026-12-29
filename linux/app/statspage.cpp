@@ -206,11 +206,6 @@ void StatsPage::showBoard(QBoxLayout *column, const QJsonObject &stats) {
             painter.setBrush(faded(accent));
             painter.drawPolygon(both + back);
         }));
-    if (stats["estimatedBefore"].isString()) {
-        column->addWidget(Look::quiet(Look::label(
-            m_core.text("stats.estimatedTemplate", {{"day", day(stats["estimatedBefore"])}})
-        )));
-    }
 
     // MARK: Week by week
 
