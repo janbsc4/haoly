@@ -12,13 +12,15 @@ import {
   receiveFavorites,
   receivePacks,
   receiveProgress,
+  receiveStudyDays,
   recordAnswer,
   resetLearner,
   starCard,
+  studyDaysSent,
   type LearnerState,
 } from "../src/lib/learnerState";
 import { mergePackStates, unitKey } from "../src/lib/study";
-import type { CardPackState, FavoriteMap, ProgressEntry, ProgressMap } from "../src/types";
+import type { CardPackState, FavoriteMap, ProgressEntry, ProgressMap, StudyDay, StudyDayMap } from "../src/types";
 
 const catalog = {
   cards: loadFlashcards(),
@@ -30,7 +32,7 @@ const packs = (openPackIds: string[], resetAt = 0, clientUpdatedAt = resetAt): C
   openPackIds, clientUpdatedAt, serverUpdatedAt: null, resetAt, schemaVersion: 1,
 });
 const answer = (state: LearnerState, cardId: string, now: number, status: "known" | "learning" = "known") =>
-  recordAnswer(state, { cardId, direction: "hanzi-meaning", status, outcome: "recalled" }, now);
+  recordAnswer(state, { cardId, direction: "hanzi-meaning", status, outcome: "recalled" }, catalog, "thisbrowser", now);
 const key = (cardId: string) => unitKey(cardId, "hanzi-meaning");
 const fresh = () => resetLearner(packs(["CP001"]));
 
@@ -55,7 +57,7 @@ describe("studying", () => {
 
   it("leaves out counts of zero, which the database refuses", () => {
     const { entries } = recordAnswer(
-      fresh(), { cardId: "FC001", direction: "hanzi-meaning", status: "learning" }, 5,
+      fresh(), { cardId: "FC001", direction: "hanzi-meaning", status: "learning" }, catalog, "thisbrowser", 5,
     ).progress;
     expect(entries[key("FC001")]).not.toHaveProperty("lapses");
     expect(entries[key("FC001")]).not.toHaveProperty("reviewStage");
@@ -73,10 +75,10 @@ describe("joining an account", () => {
   const guest = openPack(answer(answer(fresh(), "FC001", 50), "FC002", 150), "CP003", 160);
 
   it("adds everything a guest did, all of it still to be sent", () => {
-    const { state, guestPackIds } = joinAccount(guest, nobody, catalog, 200);
+    const { state, brought } = joinAccount(guest, nobody, catalog, 200);
     expect(Object.keys(state.progress.unsent)).toEqual([key("FC001"), key("FC002")]);
-    expect(guestPackIds).toEqual(["CP001", "CP002", "CP003"]);
-    expect(state.packs.openPackIds).toEqual(guestPackIds);
+    expect(brought.packIds).toEqual(["CP001", "CP002", "CP003"]);
+    expect(state.packs.openPackIds).toEqual(brought.packIds);
     expect(state.unsentPacks).toEqual(state.packs);
   });
 
@@ -119,6 +121,33 @@ describe("hearing from the account", () => {
     expect(receiveProgress(sent, {}, true, catalog).progress.unsent).toEqual(mine.progress.entries);
   });
 
+  it("reads up to the newest entry it took in, but not past one from a reset it has not heard of", () => {
+    const at = (cardId: string, serverUpdatedAt: number, resetAt = 0) =>
+      ({ [key(cardId)]: { ...theirs(cardId, 5)[key(cardId)], serverUpdatedAt, resetAt } });
+    const state = receiveProgress(fresh(), { ...at("FC001", 500), ...at("FC002", 400) }, true, catalog);
+    expect(state.progress.cursor).toBe(500);
+    expect(receiveProgress(state, at("FC003", 900, 800), true, catalog).progress.cursor).toBe(500);
+    expect(receiveProgress(state, at("FC003", 900), false, catalog).progress.cursor).toBe(500);
+    expect(receiveProgress(state, {}, true, catalog, 500).progress.cursor).toBe(500);
+  });
+
+  it("does not send again what it only did not ask for", () => {
+    const heard = (serverUpdatedAt: number) => receiveProgress(
+      fresh(), { [key("FC001")]: { ...theirs("FC001", 5)[key("FC001")], serverUpdatedAt } }, true, catalog,
+    );
+    expect(receiveProgress(heard(300), {}, true, catalog, 400).progress.unsent).toEqual({});
+    // It did ask for this one, so the account has lost it.
+    expect(Object.keys(receiveProgress(heard(500), {}, true, catalog, 400).progress.unsent)).toEqual([key("FC001")]);
+  });
+
+  it("reads everything again when what is saved here is from different sides of a reset", () => {
+    const { progress } = answer(fresh(), "FC001", 200);
+    const saved = { ...nobody, progress: { ...progress, unsent: {}, cursor: 900 } };
+    const join = (resetAt: number) => joinAccount(nobody, { ...saved, packs: packs(["CP001"], resetAt) }, catalog).state;
+    expect(join(0).progress.cursor).toBe(900);
+    expect(join(100).progress.cursor).toBeUndefined();
+  });
+
   it("ignores entries from another side of a reset", () => {
     const after = starCard(resetLearner(packs(["CP001"], 100)), "FC001", true, 110).favorites.entries;
     expect(receiveFavorites(fresh(), after, true).favorites.entries).toEqual({});
@@ -131,8 +160,14 @@ describe("hearing from the account", () => {
     expect(state.progress.entries[key("FC002")].resetAt).toBe(15);
   });
 
+  it("sends that again even if it had been sent, because the reset deleted it", () => {
+    const sent = entriesSent(mine, { progress: mine.progress.unsent, favorites: {} });
+    const state = receivePacks(sent, packs(["CP001"], 15), true);
+    expect(Object.keys(state.progress.unsent)).toEqual([key("FC002")]);
+  });
+
   it("keeps nothing on the device that resets, whatever its clock says", () => {
-    const state = receivePacks(mine, packs(["CP001"], 15), true, true);
+    const state = receivePacks(mine, packs(["CP001"], 15), true, { startingOver: true });
     expect(state.progress).toEqual({ entries: {}, unsent: {} });
   });
 
@@ -156,11 +191,15 @@ describe("sending", () => {
   });
 });
 
-/** An account that refuses what the database rules refuse. */
+type Entry = ProgressEntry | FavoriteMap[string] | StudyDay;
+
+/** An account that refuses what the database rules refuse, and tells only what changed since a device's cursor. */
 class Account {
   progress: ProgressMap = {};
   favorites: FavoriteMap = {};
+  studyDays: StudyDayMap = {};
   packs: CardPackState | null = null;
+  private time = 1000;
 
   exchange(device: LearnerState): LearnerState {
     let state = device;
@@ -170,30 +209,40 @@ class Account {
       state = packsSent(state, sent, this.packs);
     }
     state = this.tell(state);
-    const { progress, favorites } = prepareToSend(state, catalog);
+    const { progress, favorites, studyDays } = prepareToSend(state, catalog);
     this.accept(this.progress, progress.unsent);
     this.accept(this.favorites, favorites.unsent);
-    return this.tell(entriesSent(state, { progress: progress.unsent, favorites: favorites.unsent }));
+    this.accept(this.studyDays, studyDays.unsent);
+    state = entriesSent(state, { progress: progress.unsent, favorites: favorites.unsent });
+    return this.tell(studyDaysSent(state, studyDays.unsent));
   }
 
   reset(at: number): LearnerState {
     this.packs = packs(["CP001"], at);
     this.progress = {};
     this.favorites = {};
+    this.studyDays = {};
     return resetLearner(this.packs);
   }
 
-  private tell(state: LearnerState): LearnerState {
-    return receiveFavorites(
-      receiveProgress(receivePacks(state, this.packs, true), this.progress, true, catalog), this.favorites, true,
-    );
+  private tell(device: LearnerState): LearnerState {
+    let state = receivePacks(device, this.packs, true);
+    const [progress, favorites, days] = [state.progress.cursor ?? 0, state.favorites.cursor ?? 0, state.studyDays.cursor ?? 0];
+    state = receiveProgress(state, this.since(this.progress, progress), true, catalog, progress);
+    state = receiveFavorites(state, this.since(this.favorites, favorites), true, favorites);
+    return receiveStudyDays(state, this.since(this.studyDays, days), true, days);
   }
 
-  private accept<T extends ProgressMap[string] | FavoriteMap[string]>(own: Record<string, T>, sent: Record<string, T>) {
+  private since<T extends Entry>(own: Record<string, T>, cursor: number): Record<string, T> {
+    return Object.fromEntries(Object.entries(own).filter(([, entry]) => entry.serverUpdatedAt! >= cursor));
+  }
+
+  private accept<T extends Entry>(own: Record<string, T>, sent: Record<string, T>) {
+    this.time += 1;
     for (const [id, entry] of Object.entries(sent)) {
       expect(entry.resetAt).toBe(this.packs?.resetAt);
       expect(entry.clientUpdatedAt).toBeGreaterThanOrEqual(own[id]?.clientUpdatedAt ?? 0);
-      own[id] = entry;
+      own[id] = { ...entry, serverUpdatedAt: this.time };
     }
   }
 }
@@ -211,11 +260,18 @@ it("leaves two devices and their account the same, whatever each did while offli
     for (let now = 1; now <= 80; now += 1) {
       const which = random(2);
       const cardId = `FC00${1 + random(3)}`;
-      const action = random(20);
-      if (action < 9) devices[which] = answer(devices[which], cardId, now, random(2) ? "known" : "learning");
-      else if (action < 13) devices[which] = starCard(devices[which], cardId, random(2) === 1, now);
+      const action = random(21);
+      if (action < 9) {
+        devices[which] = recordAnswer(
+          devices[which],
+          { cardId, direction: "hanzi-meaning", status: random(2) ? "known" : "learning", outcome: "recalled" },
+          catalog, `device${which}`, now,
+        );
+      } else if (action < 13) devices[which] = starCard(devices[which], cardId, random(2) === 1, now);
       else if (action < 15) devices[which] = openPack(devices[which], `CP00${2 + random(2)}`, now);
       else if (action < 19) devices[which] = account.exchange(devices[which]);
+      // Another visit, which starts from what was saved.
+      else if (action < 20) devices[which] = joinAccount(nobody, devices[which], catalog, now).state;
       else {
         lastReset = now;
         devices[which] = account.reset(now);
@@ -226,8 +282,10 @@ it("leaves two devices and their account the same, whatever each did while offli
 
     for (const device of devices) {
       expect(hasUnsent(device)).toBe(false);
+      expect(device.studyDays.unsent).toEqual({});
       expect(device.progress.entries).toEqual(account.progress);
       expect(device.favorites.entries).toEqual(account.favorites);
+      expect(device.studyDays.entries).toEqual(account.studyDays);
       expect(device.packs).toEqual(account.packs);
     }
     for (const entry of Object.values(account.progress)) expect(entry.clientUpdatedAt).toBeGreaterThan(lastReset);

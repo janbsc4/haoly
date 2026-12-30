@@ -2,10 +2,8 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { User } from "firebase/auth";
 
 import { loadFlashcards } from "../src/data/loadFlashcards";
-import {
-  useProgressSync,
-  type ProgressSyncFirebaseClient,
-} from "../src/hooks/useProgressSync";
+import { useProgressSync } from "../src/hooks/useProgressSync";
+import type { CloudClient } from "../src/lib/firebaseLoader";
 import { saveConversation } from "../src/lib/conversation";
 import { localProgress } from "../src/lib/localProgress";
 
@@ -36,12 +34,12 @@ function setUp({
 }: {
   signedInMinutesAgo?: number;
   beforeAccountDeleted?: (idToken: string) => Promise<void>;
-  overrides?: Partial<ProgressSyncFirebaseClient>;
+  overrides?: Partial<CloudClient>;
 } = {}) {
   const calls: string[] = [];
   const unsubscribe = vi.fn(() => calls.push("stop listeners"));
   const user = accountUser(signedInMinutesAgo);
-  const client: ProgressSyncFirebaseClient = {
+  const client: CloudClient = {
     observeAuth: vi.fn((onUser) => {
       onUser(user);
       return () => undefined;

@@ -10,6 +10,7 @@ import type {
   ProgressStatus,
   RecallOutcome,
   StudyDay,
+  StudyDayMap,
 } from "../types";
 import {
   canonicalProgressForCards,
@@ -26,16 +27,19 @@ import {
   nextReviewStage,
   unitKey,
 } from "./study";
+import { localDay, recordAnswer as recordInStudyDay } from "./studyDays";
 
 /**
  * What a learner has studied and what their account has not received yet, with
  * every rule for changing it: answering, joining an account, and taking in what
  * other devices did. Each step returns the state after it. Storage, Firebase
- * and timing belong to `useProgressSync`.
+ * and timing belong to `SyncEngine` and `LearnerModel`.
  */
 export interface LearnerState {
   readonly progress: Synced<ProgressEntry>;
   readonly favorites: Synced<FavoriteEntry>;
+  /** What the stats screen shows of the past. */
+  readonly studyDays: Synced<StudyDay>;
   /** Also holds the Reset Boundary, which every entry has to carry. */
   readonly packs: CardPackState;
   readonly unsentPacks: CardPackState | null;
@@ -45,6 +49,12 @@ export interface LearnerState {
 export interface Synced<Entry> {
   readonly entries: Record<string, Entry>;
   readonly unsent: Record<string, Entry>;
+  /**
+   * The newest server time these entries were read up to, so that the next visit
+   * only asks for what changed since. Without it everything has to be read. It is
+   * saved together with the entries, because it says nothing about any others.
+   */
+  readonly cursor?: number;
 }
 
 type Entry = ProgressEntry | FavoriteEntry | StudyDay;
@@ -64,6 +74,7 @@ export type SavedLearner = Omit<LearnerState, "packs"> & { readonly packs: CardP
 export const NO_GUEST: SavedLearner = {
   progress: { entries: {}, unsent: {} },
   favorites: { entries: {}, unsent: {} },
+  studyDays: { entries: {}, unsent: {} },
   packs: null,
   unsentPacks: null,
 };
@@ -88,7 +99,7 @@ export function freshLearner(firstPackId: string, resetAt?: number): LearnerStat
 /** Right after an Account Reset, which leaves only `packs`. */
 export function resetLearner(packs: CardPackState): LearnerState {
   const nothing = { entries: {}, unsent: {} };
-  return { progress: nothing, favorites: nothing, packs, unsentPacks: null };
+  return { progress: nothing, favorites: nothing, studyDays: nothing, packs, unsentPacks: null };
 }
 
 export function openGuest(saved: SavedLearner, catalog: Catalog): LearnerState {
@@ -97,31 +108,45 @@ export function openGuest(saved: SavedLearner, catalog: Catalog): LearnerState {
 
 // MARK: Studying
 
+export interface Answer {
+  cardId: string;
+  direction: NeutralDirection;
+  status: ProgressStatus;
+  outcome?: RecallOutcome;
+}
+
+/** `source` is the name this browser signs its Study Days with. */
 export function recordAnswer(
   state: LearnerState,
-  { cardId, direction, status, outcome }: {
-    cardId: string; direction: NeutralDirection; status: ProgressStatus; outcome?: RecallOutcome;
-  },
+  { cardId, direction, status, outcome }: Answer,
+  { cards }: Pick<Catalog, "cards">,
+  source: string,
   now: number = Date.now(),
 ): LearnerState {
   const key = unitKey(cardId, direction);
   const previous = state.progress.entries[key];
   const reviewStage = nextReviewStage(previous, status, now);
   const { lapses, streak } = nextRecallStats(previous, outcome);
-  return {
-    ...state,
-    progress: withEntry(state.progress, key, {
+  const { resetAt } = state.packs;
+  const progress = withEntries(state.progress, {
+    [key]: {
       cardId, direction, status,
       clientUpdatedAt: nextClientTimestamp(previous, now),
       serverUpdatedAt: null,
-      resetAt: state.packs.resetAt,
+      resetAt,
       schemaVersion: 2,
       // Zero is left out: the database rules refuse it.
       ...(reviewStage ? { reviewStage } : {}),
       ...(lapses ? { lapses } : {}),
       ...(streak ? { streak } : {}),
-    }),
-  };
+    },
+  });
+  const days = recordInStudyDay(state.studyDays.entries, {
+    before: canonicalProgressForCards(cards, state.progress.entries),
+    after: canonicalProgressForCards(cards, progress.entries),
+    outcome, source, today: localDay(now), now, resetAt,
+  });
+  return { ...state, progress, studyDays: withEntries(state.studyDays, days) };
 }
 
 export function starCard(
@@ -129,12 +154,14 @@ export function starCard(
 ): LearnerState {
   return {
     ...state,
-    favorites: withEntry(state.favorites, cardId, {
-      cardId, favorite,
-      clientUpdatedAt: nextClientTimestamp(state.favorites.entries[cardId], now),
-      serverUpdatedAt: null,
-      resetAt: state.packs.resetAt,
-      schemaVersion: 2,
+    favorites: withEntries(state.favorites, {
+      [cardId]: {
+        cardId, favorite,
+        clientUpdatedAt: nextClientTimestamp(state.favorites.entries[cardId], now),
+        serverUpdatedAt: null,
+        resetAt: state.packs.resetAt,
+        schemaVersion: 2,
+      },
     }),
   };
 }
@@ -150,23 +177,31 @@ export function openPack(state: LearnerState, packId: string, now: number = Date
   return { ...state, packs, unsentPacks: packs };
 }
 
-function withEntry<T>({ entries, unsent }: Synced<T>, key: string, entry: T): Synced<T> {
-  return { entries: { ...entries, [key]: entry }, unsent: { ...unsent, [key]: entry } };
+function withEntries<T>(synced: Synced<T>, changed: Entries<T>): Synced<T> {
+  return {
+    ...synced,
+    entries: { ...synced.entries, ...changed },
+    unsent: { ...synced.unsent, ...changed },
+  };
 }
 
 // MARK: Accounts
 
-/**
- * A guest signs in: what this device knows of the account, joined by what the
- * guest studied. `guestPackIds` are the packs the guest had open, which stay
- * open even if the account turns out to have been reset.
- */
+/** What a guest brought into an account that has not said yet when it was last reset. */
+export interface Brought {
+  /** The packs the guest had open, which stay open. */
+  readonly packIds: string[];
+  /** The Study Days that stay if they are from after the reset. */
+  readonly dayKeys: ReadonlySet<string>;
+}
+
+/** A guest signs in: what this device knows of the account, joined by what the guest studied. */
 export function joinAccount(
   guest: SavedLearner,
   account: SavedLearner,
   catalog: Catalog,
   now: number = Date.now(),
-): { state: LearnerState; guestPackIds: string[] } {
+): { state: LearnerState; brought: Brought } {
   const inferredFromGuest = inferredPacks(catalog, guest.progress.entries, guest.favorites.entries, now).openPackIds;
   const known = [account.packs, account.unsentPacks].reduce<CardPackState>(
     (merged, packs) => (packs ? mergePackStates(merged, packs) : merged),
@@ -178,54 +213,94 @@ export function joinAccount(
     ),
   );
   const packs = mergeGuestOpenPacks(catalog.orderedPackIds, known, guest.packs, inferredFromGuest);
+  const { resetAt } = packs;
   const join = <T extends Entry>(own: Synced<T>, guests: Entries<T>): Synced<T> => ({
-    entries: entriesSinceReset(mergeLocalEntries(guests, own.entries, own.unsent), packs.resetAt),
-    unsent: entriesSinceReset(mergeLocalEntries(own.unsent, guests), packs.resetAt),
+    entries: entriesSinceReset(mergeLocalEntries(guests, own.entries, own.unsent), resetAt),
+    unsent: entriesSinceReset(mergeLocalEntries(own.unsent, guests), resetAt),
+    ...cursorAt(own, resetAt),
   });
+  const guestDays = entriesSinceReset(guest.studyDays.entries, resetAt);
+  // The account's own days are not split at a reset, see `adoptPacks`.
+  const ownDays: Synced<StudyDay> = {
+    entries: entriesAtResetBoundary(account.studyDays.entries, resetAt),
+    unsent: entriesAtResetBoundary(account.studyDays.unsent, resetAt),
+    ...cursorAt(account.studyDays, resetAt),
+  };
   return {
     state: prepareToSend({
       progress: join(account.progress, guest.progress.entries),
       favorites: join(account.favorites, guest.favorites.entries),
+      studyDays: join(ownDays, guestDays),
       packs,
       unsentPacks: packs,
     }, catalog),
-    guestPackIds: catalog.orderedPackIds.filter(
-      (packId) => guest.packs?.openPackIds.includes(packId) || inferredFromGuest.includes(packId),
-    ),
+    brought: {
+      packIds: catalog.orderedPackIds.filter(
+        (packId) => guest.packs?.openPackIds.includes(packId) || inferredFromGuest.includes(packId),
+      ),
+      dayKeys: new Set(Object.keys(guestDays)),
+    },
   };
 }
 
-/** `acknowledged` means the server itself sent this, with nothing of ours still on the way to it. */
+/**
+ * The cursor of what is saved, if that is all from this side of the reset. Tabs can
+ * leave entries and packs that disagree, and then everything has to be read again.
+ */
+function cursorAt<T extends Entry>({ entries, cursor }: Synced<T>, resetAt: number): Pick<Synced<T>, "cursor"> {
+  return cursor && Object.values(entries).every((entry) => (entry.resetAt ?? 0) === resetAt) ? { cursor } : {};
+}
+
+/**
+ * `acknowledged` means the server itself sent this, with nothing of ours still on the
+ * way to it. `cloud` is all the account has from the server time `since` on.
+ */
 export function receiveProgress(
-  state: LearnerState, cloud: ProgressMap, acknowledged: boolean, { cards }: Catalog,
+  state: LearnerState, cloud: ProgressMap, acknowledged: boolean, { cards }: Pick<Catalog, "cards">, since = 0,
 ): LearnerState {
   return {
     ...state,
-    progress: receiveEntries(state.progress, cloud, state.packs.resetAt, acknowledged, (entries) =>
+    progress: receiveEntries(state.progress, cloud, state.packs.resetAt, acknowledged, since, (entries) =>
       canonicalProgressForCards(cards, entries)),
   };
 }
 
-export function receiveFavorites(state: LearnerState, cloud: FavoriteMap, acknowledged: boolean): LearnerState {
-  return { ...state, favorites: receiveEntries(state.favorites, cloud, state.packs.resetAt, acknowledged) };
+export function receiveFavorites(
+  state: LearnerState, cloud: FavoriteMap, acknowledged: boolean, since = 0,
+): LearnerState {
+  return { ...state, favorites: receiveEntries(state.favorites, cloud, state.packs.resetAt, acknowledged, since) };
+}
+
+export function receiveStudyDays(
+  state: LearnerState, cloud: StudyDayMap, acknowledged: boolean, since = 0,
+): LearnerState {
+  return { ...state, studyDays: receiveEntries(state.studyDays, cloud, state.packs.resetAt, acknowledged, since) };
+}
+
+/** What matters when packs bring a newer Reset Boundary. */
+interface ResetContext {
+  /** This device is the one that resets. */
+  startingOver?: boolean;
+  /** The Study Days a guest brought, who never took part in what was reset. */
+  broughtDays?: ReadonlySet<string>;
 }
 
 /** `cloud` is null when the account has no packs yet. */
 export function receivePacks(
-  state: LearnerState, cloud: CardPackState | null, acknowledged: boolean, startingOver = false,
+  state: LearnerState, cloud: CardPackState | null, acknowledged: boolean, context: ResetContext = {},
 ): LearnerState {
   const own = state.unsentPacks ?? state.packs;
   const merged = cloud ? mergePackStates(own, cloud) : own;
-  const next = adoptPacks(state, merged, startingOver);
+  const next = adoptPacks(state, merged, context);
   if (!acknowledged) return next;
   return { ...next, unsentPacks: cloud && samePacks(merged, cloud) ? null : merged };
 }
 
 /** The account now holds `merged`, its packs joined by the ones in `sent`. */
 export function packsSent(
-  state: LearnerState, sent: CardPackState, merged: CardPackState, startingOver = false,
+  state: LearnerState, sent: CardPackState, merged: CardPackState, context: ResetContext = {},
 ): LearnerState {
-  const next = adoptPacks(state, merged, startingOver);
+  const next = adoptPacks(state, merged, context);
   // Packs opened while it was sending still have to go.
   return next.unsentPacks && samePacks(next.unsentPacks, sent) ? { ...next, unsentPacks: null } : next;
 }
@@ -240,6 +315,7 @@ export function prepareToSend(state: LearnerState, { cards }: Catalog): LearnerS
       unsent: sendable(canonicalProgressForCards(cards, state.progress.unsent), resetAt),
     },
     favorites: { ...state.favorites, unsent: sendable(state.favorites.unsent, resetAt) },
+    studyDays: { ...state.studyDays, unsent: sendable(state.studyDays.unsent, resetAt) },
   };
 }
 
@@ -253,6 +329,11 @@ export function entriesSent(
   };
 }
 
+export function studyDaysSent(state: LearnerState, sent: StudyDayMap): LearnerState {
+  return { ...state, studyDays: { ...state.studyDays, unsent: withoutSent(state.studyDays.unsent, sent) } };
+}
+
+/** Study Days do not count: they go up a little later, and the learner need not wait for them. */
 export function hasUnsent(state: Pick<LearnerState, "progress" | "favorites" | "unsentPacks">): boolean {
   return !isEmpty(state.progress.unsent) || !isEmpty(state.favorites.unsent) || state.unsentPacks !== null;
 }
@@ -260,30 +341,38 @@ export function hasUnsent(state: Pick<LearnerState, "progress" | "favorites" | "
 // MARK: The rules for entries of any kind
 
 /**
- * Takes in the account's entries. The newer of two wins; what is newer here is
- * left in `unsent` once the server has said what it has. `canonical` renames
- * entries saved under names from earlier versions.
+ * Takes in the account's entries. The newer of two wins; what is newer here, or
+ * should be in `cloud` and is not, is left in `unsent` once the server has said
+ * what it has. `canonical` renames entries saved under names from earlier versions.
  */
-export function receiveEntries<T extends Entry>(
-  { entries, unsent }: Synced<T>,
+function receiveEntries<T extends Entry>(
+  { entries, unsent, cursor }: Synced<T>,
   cloud: Entries<T>,
   resetAt: number,
   acknowledged: boolean,
+  since: number,
   canonical: (entries: Entries<T>) => Entries<T> = (same) => same,
 ): Synced<T> {
   const local = mergeLocalEntries(entries, unsent);
   const current = entriesAtResetBoundary(cloud, resetAt);
-  const { merged, localWinners } = mergeCloudEntries(canonical(local), canonical(current));
+  const known = canonical(current);
+  const { merged, localWinners } = mergeCloudEntries(canonical(local), known);
+  const next = { entries: mergeLocalEntries(local, current, merged) };
+  if (!acknowledged) return { ...next, unsent, ...(cursor ? { cursor } : {}) };
+  // The account got what is older than `since` before, so it says nothing that `cloud` lacks it.
+  const missing = filter(localWinners, (entry, key) =>
+    known[key] !== undefined || entry.serverUpdatedAt === null || entry.serverUpdatedAt >= since);
+  // Entries from beyond a reset not known here yet are left out above, so they must not count.
+  const readUpTo = Object.values(current).reduce((time, entry) => Math.max(time, entry.serverUpdatedAt ?? 0), cursor ?? 0);
   return {
-    entries: mergeLocalEntries(local, current, merged),
-    unsent: acknowledged
-      ? sendable(canonical(mergeLocalEntries(withoutAcknowledged(unsent, canonical(current)), localWinners)), resetAt)
-      : unsent,
+    ...next,
+    unsent: sendable(canonical(mergeLocalEntries(withoutAcknowledged(unsent, known), missing)), resetAt),
+    ...(readUpTo ? { cursor: readUpTo } : {}),
   };
 }
 
 /** What still has to be sent. Anything changed while it was sending does. */
-export function withoutSent<T extends Entry>(unsent: Entries<T>, sent: Entries<T>): Entries<T> {
+function withoutSent<T extends Entry>(unsent: Entries<T>, sent: Entries<T>): Entries<T> {
   return filter(unsent, (entry, key) => sent[key]?.clientUpdatedAt !== entry.clientUpdatedAt);
 }
 
@@ -294,16 +383,31 @@ function withoutAcknowledged<T extends Entry>(unsent: Entries<T>, cloud: Entries
 /**
  * Takes over `packs`. A newer Reset Boundary drops what was studied before it,
  * and on the device that is `startingOver` everything: a fast clock could date
- * its answers after the reset.
+ * its answers after the reset. The account keeps nothing from before the reset,
+ * so all that stays here has to be sent again.
  */
-function adoptPacks(state: LearnerState, incoming: CardPackState, startingOver: boolean): LearnerState {
+function adoptPacks(
+  state: LearnerState, incoming: CardPackState, { startingOver = false, broughtDays }: ResetContext,
+): LearnerState {
   const packs = mergePackStates(state.packs, incoming);
   const { resetAt } = packs;
   if (resetAt <= state.packs.resetAt) return { ...state, packs };
-  const keep = <T extends Entry>({ entries, unsent }: Synced<T>): Synced<T> => startingOver
-    ? { entries: entriesAtResetBoundary(entries, resetAt), unsent: entriesAtResetBoundary(unsent, resetAt) }
-    : { entries: entriesSinceReset(entries, resetAt), unsent: entriesSinceReset(unsent, resetAt) };
-  return { ...state, packs, progress: keep(state.progress), favorites: keep(state.favorites) };
+  const sinceReset = startingOver ? entriesAtResetBoundary : entriesSinceReset;
+  const keep = <T extends Entry>({ entries, unsent, cursor }: Synced<T>): Synced<T> => {
+    const kept = sinceReset(mergeLocalEntries(entries, unsent), resetAt);
+    return { entries: kept, unsent: kept, ...(cursor ? { cursor } : {}) };
+  };
+  // A day's counts cannot be split at the moment of a reset, so the account's own days go.
+  const whole = (days: StudyDayMap) =>
+    filter(days, (day, key) => day.resetAt === resetAt || broughtDays?.has(key) === true);
+  const { entries, unsent } = state.studyDays;
+  return {
+    ...state,
+    packs,
+    progress: keep(state.progress),
+    favorites: keep(state.favorites),
+    studyDays: keep({ ...state.studyDays, entries: whole(entries), unsent: whole(unsent) }),
+  };
 }
 
 function inferredPacks(
