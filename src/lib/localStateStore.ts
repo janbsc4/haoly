@@ -33,6 +33,13 @@ export function isNonNegativeInt(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
+/** A calendar day as YYYY-MM-DD. */
+export const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isDayList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((day) => typeof day === "string" && DAY_PATTERN.test(day));
+}
+
 function availableStorage(): Storage | null {
   if (typeof window === "undefined") return null;
   try {

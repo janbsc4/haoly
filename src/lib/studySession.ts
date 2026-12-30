@@ -11,6 +11,7 @@ import type {
   StudyView,
 } from "../types";
 import {
+  earnsMastery,
   MAX_RELEARNS_PER_SESSION,
   requeueMissedUnit,
   reshuffleStudyQueueAfterPackOpening,
@@ -19,6 +20,7 @@ import {
   unitBelongsToView,
   visibleUnits,
 } from "./study";
+import { localDay } from "./studyDays";
 
 /**
  * One pass through the cards of a view. Every step returns the session after
@@ -47,7 +49,8 @@ export interface SavedStudy {
 
 /**
  * What the learner says after seeing the answer. `primary` leaves the card
- * where it is, and `secondary` moves it between Study and Mastered.
+ * where it is, unless that recall masters it, and `secondary` moves it between
+ * Study and Mastered. Saying that a card is known already needs no answer.
  */
 export type Choice = "missed" | "primary" | "secondary";
 
@@ -65,8 +68,10 @@ export interface CurrentCard {
 export interface Answer {
   unit: StudyUnit;
   status: ProgressStatus;
-  /** Left out in Favorites, where leafing through says nothing about how hard a card is. */
+  /** Left out when the answer says nothing about how hard a card is. */
   outcome: RecallOutcome | undefined;
+  /** This recall was the last one it took, so the card moves to Mastered by itself. */
+  earnedMastery: boolean;
 }
 
 interface SessionStart extends SavedStudy {
@@ -119,26 +124,31 @@ export function reveal(session: StudySession): StudySession {
 }
 
 /**
- * The answer to save and the session after it. Null before the answer is
- * shown, or when the card does not offer `choice`.
+ * The answer to save and the session after it. Null when the card does not
+ * offer `choice`, or not before its answer is shown.
  */
 export function answerCard(
   session: StudySession,
   choice: Choice,
   saved: SavedStudy,
+  now: number = Date.now(),
 ): { session: StudySession; answer: Answer } | null {
   const card = currentCard(session, saved);
-  if (!card || !session.revealed || (choice === "missed" && !card.offersMissed)) return null;
+  if (!card || (choice === "missed" && !card.offersMissed)) return null;
   const { unit, isReview, isMastered } = card;
+  if (!session.revealed && (isMastered || choice !== "secondary")) return null;
 
   const missed = choice === "missed" || (isMastered && choice === "secondary");
+  const earnedMastery = card.primary === "recalled" && choice === "primary" &&
+    earnsMastery(saved.progress[unit.key], localDay(now));
   const status: ProgressStatus =
-    choice !== "missed" && isMastered === (choice === "primary") ? "known" : "learning";
-  const outcome = session.view === "favorites" ? undefined : missed ? "missed" : "recalled";
+    earnedMastery || (choice !== "missed" && isMastered === (choice === "primary")) ? "known" : "learning";
+  // Neither leafing through favorites nor an answer nobody has seen says how hard a card is.
+  const outcome = session.view === "favorites" || !session.revealed ? undefined : missed ? "missed" : "recalled";
   // A forgotten review counts with the cards kept in Study.
   const counted = isReview
     ? choice === "primary" ? "reviewed" : "primary"
-    : choice === "secondary" ? "secondary" : "primary";
+    : earnedMastery || choice === "secondary" ? "secondary" : "primary";
   const next = {
     ...session,
     tally: { ...session.tally, [counted]: session.tally[counted] + 1 },
@@ -157,7 +167,7 @@ export function answerCard(
     [unit.key]: { ...saved.progress[unit.key], status },
   };
   return {
-    answer: { unit, status, outcome },
+    answer: { unit, status, outcome, earnedMastery },
     session: advance(
       longer
         ? { ...next, queue: longer, relearnCounts: { ...session.relearnCounts, [unit.key]: relearns + 1 } }

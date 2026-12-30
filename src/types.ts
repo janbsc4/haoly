@@ -75,6 +75,8 @@ export interface ProgressEntry {
   lapses?: number;
   /** Recalls in a row since the last miss; absent means 0. */
   streak?: number;
+  /** The learner's own days (YYYY-MM-DD) of recalls since the last miss, until they add up to mastery. */
+  recallDays?: string[];
 }
 
 export type RecallOutcome = "missed" | "recalled";

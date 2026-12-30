@@ -1,4 +1,4 @@
-type IconName = "study" | "mastered" | "favorites" | "listen" | "chat" | "newChat" | "account" | "sound" | "muted" | "send" | "close" | "packs" | "search" | "filters" | "stats";
+type IconName = "study" | "mastered" | "favorites" | "listen" | "chat" | "newChat" | "account" | "sound" | "muted" | "send" | "close" | "packs" | "search" | "filters" | "stats" | "more";
 
 const paths: Record<IconName, string> = {
   study: "M8 3h11a2 2 0 0 1 2 2v11M5 7h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z",
@@ -15,6 +15,7 @@ const paths: Record<IconName, string> = {
   packs: "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM5 7.5q1.5 2 4.3 2.800M19 7.5q-1.5 2-4.3 2.800M14.7 11a2.7 2.7 0 1 1-5.400 0 2.7 2.7 0 0 1 5.400 0Z",
   search: "M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Zm-2 4.5 5 5",
   stats: "M4 20h16M7 16v-4M12 16V5M17 16V9",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
   filters: "M4 7h16M4 17h16M9 4v6M15 14v6",
 };
 

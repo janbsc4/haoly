@@ -9,7 +9,8 @@ import {
   type Choice,
   type StudySession,
 } from "../src/lib/studySession";
-import { createStudyUnits, nextRecallStats } from "../src/lib/study";
+import { createStudyUnits, nextRecallDays, nextRecallStats } from "../src/lib/study";
+import { localDay } from "../src/lib/studyDays";
 import type { FavoriteMap, Flashcard, ProgressMap, ProgressStatus, StudyView } from "../src/types";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -52,16 +53,17 @@ class Learner {
       [key]: {
         cardId: unit.cardId, direction: unit.direction, status, clientUpdatedAt, serverUpdatedAt: null, schemaVersion: 2,
         ...nextRecallStats(this.progress[key], outcome),
+        recallDays: nextRecallDays(this.progress[key], outcome, localDay(clientUpdatedAt)),
       },
     };
   }
   get card() { return currentCard(this.session, this); }
   get key() { return this.card?.unit.key; }
-  answer(choice: Choice) {
-    const answered = answerCard(reveal(this.session), choice, this);
+  answer(choice: Choice, now = NOW) {
+    const answered = answerCard(reveal(this.session), choice, this, now);
     if (!answered) return null;
     const { unit, status, outcome } = answered.answer;
-    this.save(unit.key, status, NOW, outcome);
+    this.save(unit.key, status, now, outcome);
     this.session = answered.session;
     return answered.answer;
   }
@@ -78,6 +80,16 @@ describe("a Study session", () => {
   it("takes no answer before it is shown", () => {
     const learner = new Learner().start();
     expect(answerCard(learner.session, "primary", learner)).toBeNull();
+  });
+
+  it("lets the learner say that they know a card before its answer, which is no recall", () => {
+    const learner = new Learner().start();
+    const known = answerCard(learner.session, "secondary", learner);
+    expect(known?.answer).toMatchObject({ status: "known", outcome: undefined, earnedMastery: false });
+    expect(known?.session).toMatchObject({ index: 1, tally: { secondary: 1 } });
+    // Taking a mastered card back is an answer, so that one waits.
+    const mastered = new Learner().knows("known", 1).start("mastered");
+    expect(answerCard(mastered.session, "secondary", mastered)).toBeNull();
   });
 
   it("keeps a recalled card in Study and moves a mastered one out", () => {
@@ -114,6 +126,57 @@ describe("a Study session", () => {
     expect(learner.session).toMatchObject({ completed: true, tally: { skipped: 8 } });
     expect(learner.card).toBeNull();
     expect(reveal(learner.session)).toBe(learner.session);
+  });
+});
+
+describe("earning mastery", () => {
+  /** Answers the first unit once per given day, each in a session of its own. */
+  const answerOn = (answers: Array<[day: number, choice: Choice]>) => {
+    const learner = new Learner();
+    const [unit] = units;
+    return answers.map(([day, choice]) => {
+      learner.start();
+      learner.session = { ...learner.session, queue: [unit, ...learner.session.queue.filter((other) => other !== unit)] };
+      return learner.answer(choice, NOW + day * DAY)!;
+    });
+  };
+
+  it("takes a recall on three different days, however far apart", () => {
+    const answers = answerOn([[0, "primary"], [1, "primary"], [9, "primary"]]);
+    expect(answers.map(({ status, earnedMastery }) => [status, earnedMastery])).toEqual([
+      ["learning", false], ["learning", false], ["known", true],
+    ]);
+  });
+
+  it("counts a day once", () => {
+    const answers = answerOn([[0, "primary"], [0, "primary"], [0, "primary"], [1, "primary"], [1, "primary"]]);
+    expect(answers.some(({ earnedMastery }) => earnedMastery)).toBe(false);
+  });
+
+  it("starts over after a miss", () => {
+    const answers = answerOn([[0, "primary"], [1, "primary"], [2, "missed"], [2, "primary"], [3, "primary"], [4, "primary"]]);
+    expect(answers.map(({ earnedMastery }) => earnedMastery)).toEqual([false, false, false, false, false, true]);
+  });
+
+  it("counts among the cards moved to Mastered", () => {
+    const learner = new Learner();
+    const [unit] = units;
+    learner.save(unit.key, "learning", NOW - 2 * DAY, "recalled");
+    learner.save(unit.key, "learning", NOW - DAY, "recalled");
+    learner.start();
+    while (learner.key !== unit.key) learner.session = skipCard(learner.session, learner);
+    learner.answer("primary");
+    expect(learner.session.tally).toMatchObject({ primary: 0, secondary: 1 });
+  });
+
+  it("does not come from leafing through favorites", () => {
+    const learner = new Learner().stars("FC001");
+    for (const { key } of units.slice(0, 2)) {
+      learner.save(key, "learning", NOW - 2 * DAY, "recalled");
+      learner.save(key, "learning", NOW - DAY, "recalled");
+    }
+    learner.start("favorites");
+    expect(learner.answer("primary")).toMatchObject({ status: "learning", earnedMastery: false });
   });
 });
 

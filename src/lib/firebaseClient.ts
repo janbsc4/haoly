@@ -34,6 +34,7 @@ import type {
   StudyDayMap,
   StudyDirection,
 } from "../types";
+import { isDayList } from "./localStateStore";
 import { parseStudyDays } from "./localStudyDays";
 import { firebaseApp, firebaseEmulatorsEnabled } from "./firebaseAuth";
 import {
@@ -114,6 +115,7 @@ function firestoreData(entry: ProgressEntry) {
     // Counts of 0 are left out too, keeping documents for unrated units unchanged.
     ...(entry.lapses ? { lapses: entry.lapses } : {}),
     ...(entry.streak ? { streak: entry.streak } : {}),
+    ...(entry.status === "learning" && entry.recallDays?.length ? { recallDays: entry.recallDays } : {}),
   };
   return entry.schemaVersion === 2
     ? { ...data, resetAt: Timestamp.fromMillis(entry.resetAt ?? 0) }
@@ -200,6 +202,7 @@ export function snapshotProgress(snapshot: QuerySnapshot): ProgressMap {
         : {}),
       ...(positiveInt(data.lapses) ? { lapses: data.lapses } : {}),
       ...(positiveInt(data.streak) ? { streak: data.streak } : {}),
+      ...(isDayList(data.recallDays) && data.recallDays.length > 0 ? { recallDays: data.recallDays } : {}),
     };
     progress[unitKey(entry.cardId, entry.direction)] = entry;
   }

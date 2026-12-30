@@ -21,8 +21,10 @@ import {
   mergeCloudEntries,
   mergeGuestOpenPacks,
   mergeLocalEntries,
+  MASTERY_DAYS,
   mergePackStates,
   nextClientTimestamp,
+  nextRecallDays,
   nextRecallStats,
   nextReviewStage,
   unitKey,
@@ -127,6 +129,11 @@ export function recordAnswer(
   const previous = state.progress.entries[key];
   const reviewStage = nextReviewStage(previous, status, now);
   const { lapses, streak } = nextRecallStats(previous, outcome);
+  const today = localDay(now);
+  // The rules refuse as many as mastery takes, which midnight could bring about here.
+  const recallDays = status === "learning"
+    ? nextRecallDays(previous, outcome, today).slice(1 - MASTERY_DAYS)
+    : [];
   const { resetAt } = state.packs;
   const progress = withEntries(state.progress, {
     [key]: {
@@ -139,12 +146,13 @@ export function recordAnswer(
       ...(reviewStage ? { reviewStage } : {}),
       ...(lapses ? { lapses } : {}),
       ...(streak ? { streak } : {}),
+      ...(recallDays.length > 0 ? { recallDays } : {}),
     },
   });
   const days = recordInStudyDay(state.studyDays.entries, {
     before: canonicalProgressForCards(cards, state.progress.entries),
     after: canonicalProgressForCards(cards, progress.entries),
-    outcome, source, today: localDay(now), now, resetAt,
+    outcome, source, today, now, resetAt,
   });
   return { ...state, progress, studyDays: withEntries(state.studyDays, days) };
 }
