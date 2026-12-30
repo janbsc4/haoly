@@ -2,7 +2,7 @@ type FirebaseAuthModule = typeof import("./firebaseAuth");
 type FirebaseSyncModule = typeof import("./firebaseClient");
 type AccountAuthModule = typeof import("./accountAuth");
 
-export type ProgressSyncFirebaseClient = Pick<
+export type CloudClient = Pick<
   FirebaseAuthModule,
   "observeAuth" | "signInWithGoogle" | "signOutFromFirebase"
 > &
@@ -44,16 +44,16 @@ function observeOnceLoaded(
   };
 }
 
-let clientPromise: Promise<ProgressSyncFirebaseClient> | null = null;
+let clientPromise: Promise<CloudClient> | null = null;
 
 /**
  * Every visitor needs auth to learn whether someone is signed in, but only
  * signed-in learners sync, so Firestore (most of the Firebase bundle) loads
  * on the first sync call instead of with auth.
  */
-export function loadFirebaseClient(): Promise<ProgressSyncFirebaseClient> {
+export function loadFirebaseClient(): Promise<CloudClient> {
   clientPromise ??= import("./firebaseAuth").then(
-    (auth): ProgressSyncFirebaseClient => ({
+    (auth): CloudClient => ({
       observeAuth: auth.observeAuth,
       signInWithGoogle: auth.signInWithGoogle,
       signOutFromFirebase: auth.signOutFromFirebase,
@@ -72,12 +72,12 @@ export function loadFirebaseClient(): Promise<ProgressSyncFirebaseClient> {
         (await loadFirebaseSync()).writeCloudStudyDaysBatch(...args),
       observeCloudCardPackState: (uid, onState, onError) =>
         observeOnceLoaded((sync) => sync.observeCloudCardPackState(uid, onState, onError), onError),
-      observeCloudFavorites: (uid, onFavorites, onError) =>
-        observeOnceLoaded((sync) => sync.observeCloudFavorites(uid, onFavorites, onError), onError),
-      observeCloudProgress: (uid, onProgress, onError) =>
-        observeOnceLoaded((sync) => sync.observeCloudProgress(uid, onProgress, onError), onError),
-      observeCloudStudyDays: (uid, onDays, onError) =>
-        observeOnceLoaded((sync) => sync.observeCloudStudyDays(uid, onDays, onError), onError),
+      observeCloudFavorites: (...args) =>
+        observeOnceLoaded((sync) => sync.observeCloudFavorites(...args), args[2]),
+      observeCloudProgress: (...args) =>
+        observeOnceLoaded((sync) => sync.observeCloudProgress(...args), args[2]),
+      observeCloudStudyDays: (...args) =>
+        observeOnceLoaded((sync) => sync.observeCloudStudyDays(...args), args[2]),
     }),
   );
   return clientPromise;

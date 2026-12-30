@@ -7,12 +7,15 @@ import {
   initializeFirestore,
   memoryLocalCache,
   onSnapshot,
+  query,
   runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
   waitForPendingWrites,
+  where,
   writeBatch,
+  type CollectionReference,
   type Firestore,
   type WriteBatch,
   type DocumentSnapshot,
@@ -279,71 +282,30 @@ export function snapshotCardPackState(
   };
 }
 
-export function observeCloudProgress(
-  uid: string,
-  onProgress: (progress: ProgressMap, serverConfirmed: boolean, pending: boolean) => void,
-  onError: (error: Error) => void,
-): Unsubscribe {
-  const db = firestore();
-  if (!db) return () => undefined;
+type OnEntries<T> = (entries: T, serverConfirmed: boolean, pending: boolean) => void;
 
-  return onSnapshot(
-    progressCollection(db, uid),
-    { includeMetadataChanges: true },
-    (snapshot) =>
-      onProgress(
-        snapshotProgress(snapshot),
-        !snapshot.metadata.fromCache,
-        snapshot.metadata.hasPendingWrites,
-      ),
-    onError,
-  );
+/** Follows what the server got from the time `since` on, or everything when that is 0: each document read counts. */
+function observeEntries<T>(
+  entries: (db: Firestore, uid: string) => CollectionReference,
+  parse: (snapshot: QuerySnapshot) => T,
+) {
+  return (uid: string, onEntries: OnEntries<T>, onError: (error: Error) => void, since = 0): Unsubscribe => {
+    const db = firestore();
+    if (!db) return () => undefined;
+    const all = entries(db, uid);
+    return onSnapshot(
+      since > 0 ? query(all, where("serverUpdatedAt", ">=", Timestamp.fromMillis(since))) : all,
+      { includeMetadataChanges: true },
+      (snapshot) =>
+        onEntries(parse(snapshot), !snapshot.metadata.fromCache, snapshot.metadata.hasPendingWrites),
+      onError,
+    );
+  };
 }
 
-export function observeCloudFavorites(
-  uid: string,
-  onFavorites: (
-    favorites: FavoriteMap,
-    serverConfirmed: boolean,
-    pending: boolean,
-  ) => void,
-  onError: (error: Error) => void,
-): Unsubscribe {
-  const db = firestore();
-  if (!db) return () => undefined;
-
-  return onSnapshot(
-    favoritesCollection(db, uid),
-    { includeMetadataChanges: true },
-    (snapshot) =>
-      onFavorites(
-        snapshotFavorites(snapshot),
-        !snapshot.metadata.fromCache,
-        snapshot.metadata.hasPendingWrites,
-      ),
-    onError,
-  );
-}
-
-export function observeCloudStudyDays(
-  uid: string,
-  onDays: (days: StudyDayMap, serverConfirmed: boolean, pending: boolean) => void,
-  onError: (error: Error) => void,
-): Unsubscribe {
-  const db = firestore();
-  if (!db) return () => undefined;
-  return onSnapshot(
-    studyDaysCollection(db, uid),
-    { includeMetadataChanges: true },
-    (snapshot) =>
-      onDays(
-        snapshotStudyDays(snapshot),
-        !snapshot.metadata.fromCache,
-        snapshot.metadata.hasPendingWrites,
-      ),
-    onError,
-  );
-}
+export const observeCloudProgress = observeEntries(progressCollection, snapshotProgress);
+export const observeCloudFavorites = observeEntries(favoritesCollection, snapshotFavorites);
+export const observeCloudStudyDays = observeEntries(studyDaysCollection, snapshotStudyDays);
 
 export function observeCloudCardPackState(
   uid: string,

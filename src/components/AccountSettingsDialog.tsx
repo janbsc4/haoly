@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type SyntheticEvent, type RefObject } from
 import type { User } from "firebase/auth";
 
 import { useAuthAction } from "../hooks/useAuthAction";
-import type { DeleteAccountResult } from "../hooks/useProgressSync";
 import {
   addPassword,
   changePassword,
@@ -16,6 +15,7 @@ import {
   resendVerification,
 } from "../lib/accountAuth";
 import { accountMessages } from "../lib/accountMessages";
+import type { DeleteAccountResult } from "../lib/learnerModel";
 import { privacyUrl } from "../lib/locale";
 import type { Locale } from "../types";
 import { Modal } from "./Modal";

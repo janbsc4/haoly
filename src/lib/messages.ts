@@ -22,7 +22,6 @@ export type NoticeKey =
   | "syncPrepareFailed"
   | "syncPreparing"
   | "localResetDone"
-  | "resetNeedsConnection"
   | "accountResetDone"
   | "accountResetFailed"
   | "signInFailed"
@@ -554,8 +553,6 @@ const es: Messages = {
     syncPreparing:
       "La sincronización se está preparando. Inténtalo de nuevo en un momento.",
     localResetDone: "Tu progreso se ha restablecido en este dispositivo.",
-    resetNeedsConnection:
-      "Necesitas conexión para restablecer una cuenta sincronizada.",
     accountResetDone: "Tu cuenta se ha restablecido.",
     accountResetFailed:
       "No se pudo confirmar el restablecimiento. No hemos borrado tus datos locales.",
@@ -884,7 +881,6 @@ const en: Messages = {
     syncPrepareFailed: "Couldn't prepare sync. Your local progress is still safe.",
     syncPreparing: "Sync is still preparing. Try again in a moment.",
     localResetDone: "Your progress has been reset on this device.",
-    resetNeedsConnection: "You need a connection to reset a synced account.",
     accountResetDone: "Your account has been reset.",
     accountResetFailed:
       "The reset couldn't be confirmed. We haven't deleted your local data.",

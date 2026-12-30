@@ -1,10 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { User } from "firebase/auth";
 
-import {
-  useProgressSync,
-  type ProgressSyncFirebaseClient,
-} from "../src/hooks/useProgressSync";
+import { useProgressSync } from "../src/hooks/useProgressSync";
+import type { CloudClient } from "../src/lib/firebaseLoader";
 import { loadFlashcards } from "../src/data/loadFlashcards";
 import { guestDiscardedAt, signInWithGuest } from "../src/lib/guestStudy";
 import { localCardPacks } from "../src/lib/localCardPacks";
@@ -62,7 +60,7 @@ function favoriteEntry(): FavoriteEntry {
 }
 
 interface AdapterControls {
-  client: ProgressSyncFirebaseClient;
+  client: CloudClient;
   publishProgress: (
     progress: Record<string, ProgressEntry>,
     serverConfirmed?: boolean,
@@ -77,19 +75,19 @@ interface AdapterControls {
 }
 
 function firebaseAdapter(
-  overrides: Partial<ProgressSyncFirebaseClient> = {},
+  overrides: Partial<CloudClient> = {},
 ): AdapterControls {
   let progressObserver:
-    | Parameters<ProgressSyncFirebaseClient["observeCloudProgress"]>[1]
+    | Parameters<CloudClient["observeCloudProgress"]>[1]
     | null = null;
   let packStateObserver:
-    | Parameters<ProgressSyncFirebaseClient["observeCloudCardPackState"]>[1]
+    | Parameters<CloudClient["observeCloudCardPackState"]>[1]
     | null = null;
   let favoritesObserver:
-    | Parameters<ProgressSyncFirebaseClient["observeCloudFavorites"]>[1]
+    | Parameters<CloudClient["observeCloudFavorites"]>[1]
     | null = null;
 
-  const client: ProgressSyncFirebaseClient = {
+  const client: CloudClient = {
     observeAuth: vi.fn((onUser) => {
       onUser(user);
       return () => undefined;
@@ -129,7 +127,7 @@ function firebaseAdapter(
   };
 }
 
-function renderAuthenticatedSync(client: ProgressSyncFirebaseClient) {
+function renderAuthenticatedSync(client: CloudClient) {
   return renderHook(() =>
     useProgressSync(options, {
       firebaseConfigured: true,
@@ -354,7 +352,7 @@ describe("authenticated progress synchronization", () => {
       [unitKey(progress.cardId, progress.direction)]: progress,
     });
     const writeCloudProgressBatch = vi
-      .fn<ProgressSyncFirebaseClient["writeCloudProgressBatch"]>()
+      .fn<CloudClient["writeCloudProgressBatch"]>()
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValue(undefined);
     const { client } = firebaseAdapter({ writeCloudProgressBatch });
@@ -648,7 +646,7 @@ describe("initial session readiness", () => {
   const SIGNED_IN_HINT_KEY = "yuwenke:signed-in:v1";
 
   function pendingAuth() {
-    let resolveAuth: Parameters<ProgressSyncFirebaseClient["observeAuth"]>[0] = () => undefined;
+    let resolveAuth: Parameters<CloudClient["observeAuth"]>[0] = () => undefined;
     const { client } = firebaseAdapter({
       observeAuth: vi.fn((onUser) => {
         resolveAuth = onUser;
@@ -793,7 +791,7 @@ it("sends an account's answers, favorites and packs when the browser has no room
       result.current.openPack("CP002");
     });
     await waitFor(() => expect(result.current.syncState).toBe("synced"));
-    const sentTo = (write: ProgressSyncFirebaseClient["writeCloudProgressBatch" | "writeCloudFavoritesBatch"]) =>
+    const sentTo = (write: CloudClient["writeCloudProgressBatch" | "writeCloudFavoritesBatch"]) =>
       vi.mocked(write).mock.calls.flatMap(([, entries]) => Object.keys(entries));
     expect(sentTo(client.writeCloudProgressBatch)).toEqual(["FC001::hanzi-meaning"]);
     expect(sentTo(client.writeCloudFavoritesBatch)).toEqual(["FC002"]);
