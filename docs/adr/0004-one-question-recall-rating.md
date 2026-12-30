@@ -10,7 +10,7 @@ Spaced repetition systems learn difficulty from the learner's answers, but they 
 
 ## Decision
 
-- After revealing a Study card the learner answers one question: **Missed it** (key 1), **Got it** (Space), or the existing **Move to Mastered** (key 2), which still marks it known.
+- After revealing a Study card the learner answers one question: **Missed it** (key 1), **Got it** (Space), or the existing **Move to Mastered** (key 2), which still marks it known. (ADR-0013 lets cards master themselves, and moves this into the card's menu.)
 - Each unit stores `lapses` (misses, including failed reviews) and `streak` (recalls in a row since the last miss).
 - A miss brings the unit back `RELEARN_GAP` cards later in the same session, or after the last card when fewer remain, at most `MAX_RELEARNS_PER_SESSION` extra times, so one hard card cannot take over a session. A unit missed on the very last card is not queued again, since it would come straight back; its lapse pulls it forward next session.
 - New sessions order units by a weighted shuffle (Efraimidis and Spirakis): weight is `(1 + lapses) / 2^streak`, with both counts capped (`difficultyWeight` in `src/lib/study.ts`). Unseen units weigh 1, often-missed units come early, units recalled repeatedly drift later. Every unit can still land anywhere, so sessions stay varied.

@@ -40,15 +40,35 @@ function animates(element: HTMLElement): boolean {
   );
 }
 
+/** The card as it is now, over the page, to fly away while the real one shows the next card. */
+export function copyOf(element: HTMLElement): HTMLElement {
+  const copy = element.cloneNode(true) as HTMLElement;
+  // Its place without the swipe, which the copy still has.
+  element.style.transform = "";
+  const { left, top, width, height } = element.getBoundingClientRect();
+  copy.classList.add("is-leaving");
+  copy.inert = true;
+  Object.assign(copy.style, {
+    left: `${left}px`,
+    top: `${top}px`,
+    width: `${width}px`,
+    height: `${height}px`,
+  });
+  // Beside the card, where the same styles apply.
+  element.after(copy);
+  return copy;
+}
+
 /**
  * Lets the learner swipe the study card with a finger, or with two on a trackpad. A swipe
  * over the question reveals the answer; over the answer it takes the card away. A mouse
- * keeps selecting text. Returns a function that stops listening.
+ * keeps selecting text. `onSwipe` gets a copy of the leaving card, and returns true to take
+ * it away itself. Returns a function that stops listening.
  */
 export function followSwipes(
   panel: HTMLElement,
   current: () => SwipeableCard | null,
-  onSwipe: (direction: SwipeDirection) => void,
+  onSwipe: (direction: SwipeDirection, leaving: HTMLElement | null) => boolean,
 ): () => void {
   let active: ActiveSwipe | null = null;
   let mark: HTMLElement | null = null;
@@ -114,7 +134,7 @@ export function followSwipes(
     if (!active) return;
     const { element, revealed } = active.card;
     if (!revealed) {
-      onSwipe(direction);
+      onSwipe(direction, null);
       settle();
       return;
     }
@@ -125,8 +145,16 @@ export function followSwipes(
     }
     const leaving = animates(element) ? copyOf(element) : null;
     letGo();
-    onSwipe(direction);
+    const taken = onSwipe(direction, leaving);
     if (!leaving) return;
+    if (!taken) flyOff(leaving, direction);
+    // Only the words fade in; the surface of the next card is already there.
+    for (const part of element.children) {
+      part.animate([{ opacity: 0 }, { opacity: 1 }], { duration: LEAVE_MS, easing: "ease-out" });
+    }
+  }
+
+  function flyOff(leaving: HTMLElement, direction: SwipeDirection) {
     const end = `translateX(${direction === "left" ? "-" : ""}110vw)`;
     const flight = leaving.animate([{}, { transform: `${end} rotate(${direction === "left" ? -6 : 6}deg)` }], {
       duration: LEAVE_MS,
@@ -135,29 +163,6 @@ export function followSwipes(
       fill: "forwards",
     });
     flight.onfinish = () => leaving.remove();
-    // Only the words fade in; the surface of the next card is already there.
-    for (const part of element.children) {
-      part.animate([{ opacity: 0 }, { opacity: 1 }], { duration: LEAVE_MS, easing: "ease-out" });
-    }
-  }
-
-  /** The card as it is now, over the page, to fly away while the real one shows the next card. */
-  function copyOf(element: HTMLElement): HTMLElement {
-    const copy = element.cloneNode(true) as HTMLElement;
-    // Its place without the swipe, which the copy still has.
-    element.style.transform = "";
-    const { left, top, width, height } = element.getBoundingClientRect();
-    copy.classList.add("is-leaving");
-    copy.inert = true;
-    Object.assign(copy.style, {
-      left: `${left}px`,
-      top: `${top}px`,
-      width: `${width}px`,
-      height: `${height}px`,
-    });
-    // Beside the card, where the same styles apply.
-    element.after(copy);
-    return copy;
   }
 
   /** Back to the middle, with nothing left of the swipe. */

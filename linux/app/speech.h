@@ -20,6 +20,8 @@ public:
 
     // Takes pinyin, and interrupts whatever it was saying.
     void say(const QString &pinyin, bool slowly = false);
+    // Plays 16-bit mono sound in the voice's own rate, which is what the core brings.
+    void playFile(const QString &path);
     void stop() { ++m_turn; }
 
 private:

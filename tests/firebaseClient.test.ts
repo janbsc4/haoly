@@ -68,6 +68,21 @@ describe("Firebase review stage and recall count snapshots", () => {
     expect(result["FC002::hanzi-meaning"]).not.toHaveProperty("reviewStage");
     expect(result["FC003::hanzi-meaning"]).not.toHaveProperty("reviewStage");
   });
+
+  it("reads the days that count toward mastery and ignores malformed ones", () => {
+    const base = {
+      direction: "hanzi-meaning", status: "learning", clientUpdatedAt: Timestamp.fromMillis(1),
+      serverUpdatedAt: Timestamp.fromMillis(2), schemaVersion: 1,
+    };
+    const result = snapshotProgress(
+      snapshot([
+        { id: "FC001_hanzi-meaning", data: { ...base, cardId: "FC001", recallDays: ["2026-12-30"] } },
+        { id: "FC002_hanzi-meaning", data: { ...base, cardId: "FC002", recallDays: "2026-12-30" } },
+      ]),
+    );
+    expect(result["FC001::hanzi-meaning"].recallDays).toEqual(["2026-12-30"]);
+    expect(result["FC002::hanzi-meaning"]).not.toHaveProperty("recallDays");
+  });
 });
 
 describe("Firebase daily records", () => {

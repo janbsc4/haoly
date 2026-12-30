@@ -1,5 +1,5 @@
 import type { StudyDay, StudyDayMap } from "../types";
-import { createLocalStateStore, isNonNegativeInt } from "./localStateStore";
+import { createLocalStateStore, DAY_PATTERN, isNonNegativeInt } from "./localStateStore";
 import { studyDayKey } from "./studyDays";
 
 const GUEST_KEY = "yuwenke:guest-study-days:v1";
@@ -7,7 +7,6 @@ const USER_PREFIX = "yuwenke:user-study-days:v1:";
 const OUTBOX_PREFIX = "yuwenke:study-days-outbox:v1:";
 const SOURCE_KEY = "yuwenke:study-days-source:v1";
 
-const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const SOURCE_PATTERN = /^[a-z0-9]{8,32}$/;
 const COUNTS = ["answered", "missed", "recalled", "mastered", "learning"] as const;
 

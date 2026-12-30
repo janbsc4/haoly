@@ -34,9 +34,9 @@ final class StudyCardView: NSView, NSDraggingSource {
         }
     }
 
-    /// Set while measuring, so that Reduce Motion does not replace what is timed.
+    /// Set while measuring or filming, so that Reduce Motion does not replace what is timed or shown.
     var alwaysFlips = false
-    private var reducesMotion: Bool {
+    var reducesMotion: Bool {
         !alwaysFlips && NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
@@ -377,6 +377,13 @@ final class StudyCardView: NSView, NSDraggingSource {
             leave.preferredFrameRateRange = Self.frameRate
             layer.add(leave, forKey: "leave")
         }
+    }
+
+    /// Its last recall: a picture of the card gets a stamp and flies to `goal`, in the window's coordinates.
+    func celebrateMastery(to goal: NSRect?) {
+        MasteryMoment.play(visibleFace, from: countedSwipe?.offset ?? 0, to: goal, reducesMotion: reducesMotion)
+        // The picture leaves in place of the card.
+        countedSwipe = nil
     }
 
     private func endSwipe() {

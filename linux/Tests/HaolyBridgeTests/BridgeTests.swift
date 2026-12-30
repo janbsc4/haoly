@@ -42,6 +42,20 @@ private let resources = URL(filePath: #filePath)
         #expect(redone.session.card == after.session.card && redone.mastered == 1 && redone.canUndo)
     }
 
+    @Test func theThirdDayOfRecallsIsAnnouncedBeforeTheCardLeaves() throws {
+        let bridge = try bridge()
+        #expect(try !state(bridge, "reveal").session.isAboutToMaster)
+        bridge.learner.change { state in
+            for ago in [3, 2] {
+                let now = LearnerModel.now - ago * 24 * 60 * 60 * 1000
+                for unit in bridge.learner.units { state.record(unit, status: .learning, outcome: .recalled, now: now) }
+            }
+        }
+        #expect(try state(bridge, "state").session.isAboutToMaster)
+        let after = try state(bridge, "choose", .init(choice: "primary"))
+        #expect(after.mastered == 1 && !after.session.isAboutToMaster)
+    }
+
     @Test func nothingIsAnsweredBeforeTheAnswerIsShown() throws {
         let bridge = try bridge()
         let before = try state(bridge, "state")

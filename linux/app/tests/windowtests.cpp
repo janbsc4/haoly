@@ -27,6 +27,7 @@
 #include "google.h"
 #include "look.h"
 #include "mainwindow.h"
+#include "mastery.h"
 #include "updater.h"
 #include "voice.h"
 
@@ -142,6 +143,46 @@ private slots:
         QCOMPARE(counts(), before - 1);
         QTest::keyClick(m_window.get(), Qt::Key_Z, Qt::ControlModifier);
         QCOMPARE(counts(), before);
+    }
+
+    void whatIsRarelyDoneWithACardIsInItsMenu() {
+        QToolButton *button = nullptr;
+        for (auto *each : m_window->findChildren<QToolButton *>()) {
+            if (each->text() == m_core.text("cardMenu")) button = each;
+        }
+        QVERIFY(button && button->isEnabled());
+        const QList<QAction *> actions = button->menu()->actions();
+        QCOMPARE(actions.size(), 3);
+        const QString id = m_core.session()["card"].toString();
+        QVERIFY(actions[0]->text().startsWith(id + " · ") && !actions[0]->isEnabled());
+        for (const QString &text : written<QLabel>(m_window.get())) QVERIFY(!text.contains(id));
+
+        // Also before the answer is shown.
+        QCOMPARE(actions[1]->text(), m_core.text("decisions.alreadyKnown"));
+        const int before = m_core.state()["mastered"].toInt();
+        actions[1]->trigger();
+        QCOMPARE(m_core.state()["mastered"].toInt(), before + 1);
+        const int skipped = m_core.session()["skipped"].toInt();
+        actions[2]->trigger();
+        QCOMPARE(m_core.session()["skipped"].toInt(), skipped + 1);
+
+        m_window->open("packs");
+        QVERIFY(!button->isEnabled());
+    }
+
+    void aMasteredCardFliesAwayAndLeavesNothingBehind() {
+        auto *study = m_window->findChild<StudyPage *>();
+        const QRect from(study->mapTo(m_window.get(), QPoint(40, 40)), QSize(400, 300));
+        QPixmap card(from.size());
+        card.fill(Qt::white);
+        QPointer<MasteryMoment> moment = new MasteryMoment(m_window.get(), card, from, QRect(20, 90, 24, 24));
+        QTest::qWait(250);
+        save(m_window.get(), "mastered-stamp");
+        // The next card can already be answered under it.
+        QVERIFY(press(m_window.get(), m_core.text("reveal")));
+        QVERIFY(m_core.session()["isRevealed"].toBool());
+        save(m_window.get(), "mastered-flight");
+        QTRY_VERIFY(!moment);
     }
 
     void spacesInTheSearchFieldDoNotAnswerTheCard() {

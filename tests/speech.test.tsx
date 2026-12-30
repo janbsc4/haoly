@@ -298,6 +298,9 @@ describe("StudyCard pronunciation", () => {
         favorite={false}
         muted={muted}
         showPromptPinyin
+        menuActions={[]}
+        menuOpen={false}
+        onMenuOpenChange={() => {}}
         onToggleFavorite={() => {}}
         promptRef={{ current: null }}
         cardRef={{ current: null }}

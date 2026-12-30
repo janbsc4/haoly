@@ -46,6 +46,8 @@ public struct ProgressEntry: Codable, Equatable, Sendable {
     public let reviewStage: Int?
     public let lapses: Int?
     public let streak: Int?
+    /// The days on which a card in Study was recalled since it was last missed, as YYYY-MM-DD.
+    public let recallDays: [String]?
 }
 
 public struct FavoriteEntry: Codable, Equatable, Sendable {

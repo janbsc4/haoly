@@ -1,5 +1,6 @@
 #pragma once
 #include <QJsonObject>
+#include <QPointer>
 #include <QWidget>
 
 #include "core.h"
@@ -33,13 +34,15 @@ public:
     StudyPage(Core &core, Speech &speech, Navigator &navigator);
     void refresh();
 
-    // The words on the button of an answer, which depend on the card.
+    // The words for an answer, on a button or in a menu, which depend on the card.
     static QString title(const Core &core, const QString &choice);
+
+    // The sheet that the card is on, or nullptr without one.
+    QWidget *sheet() const { return m_sheet; }
 
 signals:
     void revealed();
     void chosen(const QString &choice);
-    void skipped();
 
 private:
     void showCard(const QJsonObject &session);
@@ -55,6 +58,7 @@ private:
     // What is on screen, to leave it alone when nothing about it changed.
     QJsonObject m_shown;
     QBoxLayout *m_layout;
+    QPointer<QWidget> m_sheet;
 };
 
 // Every pack as an envelope, and the chosen one in words.

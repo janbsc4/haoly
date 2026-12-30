@@ -1,5 +1,5 @@
 import type { ProgressEntry, ProgressMap, StudyDirection } from "../types";
-import { createLocalStateStore, isNonNegativeInt } from "./localStateStore";
+import { createLocalStateStore, isDayList, isNonNegativeInt } from "./localStateStore";
 
 const GUEST_KEY = "yuwenke:guest-progress:v1";
 const USER_PREFIX = "yuwenke:user-progress:v1:";
@@ -31,6 +31,7 @@ function parseProgressEntry(value: unknown): ProgressEntry | undefined {
     reviewStage,
     lapses,
     streak,
+    recallDays,
   } = value as Record<string, unknown>;
   if (typeof cardId !== "string" || !CARD_ID_PATTERN.test(cardId)) return undefined;
   if (!isStudyDirection(direction)) return undefined;
@@ -43,6 +44,7 @@ function parseProgressEntry(value: unknown): ProgressEntry | undefined {
   if (reviewStage !== undefined && !isNonNegativeInt(reviewStage)) return undefined;
   if (lapses !== undefined && !isNonNegativeInt(lapses)) return undefined;
   if (streak !== undefined && !isNonNegativeInt(streak)) return undefined;
+  if (recallDays !== undefined && !isDayList(recallDays)) return undefined;
 
   return {
     cardId,
@@ -55,6 +57,7 @@ function parseProgressEntry(value: unknown): ProgressEntry | undefined {
     ...(reviewStage ? { reviewStage } : {}),
     ...(lapses ? { lapses } : {}),
     ...(streak ? { streak } : {}),
+    ...(recallDays?.length ? { recallDays } : {}),
   };
 }
 

@@ -20,7 +20,7 @@ import {
   type LearnerState,
 } from "../src/lib/learnerState";
 import { mergePackStates, unitKey } from "../src/lib/study";
-import type { CardPackState, FavoriteMap, ProgressEntry, ProgressMap, StudyDay, StudyDayMap } from "../src/types";
+import type { CardPackState, FavoriteMap, ProgressEntry, ProgressMap, ProgressStatus, RecallOutcome, StudyDay, StudyDayMap } from "../src/types";
 
 const catalog = {
   cards: loadFlashcards(),
@@ -53,6 +53,22 @@ describe("studying", () => {
 
   it("dates a new answer after the one it replaces, even if the clock went back", () => {
     expect(answer(answer(fresh(), "FC001", 50), "FC001", 20).progress.entries[key("FC001")].clientUpdatedAt).toBe(51);
+  });
+
+  it("keeps the days of recalls until they add up to mastery or a miss clears them", () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const study = (state: LearnerState, day: number, status: ProgressStatus, outcome?: RecallOutcome) => recordAnswer(
+      state, { cardId: "FC001", direction: "hanzi-meaning", status, outcome }, catalog, "thisbrowser", 1e12 + day * DAY,
+    );
+    const daysOf = (state: LearnerState) => state.progress.entries[key("FC001")].recallDays;
+    const twice = study(study(fresh(), 0, "learning", "recalled"), 1, "learning", "recalled");
+    expect(daysOf(twice)).toEqual(["2001-09-09", "2001-09-10"]);
+    expect(daysOf(study(twice, 1, "learning", "recalled"))).toHaveLength(2);
+    expect(daysOf(study(twice, 2, "learning"))).toHaveLength(2);
+    expect(daysOf(study(twice, 2, "known", "recalled"))).toBeUndefined();
+    expect(daysOf(study(twice, 2, "learning", "missed"))).toBeUndefined();
+    // Answered before midnight and saved after it: the database refuses a third day.
+    expect(daysOf(study(twice, 2, "learning", "recalled"))).toEqual(["2001-09-10", "2001-09-11"]);
   });
 
   it("leaves out counts of zero, which the database refuses", () => {

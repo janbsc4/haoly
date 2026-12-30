@@ -82,6 +82,17 @@ final class SidebarViewController: NSViewController, NSTableViewDataSource, NSTa
         }
     }
 
+    /// Where a screen's row is in the window, or nil while the sidebar is not in it.
+    func frame(of screen: Screen) -> NSRect? {
+        guard let row = rows.first(where: { $0.screen == screen }), row.window != nil else { return nil }
+        return row.convert(row.imageView?.frame ?? row.bounds, to: nil)
+    }
+
+    /// Draws the eye to a screen that has just received something.
+    func bounce(_ screen: Screen) {
+        rows.first { $0.screen == screen }?.imageView?.addSymbolEffect(.bounce)
+    }
+
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
     func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? { rows[row] }

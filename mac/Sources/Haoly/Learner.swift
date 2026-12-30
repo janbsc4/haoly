@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import HaolyCore
 import Observation
 
@@ -11,6 +11,8 @@ final class Learner {
     @ObservationIgnored private let remembers: Bool
     @ObservationIgnored private let speech = SpeechEngine()
     @ObservationIgnored private var utterance = 0
+    @ObservationIgnored private lazy var chime = Bundle.main.url(forResource: "mastered", withExtension: "wav")
+        .flatMap { NSSound(contentsOf: $0, byReference: false) }
 
     var locale: AppLocale {
         get { study.locale }
@@ -90,6 +92,13 @@ final class Learner {
     /// Does nothing when something else has been said since, such as in another window.
     func stopSpeaking(_ number: Int) {
         if number == utterance { speech.stop() }
+    }
+
+    /// A card has been mastered.
+    func playChime() {
+        guard !isMuted else { return }
+        chime?.stop()
+        chime?.play()
     }
 
     /// Every Chinese voice on this Mac, best first.

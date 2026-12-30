@@ -16,6 +16,8 @@ public enum StudyRules {
     static let maxStoredCount = 999
     static let relearnGap = 3
     static let maxRelearnsPerSession = 2
+    /// A unit recalled on this many different days, with no miss in between, is mastered.
+    static let masteryDays = 3
 
     public static func createStudyUnits(_ cards: [Card]) -> [StudyUnit] {
         cards.flatMap { card -> [StudyUnit] in
@@ -111,6 +113,21 @@ public enum StudyRules {
         case .recalled: (lapses, min(streak + 1, maxStoredCount))
         case nil: (lapses, streak)
         }
+    }
+
+    /// The days that count toward mastery after answering on `today`. Recalls on one day count once.
+    static func nextRecallDays(_ previous: ProgressEntry?, outcome: RecallOutcome?, today: String) -> [String] {
+        let days = previous?.recallDays ?? []
+        return switch outcome {
+        case .missed: []
+        case .recalled where !days.contains(today): days + [today]
+        case .recalled, nil: days
+        }
+    }
+
+    /// Whether recalling a unit on `today` masters it.
+    static func earnsMastery(_ previous: ProgressEntry?, today: String) -> Bool {
+        nextRecallDays(previous, outcome: .recalled, today: today).count >= masteryDays
     }
 
     static func difficultyWeight(_ entry: ProgressEntry?) -> Double {

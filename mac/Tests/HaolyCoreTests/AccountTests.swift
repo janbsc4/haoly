@@ -88,6 +88,7 @@ private let emulators: Backend? = {
         #expect(first.status(2) == nil)
         await first.sync()
         #expect(first.status(2) == .learning)
+        #expect(first.state.progress[first.units[2].key]?.recallDays == [StudyDays.localDay(LearnerModel.now)])
         try await Task.sleep(for: .milliseconds(5))
         second.answer(3, .known, .recalled)
         second.state.openPack("CP005", now: 2_000)

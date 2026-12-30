@@ -53,6 +53,7 @@ import {
 import { cardScrollDelta } from "../lib/cardScroll";
 import type { SwipeDirection } from "../lib/cardSwipe";
 import type { SwipeableCard } from "../lib/cardSwipeGestures";
+import type { playMasteryMoment } from "../lib/masteryMoment";
 import { hasCardTexts, loadCardTexts } from "../lib/cardTexts";
 import { applyLocaleMetadata } from "../lib/documentMetadata";
 import { messages, topicDisplayLabel, type Messages } from "../lib/messages";
@@ -68,6 +69,7 @@ import {
   subscribeToVoices,
   type ChineseVoiceOption,
 } from "../lib/speech";
+import { useMenu } from "../hooks/useMenu";
 import { useProgressSync } from "../hooks/useProgressSync";
 import { AppIcon } from "./AppIcon";
 import { Modal } from "./Modal";
@@ -75,6 +77,7 @@ import { requestNativeInstall } from "../lib/homeScreen";
 import { hasStoredReminders, remindersConfigured, remindersMenuAvailable } from "../lib/remindersSupport";
 import { studyPromptMenu } from "../lib/studyPromptMenu";
 import { useStudyPrompts } from "../lib/useStudyPrompts";
+import type { CardAction } from "./CardMenu";
 import { StudyCard } from "./StudyCard";
 import { CardPackDialogs } from "./CardPackDialogs";
 import { CardPackBooster } from "./CardPackBooster";
@@ -263,6 +266,7 @@ export default function FlashcardApp({
   const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [cardMenuOpen, setCardMenuOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [voiceOptions, setVoiceOptions] = useState<ChineseVoiceOption[]>(
     () => chineseVoiceOptions(),
@@ -282,6 +286,8 @@ export default function FlashcardApp({
   const [promptDialog, setPromptDialog] = useState<"install" | "reminders" | null>(null);
   const [session, setSession] = useState<StudySession | null>(null);
   const [sessionNonce, setSessionNonce] = useState(0);
+  /** Whether the last answer moved its card to Mastered, for screen readers. */
+  const [earnedMastery, setEarnedMastery] = useState(false);
   const [queueContext, setQueueContext] = useState<string | null>(null);
   const previousOpenPackIdsRef = useRef(openPackIds);
 
@@ -293,6 +299,8 @@ export default function FlashcardApp({
   const sessionPanelRef = useRef<HTMLElement>(null);
   const decisionAreaRef = useRef<HTMLDivElement>(null);
   const cardScrollArmedRef = useRef(false);
+  const masteredTabRef = useRef<HTMLButtonElement>(null);
+  const playMasteryRef = useRef<typeof playMasteryMoment>(null);
   const accountButtonRef = useRef<HTMLButtonElement>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const studyProgress = useMemo(
@@ -514,17 +522,7 @@ export default function FlashcardApp({
     return () => window.clearTimeout(timeout);
   }, [clearNotice, notice]);
 
-  useEffect(() => {
-    if (!accountOpen) return;
-    accountMenuRef.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus();
-    const dismiss = (event: PointerEvent) => {
-      if (event.target instanceof Node && !accountMenuRef.current?.contains(event.target)) {
-        setAccountOpen(false);
-      }
-    };
-    document.addEventListener("pointerdown", dismiss);
-    return () => document.removeEventListener("pointerdown", dismiss);
-  }, [accountOpen]);
+  useMenu(accountOpen, useCallback(() => setAccountOpen(false), []), accountMenuRef);
 
   const closeFilterSheet = useCallback(() => {
     setFilterSheetOpen(false);
@@ -568,7 +566,7 @@ export default function FlashcardApp({
   // Whether something lies over the card, so neither a prompt nor a shortcut may act on it.
   // Every new dialog belongs here.
   const cardCovered = panelOpen || filterSheetOpen || helpOpen || loginOpen || accountSettingsOpen ||
-    voiceOpen || accountOpen || packsOpen || packToConfirm !== null || resetConfirmOpen || promptDialog !== null;
+    voiceOpen || accountOpen || cardMenuOpen || packsOpen || packToConfirm !== null || resetConfirmOpen || promptDialog !== null;
 
   const prompts = useStudyPrompts({
     transitionKey: `${activeView}:${sessionNonce}:${session?.index}:${completed}`,
@@ -594,6 +592,7 @@ export default function FlashcardApp({
 
   const moveOn = useCallback((next: StudySession) => {
     setSession(next);
+    setCardMenuOpen(false);
     if (!next.completed) window.setTimeout(() => promptRef.current?.focus(), 0);
   }, []);
 
@@ -607,25 +606,40 @@ export default function FlashcardApp({
 
   const showAnswer = useCallback(() => setSession((current) => current && reveal(current)), []);
 
-  const choose = useCallback((choice: Choice) => {
+  /** `leaving` is what a swipe takes away. Returns whether the card's move to Mastered takes it instead. */
+  const choose = useCallback((choice: Choice, leaving?: HTMLElement | null) => {
     const answered = session && answerCard(session, choice, saved);
-    if (!answered) return;
-    const { unit, status, outcome } = answered.answer;
+    if (!answered) return false;
+    const { unit, status, outcome, earnedMastery } = answered.answer;
+    const element = cardRef.current;
+    const playMastery = earnedMastery && element ? playMasteryRef.current : null;
+    // Before the next card takes its place.
+    if (element) playMastery?.({ card: element, leaving, tab: masteredTabRef.current, muted: speechMuted });
+    setEarnedMastery(earnedMastery);
     setStatus(unit.cardId, unit.direction, status, outcome);
     recordMark();
     moveOn(answered.session);
-  }, [moveOn, recordMark, saved, session, setStatus]);
+    return playMastery !== null;
+  }, [moveOn, recordMark, saved, session, setStatus, speechMuted]);
 
   const skip = useCallback(() => {
     if (card?.offersSkip && session) moveOn(skipCard(session, saved));
   }, [card, moveOn, saved, session]);
 
   const primaryLabel = m.decisions[card?.primary ?? "continue"];
-  const secondaryLabel = card?.isMastered ? m.decisions.moveToStudy : m.decisions.moveToMastered;
+  const menuActions: CardAction[] = [
+    ...(card && !card.isMastered
+      ? [{ label: m.decisions.alreadyKnown, shortcut: "2", perform: () => choose("secondary") }]
+      : []),
+    ...(card?.offersSkip ? [{ label: m.session.skip, shortcut: "3", perform: skip }] : []),
+  ];
+
+  /** In Mastered and Favorites, where nobody has to choose it to go on. */
+  const offersMove = card !== null && card.isMastered && !card.isReview;
 
   const swipeableCard = useEffectEvent((): SwipeableCard | null => {
     const element = cardRef.current;
-    if (!element || !card || !session) return null;
+    if (!element || !card || !session || cardMenuOpen) return null;
     return {
       element,
       key: `${session.index}:${card.unit.key}:${revealed}`,
@@ -637,9 +651,10 @@ export default function FlashcardApp({
   });
 
   // At once, so that the next card is there when the swiped one starts to leave.
-  const answerSwipe = useEffectEvent((direction: SwipeDirection) => flushSync(() => {
-    if (!revealed) showAnswer();
-    else choose(direction === "right" ? "primary" : "missed");
+  const answerSwipe = useEffectEvent((direction: SwipeDirection, leaving: HTMLElement | null) => flushSync(() => {
+    if (revealed) return choose(direction === "right" ? "primary" : "missed", leaving);
+    showAnswer();
+    return false;
   }));
 
   useEffect(() => {
@@ -649,10 +664,15 @@ export default function FlashcardApp({
       .then(({ followSwipes }) => {
         const panel = sessionPanelRef.current;
         if (panel && !unmounted) {
-          stop = followSwipes(panel, () => swipeableCard(), (direction) => answerSwipe(direction));
+          stop = followSwipes(panel, () => swipeableCard(), (direction, leaving) => answerSwipe(direction, leaving));
         }
       })
       // Offline before it loaded: the buttons still answer.
+      .catch(() => undefined);
+    import("../lib/masteryMoment")
+      .then((module) => {
+        playMasteryRef.current = module.playMasteryMoment;
+      })
       .catch(() => undefined);
     return () => {
       unmounted = true;
@@ -686,6 +706,11 @@ export default function FlashcardApp({
         accountButtonRef.current?.focus();
         return;
       }
+      if (event.key === "Escape" && cardMenuOpen) {
+        setCardMenuOpen(false);
+        cardRef.current?.querySelector<HTMLElement>(".card-menu-button")?.focus();
+        return;
+      }
       if (cardCovered) return;
       if (event.key === "Escape") {
         if (searchOpen) closeSearch();
@@ -714,7 +739,7 @@ export default function FlashcardApp({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [accountOpen, cardCovered, choose, closeSearch, current, loaded, openSearch, revealed, searchOpen, showAnswer, skip]);
+  }, [accountOpen, cardCovered, cardMenuOpen, choose, closeSearch, current, loaded, openSearch, revealed, searchOpen, showAnswer, skip]);
 
   const changeQuery = (event: ChangeEvent<HTMLInputElement>) => {
     setFilters((value) => ({ ...value, query: event.target.value }));
@@ -845,6 +870,7 @@ export default function FlashcardApp({
               <button
                 type="button"
                 key={view}
+                ref={view === "mastered" ? masteredTabRef : undefined}
                 className={loaded && !panelOpen && view === activeView ? "is-active" : ""}
                 aria-current={loaded && !panelOpen && view === activeView ? "page" : undefined}
                 onClick={() => changeView(view)}
@@ -1219,6 +1245,7 @@ export default function FlashcardApp({
         </div>
 
         <main className="study-layout">
+          <p className="sr-only" role="status">{earnedMastery ? m.card.earnedMastery : null}</p>
           <section className="session-panel" ref={sessionPanelRef} aria-label={m.session.panelAria(m.views[activeView])}>
             {!loaded || !queueReady ? (
               <div className="queue-loading" aria-live="polite">
@@ -1262,7 +1289,9 @@ export default function FlashcardApp({
                   favorite={currentFavorite}
                   muted={speechMuted}
                   showPromptPinyin={promptPinyin}
-                  onSkip={card.offersSkip ? skip : undefined}
+                  menuActions={menuActions}
+                  menuOpen={cardMenuOpen}
+                  onMenuOpenChange={setCardMenuOpen}
                   onToggleFavorite={() =>
                     setFavorite(card.unit.cardId, !currentFavorite)
                   }
@@ -1273,7 +1302,7 @@ export default function FlashcardApp({
                   locale={locale}
                 />
 
-                <div className="decision-area" ref={decisionAreaRef}>
+                <div className={`decision-area${offersMove ? " has-move" : ""}`} ref={decisionAreaRef}>
                   {!revealed ? (
                     <button type="button" className="button button-primary reveal-button" aria-keyshortcuts="Space" onClick={showAnswer}>
                       {m.session.reveal} <kbd>{m.session.spaceKey}</kbd>
@@ -1290,7 +1319,7 @@ export default function FlashcardApp({
                         {/* Whether a mastered card still is: here moving it to Study is one of the answers. */}
                         {card.isReview ? (
                           <button type="button" className="button button-secondary" aria-keyshortcuts="2" onClick={() => choose("secondary")}>
-                            {secondaryLabel}
+                            {m.decisions.moveToStudy}
                             <kbd>2</kbd>
                           </button>
                         ) : null}
@@ -1299,10 +1328,10 @@ export default function FlashcardApp({
                           <kbd>{m.session.spaceKey}</kbd>
                         </button>
                       </div>
-                      {!card.isReview ? (
+                      {offersMove ? (
                         <button type="button" className="move-button" aria-keyshortcuts="2" onClick={() => choose("secondary")}>
-                          <AppIcon name={card.isMastered ? "study" : "mastered"} />
-                          {secondaryLabel}
+                          <AppIcon name="study" />
+                          {m.decisions.moveToStudy}
                           <kbd>2</kbd>
                         </button>
                       ) : null}

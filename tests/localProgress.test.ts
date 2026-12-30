@@ -103,6 +103,16 @@ describe("local progress", () => {
     expect(localProgress.readGuest().value[savedKey]).toEqual(rated);
   });
 
+  it("keeps the days that count toward mastery, and drops an entry whose days are not days", () => {
+    const recalled = { ...saved, streak: 2, recallDays: ["2026-12-28", "2026-12-30"] };
+    store({ [savedKey]: recalled });
+    expect(localProgress.readGuest().value[savedKey]).toEqual(recalled);
+    for (const recallDays of ["2026-12-28", [20261228], ["yesterday"]]) {
+      store({ [savedKey]: { ...saved, recallDays } });
+      expect(localProgress.readGuest().value).toEqual({});
+    }
+  });
+
   it("strips unknown entry properties", () => {
     store({ [savedKey]: { ...saved, futureField: "ignored" } });
     expect(localProgress.readGuest().value).toEqual({ [savedKey]: saved });

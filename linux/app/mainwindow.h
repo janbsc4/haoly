@@ -8,6 +8,7 @@
 class QComboBox;
 class QStackedWidget;
 class QToolBar;
+class QToolButton;
 class QTreeWidget;
 
 class MainWindow : public QMainWindow, public Navigator {
@@ -39,6 +40,7 @@ private:
     void refresh();
     void applyFilter();
     void choose(const QString &choice);
+    void celebrateMastery();
     void speakCard();
     void showSettings();
     void showHelp();
@@ -68,6 +70,9 @@ private:
     QAction *m_undo, *m_redo, *m_find, *m_copy;
     QAction *m_reveal, *m_skip, *m_missed, *m_primary, *m_secondary;
     QAction *m_favorite, *m_speak, *m_ask, *m_restart;
+    // The card's number and pack, only to be read.
+    QAction *m_reference;
+    QToolButton *m_cardMenu;
     QAction *m_pinyin, *m_mute;
     QList<QAction *> m_go;
 };

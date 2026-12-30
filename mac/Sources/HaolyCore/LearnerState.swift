@@ -69,6 +69,11 @@ public struct LearnerState: Codable, Equatable, Sendable {
         let previous = before[unit.key]
         let stage = StudyRules.nextReviewStage(previous, status: status, now: now)
         let (lapses, streak) = StudyRules.nextRecallStats(previous, outcome: outcome)
+        let today = StudyDays.localDay(now)
+        // The rules refuse as many as mastery takes, which midnight could bring about here.
+        let recallDays = status == .learning
+            ? StudyRules.nextRecallDays(previous, outcome: outcome, today: today).suffix(StudyRules.masteryDays - 1)
+            : []
         // Zero counts are left out, as on the web: the database rules refuse them.
         progress[unit.key] = ProgressEntry(
             cardId: unit.card.id,
@@ -80,13 +85,14 @@ public struct LearnerState: Codable, Equatable, Sendable {
             schemaVersion: 2,
             reviewStage: stage > 0 ? stage : nil,
             lapses: lapses > 0 ? lapses : nil,
-            streak: streak > 0 ? streak : nil
+            streak: streak > 0 ? streak : nil,
+            recallDays: recallDays.isEmpty ? nil : Array(recallDays)
         )
         unsynced.progress.insert(unit.key)
 
         let changed = StudyDays.recordAnswer(
             studyDays, before: before, after: progress, outcome: outcome, source: source,
-            today: StudyDays.localDay(now), now: now, resetAt: resetAt
+            today: today, now: now, resetAt: resetAt
         )
         for (key, day) in changed {
             studyDays[key] = day
@@ -294,7 +300,7 @@ extension ProgressEntry {
         ProgressEntry(
             cardId: cardId, direction: direction, status: status, clientUpdatedAt: clientUpdatedAt,
             serverUpdatedAt: serverUpdatedAt, resetAt: resetAt, schemaVersion: 2, reviewStage: reviewStage,
-            lapses: lapses, streak: streak
+            lapses: lapses, streak: streak, recallDays: recallDays
         )
     }
 
@@ -304,7 +310,7 @@ extension ProgressEntry {
         return ProgressEntry(
             cardId: cardId, direction: .concept, status: status, clientUpdatedAt: clientUpdatedAt,
             serverUpdatedAt: serverUpdatedAt, resetAt: resetAt, schemaVersion: 2, reviewStage: reviewStage,
-            lapses: lapses, streak: streak
+            lapses: lapses, streak: streak, recallDays: recallDays
         )
     }
 }

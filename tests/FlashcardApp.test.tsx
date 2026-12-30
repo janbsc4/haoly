@@ -100,6 +100,21 @@ function savedProgress(
   };
 }
 
+/** Opens the menu of the card and returns the item. */
+async function menuItem(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+  await user.click(await screen.findByRole("button", { name: /^(Más opciones|More options)$/ }));
+  return screen.getByRole("menuitem", { name });
+}
+
+/** The card on screen, which only its menu names. */
+async function cardReference(user: ReturnType<typeof userEvent.setup>) {
+  const button = screen.getByRole("button", { name: "Más opciones" });
+  await user.click(button);
+  const reference = document.querySelector(".card-reference")?.textContent;
+  await user.click(button);
+  return reference;
+}
+
 describe("FlashcardApp", () => {
   it("serves the known shell with placeholders for what loads with progress", () => {
     const page = document.createElement("div");
@@ -313,15 +328,66 @@ describe("FlashcardApp", () => {
     });
   });
 
-  it("shows the card ID and pack name on the answer side", async () => {
+  it("names the card and its pack only in the card's menu", async () => {
     const user = userEvent.setup();
     renderApp([card]);
 
+    await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
     expect(screen.queryByText("FC001 · Cartas")).not.toBeInTheDocument();
 
-    await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
-
+    const menu = screen.getByRole("button", { name: "Más opciones" });
+    await user.click(menu);
     expect(screen.getByText("FC001 · Cartas")).toBeInTheDocument();
+
+    // Shortcuts would act on a card that the menu covers.
+    await user.keyboard("3{Escape}");
+    expect(screen.queryByText("FC001 · Cartas")).not.toBeInTheDocument();
+    expect(menu).toHaveFocus();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+
+    await user.click(menu);
+    await user.click(screen.getByRole("heading", { level: 1 }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("takes a card that the learner already knows to Mastered before showing its answer", async () => {
+    const user = userEvent.setup();
+    renderApp([card]);
+    await user.click(await menuItem(user, /Esta ya la sé/));
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "2");
+    const stored: { entries: Record<string, ProgressEntry> } = JSON.parse(
+      window.localStorage.getItem("yuwenke:guest-progress:v1")!,
+    );
+    const [entry] = Object.values(stored.entries);
+    expect(entry.status).toBe("known");
+    // Saying so is not the same as having recalled it.
+    expect(entry.streak).toBeUndefined();
+  });
+
+  it("moves a card to Mastered by itself on the third day it is recalled, and says so", async () => {
+    const user = userEvent.setup();
+    const recalled = { ...savedProgress("hanzi-meaning", "learning"), streak: 2, recallDays: ["2026-01-01", "2026-01-02"] };
+    window.localStorage.setItem("yuwenke:guest-progress:v1", JSON.stringify({
+      schemaVersion: 1,
+      entries: {
+        [unitKey(card.id, "hanzi-meaning")]: recalled,
+        [unitKey(card.id, "meaning-hanzi")]: { ...recalled, direction: "meaning-hanzi", recallDays: ["2026-01-02"] },
+      },
+    }));
+    renderApp([card]);
+    for (let answered = 0; answered < 2; answered += 1) {
+      const reveal = await screen.findByRole("button", { name: /Mostrar respuesta/ });
+      const masters = document.querySelector(".prompt-hanzi") !== null;
+      await user.click(reveal);
+      await user.click(screen.getByRole("button", { name: /La sabía/ }));
+      expect(screen.queryAllByText("La carta ha pasado a Dominadas.")).toHaveLength(masters ? 1 : 0);
+    }
+    expect((await screen.findByText("pasó a Dominadas")).closest("p")).toHaveTextContent("1");
+    const { entries } = JSON.parse(window.localStorage.getItem("yuwenke:guest-progress:v1")!);
+    expect(entries[unitKey(card.id, "hanzi-meaning")]).toMatchObject({ status: "known", streak: 3 });
+    expect(entries[unitKey(card.id, "hanzi-meaning")]).not.toHaveProperty("recallDays");
+    expect(entries[unitKey(card.id, "meaning-hanzi")]).toMatchObject({ status: "learning" });
+    expect(entries[unitKey(card.id, "meaning-hanzi")].recallDays).toHaveLength(2);
   });
 
   it("does not render card metadata while retaining the study content", async () => {
@@ -402,7 +468,7 @@ describe("FlashcardApp", () => {
     renderApp([card]);
     await screen.findByRole("button", { name: /Estudiar/ });
     await user.click(screen.getByRole("button", { name: /Dominadas/ }));
-    expect(await screen.findByText("Aún no has marcado ninguna carta como dominada.")).toBeInTheDocument();
+    expect(await screen.findByText("Aún no tienes cartas dominadas.")).toBeInTheDocument();
   });
 
   it("practices new and learning directions once each in one session", async () => {
@@ -504,8 +570,12 @@ describe("FlashcardApp", () => {
     const primaryName = view === "study" ? /La sabía/ : /Continuar/;
     const primary = screen.getByRole("button", { name: primaryName });
     expect(primary).toHaveTextContent("Espacio");
-    const secondaryLabel = status === "known" ? /Pasar a Estudiar/ : /Pasar a Dominadas/;
-    expect(screen.getByRole("button", { name: secondaryLabel })).toHaveTextContent("2");
+    // Beside the answers only when it takes a mastered card back.
+    const secondary = async () => status === "known"
+      ? screen.getByRole("button", { name: /Pasar a Estudiar/ })
+      : menuItem(user, /Esta ya la sé/);
+    expect(await secondary()).toHaveTextContent("2");
+    await user.keyboard("{Escape}");
     await user.click(primary);
     await waitFor(() => {
       const stored: { entries: Record<string, ProgressEntry> } = JSON.parse(window.localStorage.getItem("yuwenke:guest-progress:v1")!);
@@ -517,7 +587,7 @@ describe("FlashcardApp", () => {
     });
     await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
     expect(screen.getByRole("button", { name: primaryName })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: secondaryLabel }));
+    await user.click(await secondary());
     const tabs = within(screen.getByRole("navigation", { name: "Modos de estudio" }));
     await waitFor(() => {
       expect(within(tabs.getByRole("button", { name: /Estudiar/ })).getByText("1")).toBeInTheDocument();
@@ -684,7 +754,7 @@ describe("FlashcardApp", () => {
     const user = userEvent.setup();
     renderApp([card, secondCard]);
     await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
-    const missedKey = [...document.querySelectorAll(".card-reference")][0]?.textContent;
+    const missedKey = await cardReference(user);
     expect(missedKey).toBeTruthy();
     await user.click(screen.getByRole("button", { name: /No la sabía/ }));
 
@@ -702,7 +772,7 @@ describe("FlashcardApp", () => {
     }
     await user.click(screen.getByRole("button", { name: /Mostrar respuesta/ }));
     expect(screen.getByText("Carta 5 de 5", { selector: ".session-progress span" })).toBeInTheDocument();
-    expect(document.querySelector(".card-reference")?.textContent).toBe(missedKey);
+    expect(await cardReference(user)).toBe(missedKey);
     await user.click(screen.getByRole("button", { name: /La sabía/ }));
 
     const after: { entries: Record<string, ProgressEntry> } = JSON.parse(
@@ -717,8 +787,8 @@ describe("FlashcardApp", () => {
     const user = userEvent.setup();
     renderApp([card]);
 
-    await user.click(await screen.findByRole("button", { name: /Saltar/ }));
-    await user.click(await screen.findByRole("button", { name: /Saltar/ }));
+    await user.click(await menuItem(user, /Saltar/));
+    await user.click(await menuItem(user, /Saltar/));
 
     expect(await screen.findByText("Sesión completada")).toBeInTheDocument();
     expect(screen.getByText("2 cartas disponibles para seguir estudiando.")).toBeInTheDocument();
@@ -731,7 +801,7 @@ describe("FlashcardApp", () => {
     await user.click(
       screen.getByRole("button", { name: "Nueva sesión" }),
     );
-    expect(await screen.findByRole("button", { name: /Saltar/ })).toBeInTheDocument();
+    expect(await menuItem(user, /Saltar/)).toBeInTheDocument();
   });
 
   it("offers another combined session after practicing learning cards", async () => {
@@ -907,12 +977,11 @@ describe("FlashcardApp", () => {
     expect(filterButton).toHaveFocus();
   });
 
-  it("keeps Packs left of the grouped Search, Filters and progress icons below the heading, and Skip on the card", async () => {
+  it("keeps Packs left of the grouped Search, Filters and progress icons below the heading, and Skip in the card's menu", async () => {
     const user = userEvent.setup();
     const { container } = renderApp([card, secondCard]);
     await screen.findByRole("button", { name: /Mostrar respuesta/ });
     const heading = container.querySelector(".study-heading")!;
-    const studyCard = container.querySelector(".study-card")!;
     const decisions = container.querySelector(".decision-area")!;
 
     expect(within(heading as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
@@ -927,14 +996,11 @@ describe("FlashcardApp", () => {
       // The icon has no visible text, so a mouse gets its name as a tooltip.
       expect(button).toHaveAttribute("title", name);
     }
-    const skip = within(studyCard as HTMLElement).getByRole("button", { name: /Saltar/ });
-    expect(within(decisions as HTMLElement).queryByRole("button", { name: /Saltar/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Mostrar respuesta/ }));
-    expect(skip).toBeInTheDocument();
     expect(within(decisions as HTMLElement).getAllByRole("button").map((button) => button.textContent)).toEqual([
-      "No la sabía1", "La sabíaEspacio", "Pasar a Dominadas2",
+      "No la sabía1", "La sabíaEspacio",
     ]);
-    await user.click(skip);
+    await user.click(await menuItem(user, /Saltar/));
     expect(await screen.findByText("Carta 2 de 4", { selector: ".session-progress span" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Respuesta" })).not.toBeInTheDocument();
   });
@@ -952,7 +1018,7 @@ describe("FlashcardApp", () => {
 
     await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
     expect(answers()).toEqual(["No la sabía1", "La sabíaEspacio"]);
-    expect(document.querySelector(".move-button")).toHaveTextContent("Pasar a Dominadas2");
+    expect(document.querySelector(".move-button")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: /La sabía/ }));
     expect(await screen.findByText("Repaso · ya dominada")).toBeInTheDocument();
@@ -1203,7 +1269,7 @@ describe("FlashcardApp", () => {
 
     for (let index = 0; index < 2; index += 1) {
       await user.click(await screen.findByRole("button", { name: /Mostrar respuesta/ }));
-      await user.click(screen.getByRole("button", { name: /Pasar a Dominadas/ }));
+      await user.click(await menuItem(user, /Esta ya la sé/));
     }
 
     expect(await screen.findByText("Sesión completada")).toBeInTheDocument();
@@ -1378,11 +1444,11 @@ describe("FlashcardApp localization", () => {
     expect(screen.getByText("A basic greeting.")).toBeInTheDocument();
     expect(screen.getByText("Hello!")).toBeInTheDocument();
     expect(screen.getByText("Explanation")).toBeInTheDocument();
-    expect(screen.getByText("FC001 · Cards")).toBeInTheDocument();
     const primary = screen.getByRole("button", { name: /Got it/ });
     expect(primary).toHaveTextContent("Space");
     expect(primary).toHaveAttribute("aria-keyshortcuts", "Space");
-    expect(screen.getByRole("button", { name: /Move to Mastered/ })).toHaveTextContent("2");
+    expect(await menuItem(user, /I already know this/)).toHaveTextContent("2");
+    expect(screen.getByText("FC001 · Cards")).toBeInTheDocument();
   });
 
   it("moves the card to Study without navigating away from Mastered in English", async () => {

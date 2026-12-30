@@ -131,6 +131,7 @@ export interface Messages {
     continue: string;
     moveToStudy: string;
     moveToMastered: string;
+    alreadyKnown: string;
     stillKnown: string;
     missed: string;
     recalled: string;
@@ -145,6 +146,8 @@ export interface Messages {
     favoriteAdd: string;
     favoriteRemove: string;
     speak: string;
+    menu: string;
+    earnedMastery: string;
   };
   voice: {
     trigger: string;
@@ -373,6 +376,7 @@ const es: Messages = {
     continue: "Continuar",
     moveToStudy: "Pasar a Estudiar",
     moveToMastered: "Pasar a Dominadas",
+    alreadyKnown: "Esta ya la sé",
     stillKnown: "Aún la sé",
     missed: "No la sabía",
     recalled: "La sabía",
@@ -387,6 +391,8 @@ const es: Messages = {
     favoriteAdd: "Añadir carta a favoritas",
     favoriteRemove: "Quitar carta de favoritas",
     speak: "Escuchar pronunciación",
+    menu: "Más opciones",
+    earnedMastery: "La carta ha pasado a Dominadas.",
   },
   voice: {
     trigger: "Elegir voz de pronunciación",
@@ -429,7 +435,7 @@ const es: Messages = {
     viewMastered: "Ver dominadas",
     favoritesTitle: "Aún no tienes cartas favoritas.",
     favoritesBody: "Usa la estrella de cualquier carta para añadirla a esta cola.",
-    masteredTitle: "Aún no has marcado ninguna carta como dominada.",
+    masteredTitle: "Aún no tienes cartas dominadas.",
   },
   summary: {
     eyebrow: "Buen trabajo",
@@ -470,7 +476,7 @@ const es: Messages = {
       study: {
         title: "Estudiar",
         body:
-          "Practica cartas nuevas de tus packs abiertos junto con las que estás aprendiendo. Revela la respuesta y di si la sabías: las que fallas vuelven unas cartas después y salen antes en las próximas sesiones. Pulsa Pasar a Dominadas si ya la dominas; de vez en cuando volverá para un repaso. También puedes saltarla por ahora. Con teclado: Espacio revela y marca La sabía, 1 marca No la sabía, 2 pasa la carta, 3 la salta y / abre la búsqueda.",
+          "Practica cartas nuevas de tus packs abiertos junto con las que estás aprendiendo. Revela la respuesta y di si la sabías: las que fallas vuelven unas cartas después y salen antes en las próximas sesiones. Las que recuerdas bien pasan solas a Dominadas y de vez en cuando vuelven para un repaso. En el menú de la carta puedes decir que ya la sabes o saltarla por ahora. Con teclado: Espacio revela y marca La sabía, 1 marca No la sabía, 2 dice que ya la sabes, 3 la salta y / abre la búsqueda.",
       },
       mastered: {
         title: "Dominadas",
@@ -480,7 +486,7 @@ const es: Messages = {
       favorites: {
         title: "Favoritas",
         body:
-          "Marca una carta con la estrella para tenerla siempre a mano en una cola personal. Añadirla a Favoritas no la quita de Estudiar ni de Dominadas. Continuar no la mueve entre Estudiar y Dominadas; el otro botón sí, sin quitarla de Favoritas.",
+          "Marca una carta con la estrella para tenerla siempre a mano en una cola personal. Añadirla a Favoritas no la quita de Estudiar ni de Dominadas. Continuar no la mueve entre Estudiar y Dominadas.",
       },
       packs: {
         title: "Packs",
@@ -708,6 +714,7 @@ const en: Messages = {
     continue: "Continue",
     moveToStudy: "Move to Study",
     moveToMastered: "Move to Mastered",
+    alreadyKnown: "I already know this",
     stillKnown: "Still know it",
     missed: "Missed it",
     recalled: "Got it",
@@ -722,6 +729,8 @@ const en: Messages = {
     favoriteAdd: "Add card to favorites",
     favoriteRemove: "Remove card from favorites",
     speak: "Listen to pronunciation",
+    menu: "More options",
+    earnedMastery: "The card moved to Mastered.",
   },
   voice: {
     trigger: "Choose pronunciation voice",
@@ -764,7 +773,7 @@ const en: Messages = {
     viewMastered: "View mastered",
     favoritesTitle: "No favorite cards yet.",
     favoritesBody: "Use the star on any card to add it to this queue.",
-    masteredTitle: "You haven't marked any card as mastered yet.",
+    masteredTitle: "No mastered cards yet.",
   },
   summary: {
     eyebrow: "Nice work",
@@ -801,7 +810,7 @@ const en: Messages = {
       study: {
         title: "Study",
         body:
-          "Practice new cards from your open packs alongside cards you are learning. Reveal the answer and say whether you got it: cards you miss come back a few cards later and sooner in future sessions. Choose Move to Mastered once you know it well; it will come back now and then for a review. You can also skip it for now. On a keyboard: Space reveals and marks Got it, 1 marks Missed it, 2 moves the card, 3 skips it, and / opens search.",
+          "Practice new cards from your open packs alongside cards you are learning. Reveal the answer and say whether you got it: cards you miss come back a few cards later and sooner in future sessions. Cards you remember well move to Mastered by themselves and come back now and then for a review. In a card's menu you can say that you already know it, or skip it for now. On a keyboard: Space reveals and marks Got it, 1 marks Missed it, 2 says you already know it, 3 skips it, and / opens search.",
       },
       mastered: {
         title: "Mastered",
@@ -811,7 +820,7 @@ const en: Messages = {
       favorites: {
         title: "Favorites",
         body:
-          "Mark a card with the star to keep it at hand in a personal queue. Adding it to Favorites does not remove it from Study or Mastered. Continue does not move it between Study and Mastered; the other button does, without removing it from Favorites.",
+          "Mark a card with the star to keep it at hand in a personal queue. Adding it to Favorites does not remove it from Study or Mastered. Continue does not move it between Study and Mastered.",
       },
       packs: {
         title: "Packs",

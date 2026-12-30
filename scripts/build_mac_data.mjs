@@ -7,6 +7,7 @@
 //     Pictures/, Packs/             card pictures and pack scenes as SVG files
 //     version.json                  tells newer content from older
 //     backend.json                  where accounts and Léi live, or null
+//     mastered.wav                  the sound of a card that has been mastered
 //   mac/Generated/study-rules.json  the web study rules' own answers, which the
 //                                   Swift rules must reproduce (HaolyCoreTests)
 // All of it is gitignored and rebuilt by mac/build.sh and the "Mac app" workflow.
@@ -42,6 +43,7 @@ const { studyPromptMessages } = await load("./src/lib/studyPromptMessages.ts");
 const { statsMessages } = await load("./src/lib/statsMessages.ts");
 const stats = await load("./src/lib/stats.ts");
 const studyDays = await load("./src/lib/studyDays.ts");
+const { chimeSamples, SAMPLES_PER_SECOND } = await load("./src/lib/chime.ts");
 const { reminderMessage } = await load("./worker/src/reminderConfig.ts");
 const { chatRequestSchema, chatResponseSchema } = await load("./shared/chat.ts");
 const { conversationMessages } = await load("./src/lib/conversation.ts");
@@ -140,6 +142,8 @@ function strings(locale) {
     speak: m.card.speak,
     favoriteAdd: m.card.favoriteAdd,
     favoriteRemove: m.card.favoriteRemove,
+    cardMenu: m.card.menu,
+    earnedMastery: m.card.earnedMastery,
     reveal: m.session.reveal,
     spaceKey: m.session.spaceKey,
     skip: m.session.skip,
@@ -338,6 +342,7 @@ const library = {
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 23, 9);
+const TODAY = studyDays.localDay(NOW);
 
 /** A small seeded generator, so every build asks the rules the same questions. */
 function seeded(seed) {
@@ -367,6 +372,7 @@ function someEntry(unit, random) {
   const reviewStage = known ? count(9) : 0;
   const lapses = count(8);
   const streak = count(6);
+  const recallDays = known ? [] : ["2026-12-18", "2026-12-21"].slice(count(study.MASTERY_DAYS));
   return {
     cardId: unit.cardId,
     direction: unit.direction,
@@ -379,6 +385,7 @@ function someEntry(unit, random) {
     ...(reviewStage ? { reviewStage } : {}),
     ...(lapses ? { lapses } : {}),
     ...(streak ? { streak } : {}),
+    ...(recallDays.length > 0 ? { recallDays } : {}),
   };
 }
 
@@ -451,11 +458,12 @@ function sessionWalk(seed, view, openPackCount, studied) {
     const actions = {
       reveal() { session = studySession.reveal(session); },
       choose(choice) {
-        const answered = studySession.answerCard(session, choice, saved);
+        const answered = studySession.answerCard(session, choice, saved, NOW);
         if (!answered) return;
         const { unit, status, outcome } = answered.answer;
         const { lapses, streak } = study.nextRecallStats(progress[unit.key], outcome);
-        progress[unit.key] = { ...someEntry(unit, () => 0), status, lapses, streak };
+        const recallDays = status === "learning" ? study.nextRecallDays(progress[unit.key], outcome, TODAY) : [];
+        progress[unit.key] = { ...someEntry(unit, () => 0), status, lapses, streak, recallDays };
         session = answered.session;
       },
       skip() { session = studySession.skipCard(session, saved); },
@@ -497,6 +505,7 @@ function sessionWalk(seed, view, openPackCount, studied) {
       queue: session.queue.map((unit) => unit.key),
       answers: Object.entries(progress).map(([key, entry]) => ({
         key, status: entry.status, lapses: entry.lapses ?? 0, streak: entry.streak ?? 0,
+        recallDays: entry.recallDays ?? [],
       })),
     };
   });
@@ -624,6 +633,9 @@ const rules = {
     stageIfLearning: study.nextReviewStage(entry, "learning", NOW),
     missed: study.nextRecallStats(entry, "missed"),
     recalled: study.nextRecallStats(entry, "recalled"),
+    today: TODAY,
+    recallDays: study.nextRecallDays(entry, "recalled", TODAY),
+    earnsMastery: study.earnsMastery(entry, TODAY),
     nextTimestamp: study.nextClientTimestamp(entry, NOW),
   })),
   sprinkles: [[0, 0], [0, 25], [1, 3], [3, 3], [4, 1], [17, 9], [80, 40]].map(([regular, reviews]) => ({
@@ -739,6 +751,25 @@ function backend() {
   };
 }
 
+/** The sound the web app makes, as the simplest file that everything plays: 16-bit mono. */
+function chimeFile() {
+  const samples = Int16Array.from(chimeSamples(), (sample) => Math.round(sample * 32_767));
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + samples.byteLength, 4);
+  header.write("WAVEfmt ", 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(SAMPLES_PER_SECOND, 24);
+  header.writeUInt32LE(SAMPLES_PER_SECOND * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(samples.byteLength, 40);
+  return Buffer.concat([header, Buffer.from(samples.buffer)]);
+}
+
 const publishTo = process.argv[2] === "--publish" ? process.argv[3] : null;
 if (publishTo) {
   await write(publishTo, { "content.json": JSON.stringify(resources), "version.json": version });
@@ -747,7 +778,7 @@ if (publishTo) {
   // A picture removed on the web must not stay in the app.
   await rm(generated, { recursive: true, force: true });
   await write(join(generated, "Resources"), {
-    ...resources, "version.json": version, "backend.json": JSON.stringify(backend()),
+    ...resources, "version.json": version, "backend.json": JSON.stringify(backend()), "mastered.wav": chimeFile(),
   });
   await write(generated, { "study-rules.json": JSON.stringify(rules) });
 }

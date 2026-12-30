@@ -12,6 +12,8 @@ struct StateShown: Encodable {
         let card, direction: String?
         let isRevealed, isReview, isFavorite, isMastered: Bool
         let offersMissed, offersSkip: Bool
+        /// Whether the main answer now moves the card to Mastered by itself.
+        let isAboutToMaster: Bool
         /// Which of the words for the main answer fits this card.
         let primary: String
         let kept, moved, skipped, reviewed: Int
@@ -46,7 +48,7 @@ struct StateShown: Encodable {
             isRevealed: current.isRevealed, isReview: current.isReview,
             isFavorite: current.current.map { state.isFavorite($0.card) } ?? false,
             isMastered: current.isMastered(in: state), offersMissed: current.offersMissed,
-            offersSkip: current.offersSkip,
+            offersSkip: current.offersSkip, isAboutToMaster: model.isAboutToMaster,
             primary: "\(current.primary)",
             kept: current.tally.primary, moved: current.tally.secondary, skipped: current.tally.skipped,
             reviewed: current.tally.reviewed

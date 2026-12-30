@@ -64,6 +64,17 @@ service cloud.firestore {
         || (data[field] is int && data[field] >= 1 && data[field] <= 999);
     }
 
+    // Optional: the days on which a unit still being learned was recalled. The
+    // third one masters it, so there are never more than two to keep.
+    function validRecallDays(data) {
+      return !data.keys().hasAny(['recallDays'])
+        || (data.recallDays is list
+          && data.recallDays.size() >= 1
+          && data.recallDays.size() <= 2
+          && data.recallDays.join(',').matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}(,[0-9]{4}-[0-9]{2}-[0-9]{2})?$')
+          && data.status == 'learning');
+    }
+
     function validProgress(progressId) {
       let data = request.resource.data;
       let commonFields = [
@@ -88,7 +99,8 @@ service cloud.firestore {
         && validReviewStage(data)
         && optionalCount(data, 'lapses')
         && optionalCount(data, 'streak')
-        && validStudyVersion(data, commonFields.concat(['reviewStage', 'lapses', 'streak']))
+        && validRecallDays(data)
+        && validStudyVersion(data, commonFields.concat(['reviewStage', 'lapses', 'streak', 'recallDays']))
         && progressId == data.cardId + '_' + data.direction;
     }
 

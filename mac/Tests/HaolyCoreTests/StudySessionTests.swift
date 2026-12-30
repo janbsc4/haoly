@@ -67,6 +67,28 @@ private struct Learner {
         #expect(learner.session.tally == SessionTally(primary: 1, secondary: 1))
     }
 
+    @Test func aCardRecalledOnThreeDaysMovesToMasteredByItself() throws {
+        var learner = try Learner { state, units in
+            for ago in [3, 2, 2] { state.record(units[0], status: .learning, outcome: .recalled, now: now - ago * day) }
+        }
+        let key = learner.units[0].key
+        while learner.session.current?.key != key { learner.session.skip(learner.state) }
+        #expect(learner.state.progress[key]?.recallDays?.count == 2)
+        #expect(learner.session.isAboutToMaster(learner.state, now: now))
+        learner.answer(.primary)
+        #expect(learner.state.progress[key]?.status == .known)
+        #expect(learner.state.progress[key]?.recallDays == nil)
+        #expect(learner.session.tally.secondary == 1)
+    }
+
+    @Test func aCardKnownAlreadyNeedsNoAnswer() throws {
+        var learner = try Learner()
+        let key = try #require(learner.session.current?.key)
+        learner.session.choose(.secondary, state: &learner.state, now: now)
+        #expect(learner.state.progress[key]?.status == .known)
+        #expect(learner.state.progress[key]?.streak == nil)
+    }
+
     @Test func aDueReviewKeepsItsMasteryOrReturnsToStudy() throws {
         let outcomes: [(StudySession.Choice, ProgressStatus, Int?)] = [(.primary, .known, 1), (.secondary, .learning, nil)]
         for (choice, status, stage) in outcomes {

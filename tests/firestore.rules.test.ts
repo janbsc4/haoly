@@ -140,6 +140,17 @@ describe("Firestore progress rules", () => {
     await assertFails(setDoc(ref, validData({ streak: "1" })));
   });
 
+  it("accepts up to two recall days, only on units still being learned", async () => {
+    const db = environment.authenticatedContext("alice").firestore();
+    const ref = doc(db, "users/alice/progress/FC001_hanzi-meaning");
+    await assertSucceeds(setDoc(ref, validData({ streak: 1, recallDays: ["2026-12-28"] })));
+    await assertSucceeds(setDoc(ref, validData({ streak: 2, recallDays: ["2026-12-28", "2026-12-30"] })));
+    await assertFails(setDoc(ref, validData({ status: "known", recallDays: ["2026-12-28"] })));
+    for (const recallDays of [[], ["2026-12-28", "2026-12-29", "2026-12-30"], ["yesterday"], [20261228], "2026-12-28"]) {
+      await assertFails(setDoc(ref, validData({ recallDays })));
+    }
+  });
+
   it("requires the document id to match card and direction", async () => {
     const db = environment.authenticatedContext("alice").firestore();
     await assertFails(setDoc(doc(db, "users/alice/progress/wrong"), validData()));

@@ -23,6 +23,7 @@
 
 #include "dialogs.h"
 #include "look.h"
+#include "mastery.h"
 
 struct Screen {
     const char *id;
@@ -83,7 +84,6 @@ MainWindow::MainWindow(Core &core, Speech &speech)
     makeToolBar();
 
     connect(m_study, &StudyPage::revealed, m_reveal, &QAction::trigger);
-    connect(m_study, &StudyPage::skipped, m_skip, &QAction::trigger);
     connect(m_study, &StudyPage::chosen, this, &MainWindow::choose);
     connect(&core, &Core::changed, this, &MainWindow::refresh);
 
@@ -126,7 +126,7 @@ void MainWindow::makeActions() {
     });
     m_primary = make(m_core.text("decisions.recalled"), {}, Qt::Key_Space, answer("primary"));
     m_missed = make(m_core.text("decisions.missed"), {}, Qt::Key_1, answer("missed"));
-    m_secondary = make(m_core.text("decisions.moveToMastered"), {}, Qt::Key_2, answer("secondary"));
+    m_secondary = make(m_core.text("decisions.alreadyKnown"), {}, Qt::Key_2, answer("secondary"));
     m_skip = make(m_core.text("skip"), Look::icon("go-next-skip", "go-next"), Qt::Key_3, act("skip"));
     m_favorite = make(m_core.text("favoriteAdd"), Look::icon("non-starred", "bookmark-new"), Qt::CTRL | Qt::Key_D, act("favorite"));
     m_speak = make(m_core.text("speak"), Look::icon("media-playback-start"), Qt::CTRL | Qt::Key_L, [this] { speakCard(); });
@@ -137,6 +137,9 @@ void MainWindow::makeActions() {
         m_chat->ask(chinese);
     });
     m_restart = make(m_core.text("summary.restarts.study"), Look::icon("view-refresh"), QKeySequence::Refresh, act("restart"));
+
+    m_reference = new QAction(this);
+    m_reference->setEnabled(false);
 
     m_pinyin = make(m_core.text("promptPinyin"), {}, Qt::CTRL | Qt::Key_P, [] {});
     m_pinyin->setCheckable(true);
@@ -214,7 +217,18 @@ void MainWindow::makeToolBar() {
     setContextMenuPolicy(Qt::PreventContextMenu);
     // First, because a narrow window leaves out the last ones.
     makeMenu(bar);
-    bar->addActions({m_undo, m_speak, m_favorite, m_mute});
+    bar->addActions({m_undo, m_speak, m_favorite});
+    m_cardMenu = new QToolButton;
+    m_cardMenu->setIcon(Look::icon("view-more-horizontal-symbolic", "overflow-menu"));
+    m_cardMenu->setText(m_core.text("cardMenu"));
+    m_cardMenu->setToolTip(m_cardMenu->text());
+    m_cardMenu->setPopupMode(QToolButton::InstantPopup);
+    m_cardMenu->setFocusPolicy(Qt::TabFocus);
+    auto *menu = new QMenu(m_cardMenu);
+    menu->addActions({m_reference, m_secondary, m_skip});
+    m_cardMenu->setMenu(menu);
+    bar->addWidget(m_cardMenu);
+    bar->addAction(m_mute);
     auto *space = new QWidget;
     space->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     bar->addWidget(space);
@@ -253,7 +267,31 @@ void MainWindow::applyFilter() {
     m_core.act("filter", filter);
 }
 
-void MainWindow::choose(const QString &choice) { m_core.act("choose", {{"choice", choice}}); }
+void MainWindow::choose(const QString &choice) {
+    if (choice == "primary" && m_core.session()["isAboutToMaster"].toBool()) celebrateMastery();
+    m_core.act("choose", {{"choice", choice}});
+}
+
+// While the card is still there.
+void MainWindow::celebrateMastery() {
+    QWidget *sheet = m_study->sheet();
+    if (!isStudying() || !sheet) return;
+    m_speech.playFile(QApplication::applicationDirPath() + "/../share/haoly/content/mastered.wav");
+    QPixmap card(sheet->size() * devicePixelRatioF());
+    card.setDevicePixelRatio(devicePixelRatioF());
+    card.fill(Qt::transparent);
+    sheet->render(&card, {}, {}, QWidget::DrawChildren);
+    QRect goal;
+    for (int row = 0; row < m_sidebar->topLevelItemCount(); ++row) {
+        const QTreeWidgetItem *item = m_sidebar->topLevelItem(row);
+        // The row's icon. Nowhere while the sidebar is folded away.
+        if (item->data(0, Qt::UserRole) != "mastered" || m_sidebar->visibleRegion().isEmpty()) continue;
+        goal = m_sidebar->visualItemRect(item);
+        goal.setWidth(goal.height());
+        goal.moveTopLeft(m_sidebar->viewport()->mapTo(this, goal.topLeft()));
+    }
+    new MasteryMoment(this, card, QRect(sheet->mapTo(this, QPoint()), sheet->size()), goal);
+}
 
 QString MainWindow::chineseOnShow(const char *writing) const {
     const QJsonObject session = m_core.session();
@@ -314,12 +352,18 @@ void MainWindow::refresh() {
     m_reveal->setEnabled(hasCard && !isRevealed);
     m_primary->setEnabled(hasCard && isRevealed);
     m_primary->setText(StudyPage::title(m_core, "primary"));
-    m_secondary->setEnabled(hasCard && isRevealed);
+    // Saying that a card is known already needs no answer.
+    m_secondary->setEnabled(hasCard && (isRevealed || !session["isMastered"].toBool()));
     m_secondary->setText(StudyPage::title(m_core, "secondary"));
     m_missed->setEnabled(hasCard && isRevealed && session["offersMissed"].toBool());
-    m_skip->setEnabled(hasCard && !isRevealed && session["offersSkip"].toBool());
+    m_skip->setEnabled(hasCard && session["offersSkip"].toBool());
     m_restart->setEnabled(isStudying);
     m_restart->setText(m_core.text("summary.restarts." + session["view"].toString()));
+    m_cardMenu->setEnabled(hasCard);
+    const QJsonObject card = m_core.card(session["card"].toString());
+    const QString pack = m_core.localized(m_core.pack(card["packId"].toString())["title"]).toString();
+    // An ampersand would mark a key.
+    m_reference->setText((card["id"].toString() + " · " + pack).replace("&", "&&"));
     const bool isFavorite = session["isFavorite"].toBool();
     m_favorite->setEnabled(hasCard);
     m_favorite->setText(m_core.text(isFavorite ? "favoriteRemove" : "favoriteAdd"));

@@ -18,7 +18,7 @@ QString StudyPage::title(const Core &core, const QString &choice) {
     const QJsonObject session = core.session();
     if (choice == "missed") return core.text("decisions.missed");
     if (choice == "secondary") {
-        return core.text(session["isMastered"].toBool() ? "decisions.moveToStudy" : "decisions.moveToMastered");
+        return core.text(session["isMastered"].toBool() ? "decisions.moveToStudy" : "decisions.alreadyKnown");
     }
     return core.text("decisions." + session["primary"].toString());
 }
@@ -92,17 +92,16 @@ void StudyPage::showCard(const QJsonObject &session) {
         showFront(column, card, session);
     }
     m_layout->addWidget(sheet, 1);
+    m_sheet = sheet;
 
     auto *answers = new QHBoxLayout;
     answers->setContentsMargins(sides);
     if (!session["isRevealed"].toBool()) {
-        if (session["offersSkip"].toBool()) {
-            answers->addWidget(button(m_core.text("skip"), "3", false, &StudyPage::skipped));
-        }
         answers->addWidget(button(m_core.text("reveal"), m_core.text("spaceKey"), true, &StudyPage::revealed));
     } else {
         if (session["offersMissed"].toBool()) answers->addWidget(answer("missed", "1", false));
-        answers->addWidget(answer("secondary", "2", false));
+        // Marking a card by hand is in its menu.
+        if (session["isMastered"].toBool()) answers->addWidget(answer("secondary", "2", false));
         answers->addWidget(answer("primary", m_core.text("spaceKey"), true));
     }
     m_layout->addLayout(answers);
@@ -195,8 +194,6 @@ void StudyPage::showBack(QBoxLayout *column, const QJsonObject &card, const QJso
         column->addWidget(sheet);
     }
     column->addStretch(2);
-    const QString pack = m_core.localized(m_core.pack(card["packId"].toString())["title"]).toString();
-    column->addWidget(eyebrow(card["id"].toString() + " · " + pack));
 }
 
 QPushButton *StudyPage::button(const QString &text, const QString &key, bool isMain, void (StudyPage::*pressed)()) {

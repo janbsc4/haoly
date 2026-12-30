@@ -148,7 +148,7 @@ final class Measurement {
 
     private func content(_ unit: StudyUnit, locale: AppLocale) -> CardContent {
         CardContent(
-            presentation: -1, unit: unit, packTitle: "", isReview: false, locale: locale,
+            presentation: -1, unit: unit, isReview: false, locale: locale,
             strings: library.strings[locale], showsPromptPinyin: true, isMuted: false
         )
     }
@@ -172,7 +172,7 @@ final class Measurement {
 
     // MARK: System figures
 
-    private static func cardView() -> StudyCardView? {
+    static func cardView() -> StudyCardView? {
         func find(in view: NSView) -> StudyCardView? {
             view as? StudyCardView ?? view.subviews.lazy.compactMap(find).first
         }

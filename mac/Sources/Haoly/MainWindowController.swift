@@ -21,6 +21,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private lazy var studyScreen = makeStudyScreen()
     private let muteItem = NSToolbarItem(itemIdentifier: .init("mute"))
     private let favoriteItem = NSToolbarItem(itemIdentifier: .init("favorite"))
+    private let cardItem = NSMenuToolbarItem(itemIdentifier: .init("card"))
     private let filterItem = NSMenuToolbarItem(itemIdentifier: .init("filter"))
     private let searchItem = NSSearchToolbarItem(itemIdentifier: .init("search"))
 
@@ -86,8 +87,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             item.target = self
             item.isBordered = true
         }
-        filterItem.menu = NSMenu()
-        filterItem.menu.delegate = self
+        for item in [cardItem, filterItem] {
+            item.menu = NSMenu()
+            item.menu.delegate = self
+        }
+        cardItem.showsIndicator = false
         searchItem.searchField.delegate = self
         searchItem.searchField.target = self
         searchItem.searchField.action = #selector(searchChanged)
@@ -108,8 +112,30 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     private func makeStudyScreen() -> StudyScreenView {
         let screen = StudyScreenView(model: model)
         screen.card.onSearch = { [weak self] in self?.beginSearch(nil) }
-        screen.card.makeMenu = { [weak self] in self.map { MainMenu.cardMenu($0.model) } ?? NSMenu() }
+        screen.card.makeMenu = { [model] in
+            let menu = NSMenu()
+            MainMenu.fillCardMenu(menu, model)
+            return menu
+        }
+        model.onMastery = { [weak self] in self?.celebrateMastery() }
         return screen
+    }
+
+    /// Before the next card takes the place of the one that is now mastered.
+    private func celebrateMastery() {
+        model.learner.playChime()
+        let screen = Screen.study(.mastered)
+        let row = sidebarItem.isCollapsed ? nil : sidebar.frame(of: screen)
+        studyScreen.card.celebrateMastery(to: row)
+        if row != nil, !studyScreen.card.reducesMotion {
+            Task {
+                try? await Task.sleep(for: MasteryMoment.arrival)
+                sidebar.bounce(screen)
+            }
+        }
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [
+            .announcement: model.strings.earnedMastery, .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
     }
 
     // MARK: Rendering
@@ -183,13 +209,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             isFavorite ? strings.favoriteRemove : strings.favoriteAdd,
             isFavorite ? "star.fill" : "star", on: favoriteItem
         )
+        show(strings.cardMenu, "ellipsis", on: cardItem)
         let isNarrowed = model.filter.topic != nil || model.filter.kind != nil
         show(
             strings.filters.title,
             isNarrowed ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease", on: filterItem
         )
         let studies = isStudying
-        hide(favoriteItem, !studies || model.session.current == nil)
+        for item in [favoriteItem, cardItem] { hide(item, !studies || model.session.current == nil) }
         hide(filterItem, !studies)
         hide(searchItem, !studies)
         if model.filter.query.isEmpty, !searchItem.searchField.stringValue.isEmpty, !isSearching {
@@ -332,15 +359,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case #selector(revealAnswer):
             return hasCard && !session.isRevealed
         case #selector(chooseMissed):
-            return hasCard && session.isRevealed && session.offersMissed
+            return hasCard && model.offers(.missed)
         case #selector(choosePrimary):
             item.title = model.title(of: .primary)
-            return hasCard && session.isRevealed
+            return hasCard && model.offers(.primary)
         case #selector(chooseSecondary):
             item.title = model.title(of: .secondary)
-            return hasCard && session.isRevealed
+            return hasCard && model.offers(.secondary)
         case #selector(skipCard):
-            return hasCard && session.offersSkip && !session.isRevealed
+            return hasCard && session.offersSkip
         case #selector(speakWord):
             return isStudying && model.chineseOnShow != nil && !model.isMuted
         case #selector(lookUpWord), #selector(copy(_:)):
@@ -385,8 +412,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         return true
     }
 
-    /// Fills the filter menu each time it opens.
+    /// Fills the menus of the toolbar each time they open.
     func menuNeedsUpdate(_ menu: NSMenu) {
+        if menu === cardItem.menu { return MainMenu.fillCardMenu(menu, model) }
         let strings = model.strings.filters
         let filter = model.filter
         menu.removeAllItems()
@@ -421,7 +449,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [
             .toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, muteItem.itemIdentifier,
-            favoriteItem.itemIdentifier, filterItem.itemIdentifier, searchItem.itemIdentifier,
+            favoriteItem.itemIdentifier, cardItem.itemIdentifier, filterItem.itemIdentifier, searchItem.itemIdentifier,
         ]
     }
 
@@ -433,7 +461,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         _ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
         willBeInsertedIntoToolbar flag: Bool
     ) -> NSToolbarItem? {
-        let item = [muteItem, favoriteItem, filterItem, searchItem].first { $0.itemIdentifier == identifier }
+        let item = [muteItem, favoriteItem, cardItem, filterItem, searchItem].first { $0.itemIdentifier == identifier }
         // The customization sheet shows copies.
         return flag ? item : item?.copy() as? NSToolbarItem
     }

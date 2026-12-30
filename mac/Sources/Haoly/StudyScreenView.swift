@@ -163,14 +163,14 @@ private final class SessionHeaderView: NSView {
     }
 }
 
-/// The answer buttons, and below them the optional move to another view. Every set of
+/// The answer buttons, and below them the optional move back to Study. Every set of
 /// buttons exists from the start and they take turns.
 ///
 /// Buttons out of sight are transparent instead of hidden, and those of the answer get
 /// their titles with the question. The system only makes the glass, the symbol and the
 /// text of a hidden button once it appears, which would hold up the first answer.
 private final class DecisionBarView: NSView {
-    private enum Step: CaseIterable { case question, questionWithoutSkip, rating, review, keeping }
+    private enum Step: CaseIterable { case question, rating, review, keeping }
 
     static let buttonHeight: CGFloat = 46
     static let height = buttonHeight + 8 + MoveButton.height
@@ -184,10 +184,6 @@ private final class DecisionBarView: NSView {
         self.model = model
         rows = [
             .question: [
-                PillButton(key: "3") { model.skip() },
-                PillButton(isMain: true) { model.reveal() },
-            ],
-            .questionWithoutSkip: [
                 PillButton(isMain: true) { model.reveal() },
             ],
             .rating: [
@@ -215,25 +211,22 @@ private final class DecisionBarView: NSView {
 
     func show(_ session: StudySession, strings: Strings) {
         let answers: Step = session.offersMissed ? .rating : session.isReview ? .review : .keeping
-        let step: Step = session.isRevealed ? answers : session.offersSkip ? .question : .questionWithoutSkip
+        let step: Step = session.isRevealed ? answers : .question
         setTitles(of: answers, strings)
         if step != answers { setTitles(of: step, strings) }
-        if move.show(model.title(of: .secondary), to: session.isMastered(in: model.state) ? .study : .mastered) {
-            needsLayout = true
-        }
+        if move.show(strings.decisions.moveToStudy) { needsLayout = true }
+        move.isOnShow = step == .keeping && session.isMastered(in: model.state)
 
         guard shown != step else { return }
         shown = step
         for (candidate, buttons) in rows {
             for button in buttons { button.isOnShow = candidate == step }
         }
-        move.isOnShow = step == .rating || step == .keeping
     }
 
     private func setTitles(of step: Step, _ strings: Strings) {
         let titles = switch step {
-        case .question: [strings.skip, strings.reveal]
-        case .questionWithoutSkip: [strings.reveal]
+        case .question: [strings.reveal]
         case .rating: [model.title(of: .missed), model.title(of: .primary)]
         case .review: [model.title(of: .secondary), model.title(of: .primary)]
         case .keeping: [model.title(of: .primary)]
@@ -333,7 +326,7 @@ private final class PillButton: DecisionButton {
     @objc private func press() { perform() }
 }
 
-/// Moves the card to Mastered or back to Study. Quieter than the answers, because nobody
+/// Moves a mastered card back to Study. Quieter than the answers, because nobody
 /// has to choose it to go on.
 private final class MoveButton: DecisionButton {
     static let height: CGFloat = 26
@@ -368,10 +361,10 @@ private final class MoveButton: DecisionButton {
     var fittingWidth: CGFloat { intrinsicContentSize.width.rounded(.up) + 28 }
 
     /// Returns whether it changed, and its width with it.
-    func show(_ title: String, to view: StudyView) -> Bool {
+    func show(_ title: String) -> Bool {
         guard accessibilityLabel() != title else { return false }
         // The symbol that the view has in the sidebar.
-        image = NSImage(systemSymbolName: Screen.study(view).symbol, accessibilityDescription: nil)
+        image = NSImage(systemSymbolName: Screen.study(.study).symbol, accessibilityDescription: nil)
         let text = NSMutableAttributedString(string: " \(title)", attributes: [
             .font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: Theme.muted,
         ])

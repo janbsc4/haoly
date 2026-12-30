@@ -1,4 +1,5 @@
 import { AppIcon } from "./AppIcon";
+import { CardMenu, type CardAction } from "./CardMenu";
 import { CardPicture, loadCardPictures } from "./CardPicture";
 import { Fragment, forwardRef, useEffect, type RefObject } from "react";
 
@@ -17,7 +18,9 @@ interface StudyCardProps {
   favorite: boolean;
   muted: boolean;
   showPromptPinyin: boolean;
-  onSkip?: () => void;
+  menuActions: CardAction[];
+  menuOpen: boolean;
+  onMenuOpenChange: (open: boolean) => void;
   onToggleFavorite: () => void;
   promptRef: RefObject<HTMLHeadingElement | null>;
   cardRef: RefObject<HTMLElement | null>;
@@ -47,7 +50,7 @@ export function HighlightedText({ text, properNames }: HighlightedTextProps) {
 }
 
 export const StudyCard = forwardRef<HTMLElement, StudyCardProps>(function StudyCard(
-  { unit, packTitle, review = false, revealed, favorite, muted, showPromptPinyin, onSkip, onToggleFavorite, promptRef, cardRef, m, locale },
+  { unit, packTitle, review = false, revealed, favorite, muted, showPromptPinyin, menuActions, menuOpen, onMenuOpenChange, onToggleFavorite, promptRef, cardRef, m, locale },
   answerRef,
 ) {
   const { card, direction } = unit;
@@ -80,11 +83,6 @@ export const StudyCard = forwardRef<HTMLElement, StudyCardProps>(function StudyC
 
   return (
     <article className={`study-card ${revealed ? "is-revealed" : ""}`} ref={cardRef}>
-      {onSkip ? (
-        <button type="button" className="skip-button card-skip" onClick={onSkip}>
-          {m.session.skip} <kbd>3</kbd>
-        </button>
-      ) : null}
       <button
         type="button"
         className={`favorite-button ${favorite ? "is-favorite" : ""}`}
@@ -94,6 +92,13 @@ export const StudyCard = forwardRef<HTMLElement, StudyCardProps>(function StudyC
       >
         <AppIcon name="favorites" />
       </button>
+      <CardMenu
+        label={m.card.menu}
+        reference={`${card.id} · ${packTitle}`}
+        actions={menuActions}
+        open={menuOpen}
+        onOpenChange={onMenuOpenChange}
+      />
       <div className="card-prompt">
         <p className="eyebrow">{review ? m.card.reviewEyebrow : m.card.promptEyebrow}</p>
         <h2
@@ -116,14 +121,7 @@ export const StudyCard = forwardRef<HTMLElement, StudyCardProps>(function StudyC
 
       {revealed ? (
         <section className="card-answer" ref={answerRef} tabIndex={-1} aria-labelledby="answer-title">
-          <div className="answer-heading">
-            <h3 className="eyebrow" id="answer-title">
-              {m.card.answerTitle}
-            </h3>
-            <p className="card-reference">
-              {card.id} · {packTitle}
-            </p>
-          </div>
+          <h3 className="eyebrow" id="answer-title">{m.card.answerTitle}</h3>
           <div className="answer-main">
             <p
               className={hanziAnswer ? "answer-hanzi" : "answer-spanish"}

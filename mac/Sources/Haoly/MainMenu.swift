@@ -52,10 +52,11 @@ enum MainMenu {
         return bar
     }
 
-    /// The right-click menu of the study card.
-    static func cardMenu(_ model: StudyModel) -> NSMenu {
+    /// What there is to do with the study card, for a right click and for the button in the toolbar.
+    static func fillCardMenu(_ menu: NSMenu, _ model: StudyModel) {
         let (strings, text) = (model.strings, model.locale.text)
-        let menu = NSMenu()
+        menu.removeAllItems()
+        if let reference = model.cardReference { menu.addItem(.sectionHeader(title: reference)) }
         if let word = model.chineseOnShow {
             menu.addItem(withTitle: text("Consultar «\(word)»", "Look Up “\(word)”"),
                          action: #selector(MainWindowController.lookUpWord), keyEquivalent: "")
@@ -66,11 +67,13 @@ enum MainMenu {
         }
         menu.addItem(withTitle: strings.favoriteAdd,
                      action: #selector(MainWindowController.toggleFavorite), keyEquivalent: "")
-        if model.session.isRevealed {
+        if model.offers(.secondary) {
             menu.addItem(withTitle: model.title(of: .secondary),
                          action: #selector(MainWindowController.chooseSecondary), keyEquivalent: "")
         }
-        return menu
+        if model.session.offersSkip {
+            menu.addItem(withTitle: strings.skip, action: #selector(MainWindowController.skipCard), keyEquivalent: "")
+        }
     }
 
     static func settingsTitle(_ locale: AppLocale) -> String { locale.text("Ajustes", "Settings") }
@@ -179,7 +182,7 @@ enum MainMenu {
         menu.addItem(.separator())
         menu.addItem(withTitle: decisions.missed, action: #selector(MainWindowController.chooseMissed), keyEquivalent: "")
         menu.addItem(withTitle: decisions.recalled, action: #selector(MainWindowController.choosePrimary), keyEquivalent: "")
-        menu.addItem(withTitle: decisions.moveToMastered,
+        menu.addItem(withTitle: decisions.alreadyKnown,
                      action: #selector(MainWindowController.chooseSecondary), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: strings.favoriteAdd,

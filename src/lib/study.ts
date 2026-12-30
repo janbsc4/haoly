@@ -513,6 +513,25 @@ export function nextRecallStats(
   return { lapses, streak };
 }
 
+/** A unit recalled on this many different days, with no miss in between, is mastered. */
+export const MASTERY_DAYS = 3;
+
+/** The days that count toward mastery after answering on `today`. Recalls on one day count once. */
+export function nextRecallDays(
+  previous: ProgressEntry | undefined,
+  outcome: RecallOutcome | undefined,
+  today: string,
+): string[] {
+  if (outcome === "missed") return [];
+  const days = previous?.recallDays ?? [];
+  return outcome === "recalled" && !days.includes(today) ? [...days, today] : days;
+}
+
+/** Whether recalling a unit on `today` masters it. */
+export function earnsMastery(previous: ProgressEntry | undefined, today: string): boolean {
+  return nextRecallDays(previous, "recalled", today).length >= MASTERY_DAYS;
+}
+
 /**
  * How strongly a unit should be pulled toward the front of a session: 1 for
  * an unseen unit, up to 6 for one missed often, halving with each recall in
