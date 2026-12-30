@@ -43,7 +43,7 @@ const { studyPromptMessages } = await load("./src/lib/studyPromptMessages.ts");
 const { statsMessages } = await load("./src/lib/statsMessages.ts");
 const stats = await load("./src/lib/stats.ts");
 const studyDays = await load("./src/lib/studyDays.ts");
-const { chimeSamples } = await load("./src/lib/chime.ts");
+const { chimeSamples, SAMPLES_PER_SECOND } = await load("./src/lib/chime.ts");
 const { reminderMessage } = await load("./worker/src/reminderConfig.ts");
 const { chatRequestSchema, chatResponseSchema } = await load("./shared/chat.ts");
 const { conversationMessages } = await load("./src/lib/conversation.ts");
@@ -753,8 +753,7 @@ function backend() {
 
 /** The sound the web app makes, as the simplest file that everything plays: 16-bit mono. */
 function chimeFile() {
-  const samplesPerSecond = 16_000;
-  const samples = Int16Array.from(chimeSamples(samplesPerSecond), (sample) => Math.round(sample * 32_767));
+  const samples = Int16Array.from(chimeSamples(), (sample) => Math.round(sample * 32_767));
   const header = Buffer.alloc(44);
   header.write("RIFF", 0);
   header.writeUInt32LE(36 + samples.byteLength, 4);
@@ -762,8 +761,8 @@ function chimeFile() {
   header.writeUInt32LE(16, 16);
   header.writeUInt16LE(1, 20);
   header.writeUInt16LE(1, 22);
-  header.writeUInt32LE(samplesPerSecond, 24);
-  header.writeUInt32LE(samplesPerSecond * 2, 28);
+  header.writeUInt32LE(SAMPLES_PER_SECOND, 24);
+  header.writeUInt32LE(SAMPLES_PER_SECOND * 2, 28);
   header.writeUInt16LE(2, 32);
   header.writeUInt16LE(16, 34);
   header.write("data", 36);

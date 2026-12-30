@@ -1,4 +1,4 @@
-import { chimeSamples } from "../src/lib/chime";
+import { chimeSamples, SAMPLES_PER_SECOND } from "../src/lib/chime";
 import { playMasteryMoment } from "../src/lib/masteryMoment";
 
 const started = vi.fn();
@@ -86,8 +86,8 @@ describe("the moment a card is mastered", () => {
 
 describe("the chime", () => {
   it("starts and ends in silence and never gets too loud to play", () => {
-    const samples = chimeSamples(16_000);
-    expect(samples).toHaveLength(16_000);
+    const samples = chimeSamples();
+    expect(samples).toHaveLength(1.1 * SAMPLES_PER_SECOND);
     expect(samples[0]).toBe(0);
     expect(Math.abs(samples.at(-1)!)).toBeLessThan(0.001);
     const loudest = Math.max(...samples.map(Math.abs));
