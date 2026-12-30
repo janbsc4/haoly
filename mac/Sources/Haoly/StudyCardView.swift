@@ -379,6 +379,13 @@ final class StudyCardView: NSView, NSDraggingSource {
         }
     }
 
+    /// Its last recall: a picture of the card gets a stamp and flies to `goal`, in the window's coordinates.
+    func celebrateMastery(to goal: NSRect?) {
+        MasteryMoment.play(visibleFace, from: countedSwipe?.offset ?? 0, to: goal, reducesMotion: reducesMotion)
+        // The picture leaves in place of the card.
+        countedSwipe = nil
+    }
+
     private func endSwipe() {
         swipe = nil
         countedSwipe = nil

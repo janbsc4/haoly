@@ -50,6 +50,10 @@ _Avoid_: Relearning, due card
 The learner's answer, after revealing a Study card, to whether they got it. Misses bring a unit back later in the session and earlier in future sessions; recalls in a row push it later.
 _Avoid_: Ease, grade, difficulty button
 
+**Earned Mastery**:
+A learning Study Unit becoming known by itself, because it was recalled on three different days with no miss in between. The learner can also say that they already know a card.
+_Avoid_: Level up, graduation, streak
+
 **Study Day**:
 What one device recorded on one calendar day: how many units were answered, missed and recalled, and how many were known and learning after the last answer. Counts from several devices add up; the totals come from the device used last. The weeks before a learner's first Study Day are estimated once from their saved progress.
 _Avoid_: Streak, daily goal, activity log

@@ -6,7 +6,6 @@ import HaolyCore
 struct CardContent {
     let presentation: Int
     let unit: StudyUnit
-    let packTitle: String
     let isReview: Bool
     let locale: AppLocale
     let strings: Strings
@@ -172,17 +171,7 @@ final class CardFaceView: NSView {
         }
 
         if card.hasExample { addExample(to: &column, content: content, inset: inset, width: width, scale: scale) }
-
-        // Out of the way of the answer, at the bottom of every card.
-        let reference = label(NSAttributedString(string: "\(card.id) · \(content.packTitle)", attributes: [
-            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: Theme.muted,
-        ]))
-        let referenceSize = fit(reference, width)
-        reference.frame = NSRect(
-            origin: NSPoint(x: inset, y: size.height - 24 - referenceSize.height), size: referenceSize
-        )
-        column.views.append(reference)
-        column.y += 20 * scale + referenceSize.height + 24
+        column.y += 28
         return column
     }
 

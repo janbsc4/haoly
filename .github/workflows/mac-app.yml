@@ -16,6 +16,7 @@ on:
       - src/components/packArt.tsx
       - src/styles/**
       - src/data/**
+      - src/lib/chime.ts
       - src/lib/listening.ts
       - src/lib/listeningMessages.ts
       - src/lib/messages.ts
@@ -101,7 +102,11 @@ jobs:
             if (cardsThatDoNotFit.length > 0) throw new Error(`Cards cut off in the smallest window: ${cardsThatDoNotFit.join(", ")}`);'
 
       - name: Take a picture of every screen
-        run: open -n -W mac/build/Haoly.app --args -tour "$PWD/mac/build/report/screens" -muted YES
+        run: |
+          # Also films how a card masters itself, near the start.
+          screencapture -v -V 12 -x mac/build/report/tour.mov &
+          open -n -W mac/build/Haoly.app --args -tour "$PWD/mac/build/report/screens" -muted YES
+          wait
 
       - name: Package the app
         run: mac/disk_image.sh mac/build/Haoly.dmg

@@ -119,7 +119,7 @@ public struct Strings: Decodable, Sendable {
     public let toMeaning, toHanzi, concept: String
     let progressTemplate: String
     public let promptEyebrow, reviewEyebrow, answerTitle, pinyin, explanation, example: String
-    public let speak, favoriteAdd, favoriteRemove: String
+    public let speak, favoriteAdd, favoriteRemove, cardMenu, earnedMastery: String
     public let reveal, spaceKey, skip: String
     public let promptPinyin, storageWarning, cancel: String
     public let decisions: Decisions
@@ -142,7 +142,7 @@ public struct Strings: Decodable, Sendable {
     }
 
     public struct Decisions: Decodable, Sendable {
-        public let missed, recalled, `continue`, stillKnown, moveToStudy, moveToMastered: String
+        public let missed, recalled, `continue`, stillKnown, moveToStudy, moveToMastered, alreadyKnown: String
     }
 
     public struct Voice: Decodable, Sendable {

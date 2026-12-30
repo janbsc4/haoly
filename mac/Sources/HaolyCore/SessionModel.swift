@@ -82,8 +82,13 @@ import Observation
 
     public func reveal() { session.reveal() }
 
+    public func offers(_ choice: StudySession.Choice) -> Bool { session.offers(choice, state) }
+
+    /// Whether `primary` now moves the current card to Mastered by itself.
+    public var isAboutToMaster: Bool { offers(.primary) && session.isAboutToMaster(state, now: LearnerModel.now) }
+
     public func choose(_ choice: StudySession.Choice) -> Moment? {
-        guard session.isRevealed, choice != .missed || session.offersMissed else { return nil }
+        guard offers(choice) else { return nil }
         return answer { session.choose(choice, state: &$0, now: LearnerModel.now) }
     }
 

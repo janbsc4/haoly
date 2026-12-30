@@ -119,6 +119,9 @@ struct CloudStudy: Sendable {
                 // The rules refuse a count of zero, and a review stage on a card that is not mastered.
                 if let count, count > 0, name != "reviewStage" || entry.status == .known { fields[name] = .integer(count) }
             }
+            if entry.status == .learning, let days = entry.recallDays, !days.isEmpty {
+                fields["recallDays"] = .array(days.map { .string($0) })
+            }
             return Write(
                 update: Document(name: name("progress/\(entry.cardId)_\(entry.direction.rawValue)"), fields: fields),
                 serverTimes: ["serverUpdatedAt"]
@@ -246,11 +249,14 @@ struct CloudStudy: Sendable {
         guard let cardId = fields["cardId"]?.text, let updated = fields["clientUpdatedAt"]?.milliseconds,
               let direction = fields["direction"]?.text.flatMap(Direction.init(stored:)),
               let status = fields["status"]?.text.flatMap(ProgressStatus.init) else { return nil }
+        var recallDays: [String] = []
+        if case .array(let days)? = fields["recallDays"] { recallDays = days.compactMap(\.text).filter(StudyDays.isDay) }
         let positive = { (name: String) in fields[name]?.number.flatMap { $0 > 0 ? $0 : nil } }
         return ProgressEntry(
             cardId: cardId, direction: direction, status: status, clientUpdatedAt: updated,
             serverUpdatedAt: fields["serverUpdatedAt"]?.milliseconds, resetAt: fields["resetAt"]?.milliseconds ?? 0,
-            schemaVersion: 2, reviewStage: positive("reviewStage"), lapses: positive("lapses"), streak: positive("streak")
+            schemaVersion: 2, reviewStage: positive("reviewStage"), lapses: positive("lapses"), streak: positive("streak"),
+            recallDays: recallDays.isEmpty ? nil : recallDays
         )
     }
 

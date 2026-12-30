@@ -14,6 +14,9 @@ private struct WebRules: Decodable {
         let stageIfKnown, stageIfLearning: Int
         let missed, recalled: Stats
         let nextTimestamp: Int
+        let today: String
+        let recallDays: [String]
+        let earnsMastery: Bool
     }
     struct Sprinkle: Decodable { let regular, reviews, result: [Int] }
     struct Requeue: Decodable { let queue: [Int], index, unit: Int, result: [Int]? }
@@ -43,7 +46,7 @@ private struct WebRules: Decodable {
             let tally: Tally
             let card: Card?
         }
-        struct Answer: Decodable { let key: String, status: ProgressStatus, lapses, streak: Int }
+        struct Answer: Decodable { let key: String, status: ProgressStatus, lapses, streak: Int, recallDays: [String] }
 
         let random: [Double]
         let view: StudyView
@@ -143,6 +146,9 @@ struct StudyRulesTests {
             let recalled = StudyRules.nextRecallStats(entry, outcome: .recalled)
             #expect(recalled.lapses == expected.recalled.lapses)
             #expect(recalled.streak == expected.recalled.streak)
+            #expect(StudyRules.nextRecallDays(entry, outcome: .recalled, today: expected.today) == expected.recallDays)
+            #expect(StudyRules.nextRecallDays(entry, outcome: .missed, today: expected.today) == [])
+            #expect(StudyRules.earnsMastery(entry, today: expected.today) == expected.earnsMastery)
             #expect(StudyRules.nextClientTimestamp(entry.clientUpdatedAt, now: expected.now) == expected.nextTimestamp)
         }
     }
@@ -244,6 +250,7 @@ struct StudyRulesTests {
             for answer in walk.answers {
                 let entry = state.progress[answer.key]
                 #expect(entry?.status == answer.status, "\(answer.key)")
+                #expect(entry?.recallDays ?? [] == answer.recallDays, "\(answer.key)")
                 #expect(entry?.lapses ?? 0 == answer.lapses && entry?.streak ?? 0 == answer.streak, "\(answer.key)")
             }
         }

@@ -148,7 +148,7 @@ final class Measurement {
 
     private func content(_ unit: StudyUnit, locale: AppLocale) -> CardContent {
         CardContent(
-            presentation: -1, unit: unit, packTitle: "", isReview: false, locale: locale,
+            presentation: -1, unit: unit, isReview: false, locale: locale,
             strings: library.strings[locale], showsPromptPinyin: true, isMuted: false
         )
     }

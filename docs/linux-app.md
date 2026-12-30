@@ -11,7 +11,7 @@ A native app for x86-64 desktops, in one AppImage. It has the web app's study qu
 
 ## Looking native
 
-There are no style sheets. Widgets, fonts, colors, icons, dialogs and shortcuts are the desktop's. The app only paints what Qt has no widget for, on the desktop's own colors: the card, pinyin over characters, envelopes and graphs. Haoly's raspberry takes the place of the desktop's highlight color, for selections, progress and the button that goes on (`Look::useAccent`); the light or dark palette stays the desktop's. `tests/linuxApp.test.ts` rejects style sheets, and `linux/app/look.h` holds the little that is added.
+There are no style sheets. Widgets, fonts, colors, icons, dialogs and shortcuts are the desktop's. The app only paints what Qt has no widget for, on the desktop's own colors: the card, pinyin over characters, envelopes, graphs and the stamp of a mastered card. Haoly's raspberry takes the place of the desktop's highlight color, for selections, progress and the button that goes on (`Look::useAccent`); the light or dark palette stays the desktop's. `tests/linuxApp.test.ts` rejects style sheets, and `linux/app/look.h` holds the little that is added.
 
 The menus are behind the first button of the toolbar, or F10, instead of in a menu bar. Their shortcuts belong to the window, because Qt ignores those of a menu that is not in a menu bar; a window test checks that none is forgotten.
 

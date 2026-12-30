@@ -67,7 +67,9 @@ final class Tour {
         try await save(window, "\(prefix)-question")
         model.reveal()
         try await save(window, "\(prefix)-answer")
-        model.choose(.secondary)
+        // The answer that masters the card, on the third day.
+        learner.study.change { recallOnTwoDays(&$0, "口") }
+        model.choose(.primary)
         model.toggleFavorite()
         model.apply(CardFilter(query: "nothing like this"))
         try await save(window, "\(prefix)-no-matches")
@@ -138,6 +140,18 @@ final class Tour {
             own.close()
         }
         window.makeKeyAndOrderFront(nil)
+    }
+
+    private func recallOnTwoDays(_ state: inout LearnerState, _ word: String) {
+        let units = learner.units.filter { $0.card.word.hanzi.text == word }
+        for ago in [3, 2] {
+            let now = LearnerModel.now - ago * 24 * 60 * 60 * 1000
+            var session = StudySession(units: units, state: state, now: now, random: { 0.5 })
+            while session.current != nil {
+                session.reveal()
+                session.choose(.primary, state: &state, now: now)
+            }
+        }
     }
 
     /// Someone who has studied most days, for pictures of their progress. The same each time.

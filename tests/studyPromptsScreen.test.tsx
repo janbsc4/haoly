@@ -103,8 +103,10 @@ describe("study prompts in the study screen", () => {
     const user = userEvent.setup();
     renderApp();
     await mark(user, 2);
-    await user.click(await screen.findByRole("button", { name: /Saltar/ }));
-    await user.click(await screen.findByRole("button", { name: /Saltar/ }));
+    for (let skipped = 0; skipped < 2; skipped += 1) {
+      await user.click(await screen.findByRole("button", { name: "Más opciones" }));
+      await user.click(screen.getByRole("menuitem", { name: /Saltar/ }));
+    }
     expect(installBanner()).toBeNull();
     await mark(user);
     expect(await screen.findByText("Ten Haoly en tu pantalla de inicio")).toBeInTheDocument();

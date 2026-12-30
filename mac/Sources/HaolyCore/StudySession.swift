@@ -11,7 +11,8 @@ public struct SessionTally: Equatable, Sendable {
 /// One pass through the cards of a view, following `src/lib/studySession.ts`.
 public struct StudySession: Sendable {
     /// What the learner says after seeing the answer. `primary` leaves the card
-    /// where it is, and `secondary` moves it between Study and Mastered.
+    /// where it is, unless that recall masters it, and `secondary` moves it between
+    /// Study and Mastered. Saying that a card is known already needs no answer.
     public enum Choice: Sendable {
         case missed, primary, secondary
     }
@@ -68,10 +69,26 @@ public struct StudySession: Sendable {
         isRevealed = true
     }
 
-    /// Saves the answer in `state` and moves on. Does nothing before the answer is shown.
+    /// Whether `primary` is the last recall that the current card needs, so that it moves to Mastered by itself.
+    public func isAboutToMaster(_ state: LearnerState, now: Int) -> Bool {
+        guard let current, primary == .recalled else { return false }
+        return StudyRules.earnsMastery(state.progress[current.key], today: StudyDays.localDay(now))
+    }
+
+    /// Whether the current card offers `choice`, which most only do once its answer is shown.
+    public func offers(_ choice: Choice, _ state: LearnerState) -> Bool {
+        guard current != nil else { return false }
+        return switch choice {
+        case .missed: isRevealed && offersMissed
+        case .primary: isRevealed
+        case .secondary: isRevealed || !isMastered(in: state)
+        }
+    }
+
+    /// Saves the answer in `state` and moves on. Does nothing when the card does not offer it.
     @discardableResult
     public mutating func choose(_ choice: Choice, state: inout LearnerState, now: Int) -> Bool {
-        guard isRevealed, current != nil, choice != .missed || offersMissed else { return false }
+        guard offers(choice, state) else { return false }
         answer(choice, state: &state, now: now)
         return true
     }
@@ -95,7 +112,8 @@ public struct StudySession: Sendable {
         guard let unit = current else { return }
         let review = isReview
         let isMastered = isMastered(in: state)
-        let becomesKnown = choice == .missed ? false : isMastered == (choice == .primary)
+        let earnedMastery = choice == .primary && isAboutToMaster(state, now: now)
+        let becomesKnown = earnedMastery || (choice == .missed ? false : isMastered == (choice == .primary))
         let missed = choice == .missed || (isMastered && choice == .secondary)
         state.record(
             unit, status: becomesKnown ? .known : .learning,
@@ -107,6 +125,7 @@ public struct StudySession: Sendable {
         switch (review, choice) {
         case (true, .primary): tally.reviewed += 1
         case (false, .secondary): tally.secondary += 1
+        case _ where earnedMastery: tally.secondary += 1
         default: tally.primary += 1
         }
         if review, !becomesKnown { reviewKeys.remove(unit.key) }

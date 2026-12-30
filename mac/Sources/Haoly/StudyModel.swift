@@ -37,6 +37,8 @@ final class StudyModel: LearnerFollower {
     @ObservationIgnored private let studying: SessionModel
     /// Takes back the last answers of this window.
     @ObservationIgnored let undoManager = UndoManager()
+    /// Called when the next answer moves the card to Mastered by itself, while it is still on screen.
+    @ObservationIgnored var onMastery: (() -> Void)?
     @ObservationIgnored private var counting: Task<Void, Never>?
 
     /// How many cards each view offers under the current filter.
@@ -124,13 +126,18 @@ final class StudyModel: LearnerFollower {
     }
 
     private func content(of session: StudySession, presentation: Int) -> CardContent? {
-        guard let unit = session.current, let pack = library.packs.first(where: { $0.id == unit.card.packId }) else {
-            return nil
-        }
+        guard let unit = session.current else { return nil }
         return CardContent(
-            presentation: presentation, unit: unit, packTitle: pack.title[locale], isReview: session.isReview,
-            locale: locale, strings: strings, showsPromptPinyin: learner.showsPromptPinyin, isMuted: isMuted
+            presentation: presentation, unit: unit, isReview: session.isReview, locale: locale, strings: strings,
+            showsPromptPinyin: learner.showsPromptPinyin, isMuted: isMuted
         )
+    }
+
+    /// The card's number and its pack.
+    var cardReference: String? {
+        guard let card = session.current?.card, let pack = library.packs.first(where: { $0.id == card.packId })
+        else { return nil }
+        return "\(card.id) · \(pack.title[locale])"
     }
 
     /// The card's Chinese, unless saying it would give the answer away.
@@ -151,9 +158,12 @@ final class StudyModel: LearnerFollower {
     }
 
     func choose(_ choice: StudySession.Choice) {
-        let name = title(of: choice)
+        let name = choice == .secondary ? moveTitle : title(of: choice)
+        if choice == .primary, studying.isAboutToMaster { onMastery?() }
         registerUndo(name, studying.choose(choice))
     }
+
+    func offers(_ choice: StudySession.Choice) -> Bool { studying.offers(choice) }
 
     /// Whether the current card can be dropped on a view in the sidebar.
     func canMoveCard(to view: StudyView) -> Bool { session.canMoveCard(to: view, state) }
@@ -161,18 +171,23 @@ final class StudyModel: LearnerFollower {
     func moveCard(to view: StudyView) {
         guard canMoveCard(to: view) else { return }
         if view == .favorites { return toggleFavorite() }
-        let name = title(of: .secondary)
+        let name = moveTitle
         registerUndo(name, studying.moveCard())
+    }
+
+    /// What moving the current card between Study and Mastered is called once it is done.
+    private var moveTitle: String {
+        session.isMastered(in: state) ? strings.decisions.moveToStudy : strings.decisions.moveToMastered
     }
 
     func skip() { registerUndo(strings.skip, studying.skip()) }
 
-    /// What the button for an answer says on the current card.
+    /// What the button or menu item for an answer says on the current card.
     func title(of choice: StudySession.Choice) -> String {
         let titles = strings.decisions
         return switch choice {
         case .missed: titles.missed
-        case .secondary: session.isMastered(in: state) ? titles.moveToStudy : titles.moveToMastered
+        case .secondary: session.isMastered(in: state) ? titles.moveToStudy : titles.alreadyKnown
         case .primary:
             switch session.primary {
             case .recalled: titles.recalled

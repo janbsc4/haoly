@@ -1,7 +1,9 @@
 #include "speech.h"
 
+#include <QFile>
 #include <QLibrary>
 #include <QSettings>
+#include <algorithm>
 
 // From PulseAudio's simple.h and sample.h. PipeWire desktops have it as well. The library is loaded
 // only if the system has it.
@@ -66,6 +68,21 @@ void Speech::say(const QString &pinyin, bool slowly) {
             if (turn != m_turn) return;
             play(m_voice.say(sentence, slowly ? 1.6f : 1.1f), turn);
         }
+    });
+}
+
+void Speech::playFile(const QString &path) {
+    stop();
+    if (m_isMuted || m_isSilent) return;
+    QMetaObject::invokeMethod(&m_worker, [this, path, turn = m_turn.load()] {
+        QFile file(path);
+        static constexpr int header = 44;
+        if (!file.open(QFile::ReadOnly) || file.size() <= header || !file.seek(header)) return;
+        std::vector<int16_t> levels(size_t(file.size() - header) / sizeof(int16_t));
+        file.read(reinterpret_cast<char *>(levels.data()), qint64(levels.size() * sizeof(int16_t)));
+        std::vector<float> samples(levels.size());
+        std::ranges::transform(levels, samples.begin(), [](int16_t level) { return level / 32768.0f; });
+        play(samples, turn);
     });
 }
 
