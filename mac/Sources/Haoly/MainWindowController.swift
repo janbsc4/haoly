@@ -127,7 +127,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         let screen = Screen.study(.mastered)
         let row = sidebarItem.isCollapsed ? nil : sidebar.frame(of: screen)
         studyScreen.card.celebrateMastery(to: row)
-        if row != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if row != nil, !studyScreen.card.reducesMotion {
             Task {
                 try? await Task.sleep(for: MasteryMoment.arrival)
                 sidebar.bounce(screen)

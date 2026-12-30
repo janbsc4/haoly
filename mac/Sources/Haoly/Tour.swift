@@ -67,9 +67,15 @@ final class Tour {
         try await save(window, "\(prefix)-question")
         model.reveal()
         try await save(window, "\(prefix)-answer")
+        if let card = Measurement.cardView() {
+            showMenu(of: card)
+            // Test machines reduce motion, which would keep the flight to Mastered out of the film.
+            card.alwaysFlips = true
+        }
         // The answer that masters the card, on the third day.
         learner.study.change { recallOnTwoDays(&$0, "口") }
         model.choose(.primary)
+        try await Task.sleep(for: .seconds(1.2))
         model.toggleFavorite()
         model.apply(CardFilter(query: "nothing like this"))
         try await save(window, "\(prefix)-no-matches")
@@ -140,6 +146,13 @@ final class Tour {
             own.close()
         }
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Opens the card's menu for the film, and closes it again.
+    private func showMenu(of card: StudyCardView) {
+        guard let menu = card.makeMenu?() else { return }
+        menu.perform(#selector(NSMenu.cancelTracking), with: nil, afterDelay: 1.2, inModes: [.common])
+        menu.popUp(positioning: nil, at: NSPoint(x: card.bounds.midX, y: card.bounds.midY), in: card)
     }
 
     private func recallOnTwoDays(_ state: inout LearnerState, _ word: String) {

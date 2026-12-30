@@ -172,7 +172,7 @@ final class Measurement {
 
     // MARK: System figures
 
-    private static func cardView() -> StudyCardView? {
+    static func cardView() -> StudyCardView? {
         func find(in view: NSView) -> StudyCardView? {
             view as? StudyCardView ?? view.subviews.lazy.compactMap(find).first
         }
