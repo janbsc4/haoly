@@ -19,21 +19,20 @@ await step("no gesture", async () => { await driver.navigate(PROBE); await sleep
 const probe = (on, gesture, extra = "") => step(`${gesture.name} speak on ${on}${extra}`, async () => {
   await driver.navigate(`${PROBE}?on=${on}${extra}`); await sleep(700); await gesture(); await sleep(1300); return js("return {log,tries}"); });
 const aTap = () => tap(200, 300), aSwipe = () => swipe(120, 300, 300);
-for (const on of ["touchstart","pointerup","touchend","click","timer","micro"]) await probe(on, aTap);
-for (const on of ["pointerdown","touchstart","pointermove","touchmove","pointerup","touchend"]) await probe(on, aSwipe, "&hold");
 const openApp = async () => {
   await driver.navigate(APP);
   for (let i = 0; i < 60 && !(await js("return !!document.querySelector('.reveal-button') && !document.querySelector('.view-tabs')?.hasAttribute('inert')")); i++) await sleep(300);
-  await sleep(2500);
+  await sleep(1200);
   await js(`window.said=[];const o=speechSynthesis.speak.bind(speechSynthesis);speechSynthesis.speak=(u)=>{const n={text:u.text,active:navigator.userActivation?.isActive};u.addEventListener('start',()=>n.started=true);u.addEventListener('error',e=>n.error=e.error);o(u);n.speaking=speechSynthesis.speaking||speechSynthesis.pending;said.push(n)};
    window.ev=[];for(const t of['pointerdown','pointerup','pointercancel','touchend','click'])document.addEventListener(t,e=>ev.push(t+':'+(e.target.className||e.target.tagName)),true)`);
 };
 const box = (sel) => js("const e=document.querySelector(arguments[0]);if(!e)return null;const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]", [sel]);
-const state = () => js("return {revealed:!!document.querySelector('.study-card.is-revealed'),said,ev}");
-const cardSwipe = async () => { const y = Math.min((await box(".study-card"))[1], 420); await swipe(110, y, 330); await sleep(1500); };
-const tapOn = async (sel) => { const b = await box(sel); await tap(b[0], b[1]); await sleep(1500); };
+const state = () => js("return {muteButton:document.querySelector('.sound-toggle')?.getAttribute('aria-pressed'),revealed:!!document.querySelector('.study-card.is-revealed'),said,ev}");
+const cardSwipe = async () => { const y = Math.min((await box(".study-card"))[1], 420); await swipe(110, y, 330); await sleep(900); };
+const tapOn = async (sel) => { const b = await box(sel); await tap(b[0], b[1]); await sleep(900); };
 await step("app: tap Show answer", async () => { await openApp(); await tapOn(".reveal-button"); return state(); });
 await step("app: swipe through three cards", async () => { await openApp(); for (let i = 0; i < 5; i++) await cardSwipe(); return state(); });
 await step("app: tap a word of the prompt, then swipe", async () => { await openApp(); await tapOn(".card-prompt h2"); await cardSwipe(); return state(); });
 await step("app: swipe, tap sound button, then swipe twice", async () => { await openApp(); await cardSwipe(); await tapOn(".speak-button"); await cardSwipe(); await cardSwipe(); return state(); });
+await step("app: tap sound button, then swipe three times", async () => { await openApp(); const before = await state(); await tapOn(".sound-toggle"); const tapped = await state(); for (let i = 0; i < 3; i++) await cardSwipe(); return { before, tapped, after: await state() }; });
 await driver.quit(); await stop();
