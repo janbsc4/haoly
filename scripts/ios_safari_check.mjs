@@ -70,6 +70,7 @@ function webDriver(serverUrl) {
     navigate: (url) => command("POST", "/url", { url }),
     execute: (script, args = []) => command("POST", "/execute/sync", { script, args }),
     actions: (body) => command("POST", "/actions", body),
+    release: () => command("DELETE", "/actions"),
     quit: () => command("DELETE", ""),
   };
 }
