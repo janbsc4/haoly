@@ -587,6 +587,68 @@ describe("study toolbar mute button", () => {
     expect(speech.speak).not.toHaveBeenCalled();
   });
 
+  describe("on an iPhone, where the voice is silent until the first tap", () => {
+    const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Mobile/15E148 Safari/604.1";
+
+    beforeEach(() => {
+      vi.spyOn(navigator, "userAgent", "get").mockReturnValue(iphone);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("starts as muted, and tapping the button turns the sound on", async () => {
+      const speech = stubSpeechApi([fakeVoice("zh-CN")]);
+      const reveal = await renderStudy();
+      const toggle = screen.getByRole("button", { name: muteName });
+      expect(toggle).toHaveAttribute("aria-pressed", "true");
+      expect(toggle).toHaveAttribute("title", "Activar pronunciación");
+
+      await userEvent.click(toggle);
+
+      expect(toggle).toHaveAttribute("aria-pressed", "false");
+      expect(window.localStorage.getItem("yuwenke:tts-muted:v1")).toBeNull();
+      // Silent, but said during the tap: this is what lets Safari speak on the next swipe.
+      expect(speech.speak.mock.calls.map(([utterance]) => utterance.text)).toEqual([""]);
+
+      await userEvent.click(reveal);
+      expect(speech.speak.mock.calls.at(-1)?.[0].text).toBe("你好");
+    });
+
+    it("turns the sound on with a tap anywhere else, once", async () => {
+      const speech = stubSpeechApi([fakeVoice("zh-CN")]);
+      await renderStudy();
+
+      await userEvent.click(document.body);
+      await userEvent.click(document.body);
+
+      expect(screen.getByRole("button", { name: muteName })).toHaveAttribute("aria-pressed", "false");
+      expect(speech.speak).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads the card aloud when the first tap is the one that reveals it", async () => {
+      const speech = stubSpeechApi([fakeVoice("zh-CN")]);
+      await userEvent.click(await renderStudy());
+
+      expect(speech.speak.mock.calls.map(([utterance]) => utterance.text)).toContain("你好");
+      expect(screen.getByRole("button", { name: muteName })).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("stays muted through taps when the learner muted it", async () => {
+      stubSpeechApi([fakeVoice("zh-CN")]);
+      window.localStorage.setItem("yuwenke:tts-muted:v1", "1");
+      await renderStudy();
+      const toggle = screen.getByRole("button", { name: muteName });
+
+      await userEvent.click(document.body);
+      expect(toggle).toHaveAttribute("aria-pressed", "true");
+
+      await userEvent.click(toggle);
+      expect(toggle).toHaveAttribute("aria-pressed", "false");
+    });
+  });
+
   it("is left out of the static page, which cannot know the saved choice", async () => {
     stubSpeechApi([fakeVoice("zh-CN")]);
     window.localStorage.setItem("yuwenke:tts-muted:v1", "1");

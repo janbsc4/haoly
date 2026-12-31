@@ -1,3 +1,5 @@
+import { isAppleTouchDevice } from "./homeScreen";
+
 const CHINESE_LANG = /^zh([_-]|$)|^cmn/i;
 const VOICE_STORAGE_KEY = "yuwenke:tts-voice:v1";
 const MUTED_STORAGE_KEY = "yuwenke:tts-muted:v1";
@@ -100,6 +102,33 @@ export function setSpeechMuted(muted: boolean): void {
   } catch {
     /* storage unavailable: the preference only lasts for this page load */
   }
+}
+
+let tapped = false;
+
+/**
+ * Whether the voice is still silent because nobody has tapped this page yet. iPhones and
+ * iPads refuse to speak until a tap or a key; a swipe does not count (WebKit bug 212117).
+ */
+export function speechAwaitsTap(): boolean {
+  return !tapped && speechSupported() && isAppleTouchDevice(navigator);
+}
+
+/** Lets the first tap anywhere turn the voice on, so that swiped cards are heard from then on. */
+export function subscribeToFirstTap(listener: () => void): () => void {
+  if (!speechAwaitsTap()) return () => {};
+  const stop = new AbortController();
+  const tap = () => {
+    // Nothing to hear, but Safari takes it as the permission to speak.
+    speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+    tapped = true;
+    stop.abort();
+    listener();
+  };
+  // On the document, after the app has handled the tap: the sound button has to know it was waiting.
+  document.addEventListener("click", tap, { signal: stop.signal });
+  document.addEventListener("keydown", tap, { signal: stop.signal });
+  return () => stop.abort();
 }
 
 export function chatAutoplayEnabled(): boolean {

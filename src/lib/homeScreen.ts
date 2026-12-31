@@ -33,16 +33,20 @@ export interface InstallEnvironment {
 // Facebook, Instagram, Line, TikTok, WeChat and similar embedded browsers cannot add apps to the home screen.
 const IN_APP_BROWSER = /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|TikTok|musical_ly|Snapchat|Twitter|GSA\/|; wv\)|LinkedInApp|Pinterest/;
 
+/** iPhones and iPads, where every browser is Safari underneath. */
+export function isAppleTouchDevice({ userAgent, maxTouchPoints }: Pick<Navigator, "userAgent" | "maxTouchPoints">): boolean {
+  // iPadOS 13+ reports a Mac; only touch hardware tells it apart.
+  return /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+}
+
 /** Pure decision: which installation route this browser offers. */
 export function detectInstallKind(env: InstallEnvironment): InstallKind {
   const { userAgent: ua } = env;
   if (env.installedDuringVisit || env.displayModeStandalone || env.navigatorStandalone) return "installed";
   if (IN_APP_BROWSER.test(ua)) return "none";
   if (env.nativePromptCaptured) return "native";
-  // iPadOS 13+ reports a Mac; only touch hardware tells it apart.
-  const appleTouch = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && env.maxTouchPoints > 1);
   // Webviews omit the Safari token. Firefox, Edge and Opera are left out because our steps were not checked there.
-  if (appleTouch && /Safari\//.test(ua) && !/FxiOS|EdgiOS|OPiOS/.test(ua)) return "ios";
+  if (isAppleTouchDevice(env) && /Safari\//.test(ua) && !/FxiOS|EdgiOS|OPiOS/.test(ua)) return "ios";
   if (/Android/.test(ua) && /Firefox\//.test(ua)) return "android-menu";
   return "none";
 }

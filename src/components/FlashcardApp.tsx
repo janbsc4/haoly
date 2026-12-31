@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ChangeEvent,
 } from "react";
 import { flushSync } from "react-dom";
@@ -64,8 +65,10 @@ import {
   setPreferredVoice,
   setSpeechMuted,
   speakChinese,
+  speechAwaitsTap,
   speechSupported,
   stopSpeaking,
+  subscribeToFirstTap,
   subscribeToVoices,
   type ChineseVoiceOption,
 } from "../lib/speech";
@@ -273,6 +276,8 @@ export default function FlashcardApp({
   );
   const [preferredVoice, setPreferredVoiceState] = useState(() => preferredVoiceUri());
   const [speechMuted, setSpeechMutedState] = useState(() => isSpeechMuted());
+  const awaitsTap = useSyncExternalStore(subscribeToFirstTap, speechAwaitsTap, () => false);
+  const speechSilent = speechMuted || awaitsTap;
   const [promptPinyin, setPromptPinyin] = useState(
     () => readPreference(PROMPT_PINYIN_STORAGE_KEY) !== "off",
   );
@@ -1172,11 +1177,11 @@ export default function FlashcardApp({
                   type="button"
                   className="button sound-toggle"
                   aria-label={m.voice.muteToggle}
-                  aria-pressed={speechMuted}
-                  title={speechMuted ? m.voice.unmuteToggle : m.voice.muteToggle}
-                  onClick={() => changeSpeechMuted(!speechMuted)}
+                  aria-pressed={speechSilent}
+                  title={speechSilent ? m.voice.unmuteToggle : m.voice.muteToggle}
+                  onClick={() => changeSpeechMuted(!speechSilent)}
                 >
-                  <AppIcon name={speechMuted ? "muted" : "sound"} />
+                  <AppIcon name={speechSilent ? "muted" : "sound"} />
                 </button>
               ) : null}
               <button
