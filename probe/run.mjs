@@ -19,21 +19,26 @@ await step("no gesture", async () => { await driver.navigate(PROBE); await sleep
 const probe = (on, gesture, extra = "") => step(`${gesture.name} speak on ${on}${extra}`, async () => {
   await driver.navigate(`${PROBE}?on=${on}${extra}`); await sleep(700); await gesture(); await sleep(1300); return js("return {log,tries}"); });
 const aTap = () => tap(200, 300), aSwipe = () => swipe(120, 300, 300);
-for (const [on, g, extra] of [["touchend", aTap], ["click", aTap], ["timer", aTap], ["micro", aTap], ["pointerdown", aSwipe, "&hold"], ["touchstart", aSwipe, "&hold"], ["pointermove", aSwipe, "&hold"], ["pointerup", aSwipe, "&hold"], ["touchend", aSwipe, "&hold"]]) await probe(on, g, extra);
+let base = APP;
 const openApp = async () => {
-  await driver.navigate(APP);
+  await driver.navigate(base);
   for (let i = 0; i < 60 && !(await js("return !!document.querySelector('.reveal-button') && !document.querySelector('.view-tabs')?.hasAttribute('inert')")); i++) await sleep(300);
   await sleep(1200);
-  await js(`window.said=[];const o=speechSynthesis.speak.bind(speechSynthesis);speechSynthesis.speak=(u)=>{const n={during:window.event?.type,text:u.text,active:navigator.userActivation?.isActive};u.addEventListener('start',()=>n.started=true);u.addEventListener('error',e=>n.error=e.error);o(u);n.speaking=speechSynthesis.speaking||speechSynthesis.pending;said.push(n)};
+  await js(`window.said=[];const o=speechSynthesis.speak.bind(speechSynthesis);speechSynthesis.speak=(u)=>{const n={text:u.text,active:navigator.userActivation?.isActive};u.addEventListener('start',()=>n.started=true);u.addEventListener('error',e=>n.error=e.error);o(u);n.speaking=speechSynthesis.speaking||speechSynthesis.pending;said.push(n)};
    window.ev=[];for(const t of['pointerdown','pointerup','pointercancel','touchend','click'])document.addEventListener(t,e=>ev.push(t+':'+(e.target.className||e.target.tagName)),true)`);
 };
 const box = (sel) => js("const e=document.querySelector(arguments[0]);if(!e)return null;const r=e.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]", [sel]);
 const state = () => js("return {muteButton:document.querySelector('.sound-toggle')?.getAttribute('aria-pressed'),revealed:!!document.querySelector('.study-card.is-revealed'),said,ev}");
 const cardSwipe = async () => { const y = Math.min((await box(".study-card"))[1], 420); await swipe(110, y, 330); await sleep(900); };
 const tapOn = async (sel) => { const b = await box(sel); if (!b) throw new Error(`no ${sel}: ${JSON.stringify(await state())}`); await tap(b[0], b[1]); await sleep(900); };
-await step("app: tap Show answer", async () => { await openApp(); await tapOn(".reveal-button"); return state(); });
-await step("app: swipe through three cards", async () => { await openApp(); for (let i = 0; i < 5; i++) await cardSwipe(); return state(); });
-await step("app: tap a word of the prompt, then swipe", async () => { await openApp(); await tapOn(".card-prompt h2"); await cardSwipe(); return state(); });
-await step("app: swipe, tap sound button, then swipe twice", async () => { await openApp(); await cardSwipe(); await tapOn(".speak-button"); await cardSwipe(); await cardSwipe(); return state(); });
-await step("app: tap sound button, then swipe three times", async () => { await openApp(); const before = await state(); await tapOn(".sound-toggle"); const tapped = await state(); for (let i = 0; i < 3; i++) await cardSwipe(); return { before, tapped, after: await state() }; });
+const shot = (name) => execFileSync("xcrun", ["simctl", "io", device.udid, "screenshot", `shots/${name}.png`]);
+// Every revealed card, whether it is a concept card (never read aloud), and what reached the voice.
+const card = () => js("return {hanzi:document.querySelector('.answer-hanzi,.prompt-hanzi')?.textContent,concept:!document.querySelector('.speak-button'),muteButton:document.querySelector('.sound-toggle').getAttribute('aria-pressed'),said:said.splice(0)}");
+execFileSync("mkdir", ["-p", "shots"]);
+for (const [name, url] of [["before", APP.replace("4321", "4322")], ["after", APP]]) {
+  base = url;
+  await step(`${name}: tap Show answer, Got it, Show answer...`, async () => { await openApp(); const seen = []; for (let i = 0; i < 3; i++) { await tapOn(".reveal-button"); seen.push(await card()); await tapOn(".decision-buttons .button-primary"); } return seen; });
+  await step(`${name}: only swipes`, async () => { await openApp(); shot(`${name}-opened`); const seen = []; for (let i = 0; i < 3; i++) { await cardSwipe(); seen.push(await card()); await cardSwipe(); } shot(`${name}-swiped`); return seen; });
+  await step(`${name}: tap the sound button, then only swipes`, async () => { await openApp(); await tapOn(".sound-toggle"); shot(`${name}-tapped`); const seen = [await card()]; for (let i = 0; i < 4; i++) { await cardSwipe(); seen.push(await card()); await cardSwipe(); } return seen; });
+}
 await driver.quit(); await stop();
