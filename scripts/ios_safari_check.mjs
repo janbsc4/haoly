@@ -69,11 +69,12 @@ function webDriver(serverUrl) {
     },
     navigate: (url) => command("POST", "/url", { url }),
     execute: (script, args = []) => command("POST", "/execute/sync", { script, args }),
+    actions: (body) => command("POST", "/actions", body),
     quit: () => command("DELETE", ""),
   };
 }
 
-async function bootSimulator(device) {
+export async function bootSimulator(device) {
   await run("xcrun", ["simctl", "boot", device.udid]).catch((error) => {
     if (!String(error.stderr).includes("Booted")) throw error;
   });
@@ -115,7 +116,7 @@ async function startSafariDriver() {
 // "finding or launching a compatible remote Safari", and sometimes exits
 // when it does; on a slow runner it may not even answer within 90 s.
 // Safari is launched first, and each attempt gets a fresh safaridriver.
-async function startSafari(device) {
+export async function startSafari(device) {
   await run("xcrun", ["simctl", "launch", device.udid, "com.apple.mobilesafari"]);
   const capabilities = { browserName: "safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceUDID": device.udid };
   for (let attempt = 1; ; attempt += 1) {

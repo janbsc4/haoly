@@ -1,0 +1,14 @@
+<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>probe</title>
+<style>body{margin:0;height:100vh;background:#eee;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}</style><body><script>
+const on=new URLSearchParams(location.search).get("on"),hold=location.search.includes("hold");
+window.log=[];window.tries=[];
+const say=(why)=>{const u=new SpeechSynthesisUtterance("你好");u.lang="zh-CN";u.onstart=()=>log.push("start");u.onerror=e=>log.push("error "+e.error);
+ speechSynthesis.speak(u);tries.push([why,"active="+navigator.userActivation?.isActive,"speaking="+(speechSynthesis.speaking||speechSynthesis.pending)]);
+ const c=new AudioContext();c.resume();setTimeout(()=>tries.push([why,"audio="+c.state]),700)};
+for(const t of["pointerdown","touchstart","pointermove","touchmove","pointerup","touchend","pointercancel","touchcancel","click"])
+ document.addEventListener(t,e=>{if(log.at(-1)!==t)log.push(t);if(hold&&t==="touchmove")e.preventDefault();window.xy??=[e.clientX,e.clientY];
+ if(t===on&&!window.done){window.done=1;say(t)}
+ if(on==="timer"&&t==="click")setTimeout(()=>say("timer after click"));
+ if(on==="micro"&&t==="click")queueMicrotask(()=>say("microtask after click"));
+ },{passive:false});
+</script>
